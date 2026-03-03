@@ -183,6 +183,66 @@ class Distributed:
         """
         return self._distributed.total_ranks
 
+    @property
+    def h_group(self):
+        """Process group for the h (polar/lat) spatial dimension, or None."""
+        return getattr(self._distributed, "_h_group", None)
+
+    @property
+    def w_group(self):
+        """Process group for the w (azimuth/lon) spatial dimension, or None."""
+        return getattr(self._distributed, "_w_group", None)
+
+    @property
+    def h_size(self) -> int:
+        """Number of ranks along the h spatial dimension."""
+        return getattr(self._distributed, "_h_size", 1)
+
+    @property
+    def w_size(self) -> int:
+        """Number of ranks along the w spatial dimension."""
+        return getattr(self._distributed, "_w_size", 1)
+
+    @property
+    def h_rank(self) -> int:
+        """Rank within the h spatial dimension."""
+        return getattr(self._distributed, "_h_rank", 0)
+
+    @property
+    def w_rank(self) -> int:
+        """Rank within the w spatial dimension."""
+        return getattr(self._distributed, "_w_rank", 0)
+
+    @property
+    def spatial_parallelism_active(self) -> bool:
+        """True when spatial parallelism is active (h_size > 1 or w_size > 1)."""
+        return self.h_size > 1 or self.w_size > 1
+
+    def gather_spatial(self, x: torch.Tensor) -> torch.Tensor:
+        """Gather local spatial slabs into a full spatial tensor.
+
+        All-gathers along H (dim=-2), then along W (dim=-1).
+        Returns *x* unchanged when spatial parallelism is not active.
+        """
+        if not self.spatial_parallelism_active:
+            return x
+
+        if self.h_size > 1:
+            chunks = [torch.empty_like(x) for _ in range(self.h_size)]
+            torch.distributed.all_gather(
+                chunks, x.contiguous(), group=self.h_group
+            )
+            x = torch.cat(chunks, dim=-2)
+
+        if self.w_size > 1:
+            chunks = [torch.empty_like(x) for _ in range(self.w_size)]
+            torch.distributed.all_gather(
+                chunks, x.contiguous(), group=self.w_group
+            )
+            x = torch.cat(chunks, dim=-1)
+
+        return x
+
     def get_sampler(
         self,
         dataset: torch.utils.data.Dataset,

@@ -22,6 +22,7 @@ import os
 
 import torch
 import torch.distributed
+import torch_harmonics.distributed as thd
 from torch.nn import SyncBatchNorm
 from torch.nn.parallel import DistributedDataParallel
 
@@ -102,6 +103,14 @@ class ModelTorchDistributed(DistributedBackend):
         # The (h, w) 2-D sub-mesh is obtained by slicing the global mesh
         # over the "data" dimension for this rank's data slice.
         self._mesh = mesh
+
+        # Initialize torch_harmonics distributed global state so that
+        # DistributedRealSHT / DistributedInverseRealSHT can find the
+        # spatial process groups automatically.
+        thd.init(
+            self._h_group if self._h_size > 1 else None,
+            self._w_group if self._w_size > 1 else None,
+        )
 
         if using_gpu():
             self._device_id = self._local_rank
@@ -270,3 +279,4 @@ class ModelTorchDistributed(DistributedBackend):
         self.barrier()
         logger.debug("Shutting down rank %d", self._rank)
         DistributedManager.cleanup()
+

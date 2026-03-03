@@ -22,9 +22,11 @@ import torch.nn as nn
 
 # get spectral transforms from torch_harmonics
 import torch_harmonics as th
+import torch_harmonics.distributed as thd
 from torch.utils.checkpoint import checkpoint
 
 from fme.core.benchmark.timer import Timer, NullTimer
+from fme.core.distributed import Distributed
 
 from .initialization import trunc_normal_
 
@@ -41,6 +43,7 @@ from .layers import (
 from .lora import LoRAConv2d
 from .s2convolutions import SpectralAttentionS2, SpectralConvS2
 from .makani.spectral_convolution import SpectralConv
+
 
 
 # heuristic for finding theta_cutoff
@@ -375,28 +378,45 @@ def get_lat_lon_sfnonet(
     modes_lat = int(h * hard_thresholding_fraction)
     modes_lon = int((w // 2 + 1) * hard_thresholding_fraction)
     data_grid = params.data_grid if hasattr(params, "data_grid") else "equiangular"
-    trans_down = th.RealSHT(
+
+    dist = Distributed.get_instance()
+    if dist.spatial_parallelism_active:
+        sht_cls = thd.DistributedRealSHT
+        isht_cls = thd.DistributedInverseRealSHT
+    else:
+        sht_cls = th.RealSHT
+        isht_cls = th.InverseRealSHT
+
+    trans_down = sht_cls(
         *img_shape, lmax=modes_lat, mmax=modes_lon, grid=data_grid
     ).float()
-    itrans_up = th.InverseRealSHT(
+    itrans_up = isht_cls(
         *img_shape, lmax=modes_lat, mmax=modes_lon, grid=data_grid
     ).float()
-    trans = th.RealSHT(
+    trans = sht_cls(
         *img_shape, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss"
     ).float()
-    itrans = th.InverseRealSHT(
+    itrans = isht_cls(
         h, w, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss"
     ).float()
 
+    if dist.spatial_parallelism_active:
+        local_img_shape = (
+            itrans_up.lat_shapes[itrans_up.comm_rank_polar],
+            itrans_up.lon_shapes[itrans_up.comm_rank_azimuth],
+        )
+    else:
+        local_img_shape = img_shape
+
     def get_pos_embed():
-        pos_embed = nn.Parameter(torch.zeros(1, params.embed_dim, h, w))
+        pos_embed = nn.Parameter(torch.zeros(1, params.embed_dim, *local_img_shape))
         pos_embed.is_shared_mp = ["matmul"]
         trunc_normal_(pos_embed, std=0.02)
         return pos_embed
 
-    return SphericalFourierNeuralOperatorNet(
+    model = SphericalFourierNeuralOperatorNet(
         params,
-        img_shape=img_shape,
+        img_shape=local_img_shape,
         in_chans=in_chans,
         out_chans=out_chans,
         context_config=context_config,
@@ -406,6 +426,8 @@ def get_lat_lon_sfnonet(
         itrans=itrans,
         get_pos_embed=get_pos_embed,
     )
+    model.local_img_shape = local_img_shape
+    return model
 
 
 class SphericalFourierNeuralOperatorNet(torch.nn.Module):
@@ -852,6 +874,57 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
         else:
             self.norm_big_skip = NoLayerNorm()
 
+        # Store spatial slicing info for input partitioning when spatial
+        # parallelism is active. The DistributedSHT expects locally-
+        # partitioned spatial data, so we slice full-size inputs at the
+        # model boundary.
+        dist = Distributed.get_instance()
+        self._spatial_slice: Optional[Tuple[slice, slice, slice, slice]] = None
+        if dist.spatial_parallelism_active:
+            local_h, local_w = img_shape
+            h_start = dist.h_rank * local_h
+            w_start = dist.w_rank * local_w
+            self._spatial_slice = (
+                slice(None),  # batch
+                slice(None),  # channels
+                slice(h_start, h_start + local_h),
+                slice(w_start, w_start + local_w),
+            )
+
+        self.register_load_state_dict_pre_hook(self._slice_pos_embed_for_local)
+
+    @staticmethod
+    def _slice_pos_embed_for_local(
+        module: "SphericalFourierNeuralOperatorNet",
+        state_dict: dict[str, torch.Tensor],
+        prefix: str,
+        local_metadata: dict,
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
+        """Slice a full-size pos_embed checkpoint to local spatial shape."""
+        key = prefix + "pos_embed"
+        if key not in state_dict:
+            return
+        ckpt_pe = state_dict[key]
+        if not hasattr(module, "pos_embed") or not isinstance(
+            module.pos_embed, nn.Parameter
+        ):
+            return
+        local_pe = module.pos_embed
+        if ckpt_pe.shape != local_pe.shape and ckpt_pe.ndim == 4:
+            dist = Distributed.get_instance()
+            h_rank = dist.h_rank
+            w_rank = dist.w_rank
+            local_h, local_w = local_pe.shape[-2], local_pe.shape[-1]
+            h_start = h_rank * local_h
+            w_start = w_rank * local_w
+            state_dict[key] = ckpt_pe[
+                :, :, h_start : h_start + local_h, w_start : w_start + local_w
+            ]
+
     @torch.jit.ignore
     def no_weight_decay(self):  # pragma: no cover
         """Helper"""
@@ -867,6 +940,11 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
         return x
 
     def forward(self, x: torch.Tensor, context: Context):
+        # Slice input to local spatial slab when spatial parallelism is active.
+        # Context fields (noise, embedding_pos) are already at local shape.
+        if self._spatial_slice is not None:
+            x = x[self._spatial_slice].contiguous()
+
         # save big skip
         if self.big_skip:
             residual = self.residual_filter_up(self.residual_filter_down(x))
@@ -896,5 +974,8 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
             x = self.decoder(x)
 
         x = self.filter_output_up(self.filter_output_down(x))
+
+        if self._spatial_slice is not None:
+            x = Distributed.get_instance().gather_spatial(x)
 
         return x

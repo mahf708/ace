@@ -168,15 +168,15 @@ class SpectralConvS2(nn.Module):
         assert self.inverse_transform.mmax == self.modes_lon
 
         if isinstance(self.inverse_transform, thd.DistributedInverseRealSHT):
-            self.modes_lat_local = self.inverse_transform.lmax_local
-            self.modes_lon_local = self.inverse_transform.mmax_local
-            self.lpad_local = self.inverse_transform.lpad_local
-            self.mpad_local = self.inverse_transform.mpad_local
+            self.modes_lat_local = self.inverse_transform.l_shapes[
+                self.inverse_transform.comm_rank_polar
+            ]
+            self.modes_lon_local = self.inverse_transform.m_shapes[
+                self.inverse_transform.comm_rank_azimuth
+            ]
         else:
             self.modes_lat_local = self.modes_lat
             self.modes_lon_local = self.modes_lon
-            self.lpad = 0
-            self.mpad = 0
 
         if scale == "auto":
             scale = math.sqrt(1 / (in_channels)) * torch.ones(self.modes_lat_local, 2)

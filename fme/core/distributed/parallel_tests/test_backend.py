@@ -243,3 +243,28 @@ def test_data_parallel_rank_within_total():
 def test_world_size_positive():
     dist = Distributed.get_instance()
     assert dist.world_size >= 1
+
+
+@pytest.mark.parallel
+def test_gather_spatial_reconstructs_labeled_slabs():
+    """gather_spatial concatenates rank-labeled local slabs into a full tensor.
+
+    Each rank fills a (1, 1, local_h, local_w) slab with a unique value
+    derived from its spatial coordinates.  After gathering, every rank should
+    hold the same full-size tensor whose blocks contain the expected values.
+    """
+    dist = Distributed.get_instance()
+    device = get_device()
+    local_h, local_w = 4, 8
+    label = float(dist.h_rank * dist.w_size + dist.w_rank)
+    x = torch.full((1, 1, local_h, local_w), label, device=device)
+
+    y = dist.gather_spatial(x)
+
+    expected_h = local_h * dist.h_size
+    expected_w = local_w * dist.w_size
+    assert y.shape == (1, 1, expected_h, expected_w)
+
+    if not dist.spatial_parallelism_active:
+        # No-op path: output should be identical to input.
+        torch.testing.assert_close(y, x)

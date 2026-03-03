@@ -4,9 +4,12 @@ from collections.abc import Callable
 from typing import Literal
 
 import torch
+import torch.nn as nn
+import torch_harmonics.distributed as thd
 
 from fme.ace.registry.registry import ModuleConfig, ModuleSelector
 from fme.core.dataset_info import DatasetInfo
+from fme.core.distributed import Distributed
 from fme.core.models.conditional_sfno.sfnonet import (
     Context,
     ContextConfig,
@@ -56,6 +59,7 @@ class NoiseConditionedSFNO(torch.nn.Module):
         self.conditional_model = conditional_model
         self.embed_dim = embed_dim_noise
         self.noise_type = noise_type
+        self._img_shape = img_shape
         self.label_pos_embed: torch.nn.Parameter | None = None
         # register pos embed if pos_embed_dim != 0
         if embed_dim_pos != 0:
@@ -80,23 +84,69 @@ class NoiseConditionedSFNO(torch.nn.Module):
         else:
             self.pos_embed = None
 
+        self.register_load_state_dict_pre_hook(self._slice_pos_embeds_for_local)
+
+    @staticmethod
+    def _slice_pos_embeds_for_local(
+        module: "NoiseConditionedSFNO",
+        state_dict: dict[str, torch.Tensor],
+        prefix: str,
+        local_metadata: dict,
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
+        """Slice full-size pos_embed/label_pos_embed to local spatial shape."""
+        dist = Distributed.get_instance()
+        if not dist.spatial_parallelism_active:
+            return
+        h_rank, w_rank = dist.h_rank, dist.w_rank
+        for suffix, ndim in [("pos_embed", 4), ("label_pos_embed", 4)]:
+            key = prefix + suffix
+            if key not in state_dict:
+                continue
+            ckpt = state_dict[key]
+            local_param = getattr(module, suffix, None)
+            if not isinstance(local_param, nn.Parameter):
+                continue
+            if ckpt.shape != local_param.shape:
+                local_h, local_w = local_param.shape[-2], local_param.shape[-1]
+                h_start = h_rank * local_h
+                w_start = w_rank * local_w
+                state_dict[key] = ckpt[
+                    ..., h_start : h_start + local_h, w_start : w_start + local_w
+                ]
+
     def forward(
         self, x: torch.Tensor, labels: torch.Tensor | None = None
     ) -> torch.Tensor:
         x = x.reshape(-1, *x.shape[-3:])
+        itrans = self.conditional_model.itrans_up
         if self.noise_type == "isotropic":
-            lmax = self.conditional_model.itrans_up.lmax
-            mmax = self.conditional_model.itrans_up.mmax
-            noise = isotropic_noise(
-                (x.shape[0], self.embed_dim),
-                lmax,
-                mmax,
-                self.conditional_model.itrans_up,
-                device=x.device,
-            )
+            if isinstance(itrans, thd.DistributedInverseRealSHT):
+                # Use local spectral shapes for distributed ISHT.
+                lmax_local = itrans.l_shapes[itrans.comm_rank_polar]
+                mmax_local = itrans.m_shapes[itrans.comm_rank_azimuth]
+                noise = isotropic_noise(
+                    (x.shape[0], self.embed_dim),
+                    lmax_local,
+                    mmax_local,
+                    itrans,
+                    device=x.device,
+                )
+            else:
+                noise = isotropic_noise(
+                    (x.shape[0], self.embed_dim),
+                    itrans.lmax,
+                    itrans.mmax,
+                    itrans,
+                    device=x.device,
+                )
         elif self.noise_type == "gaussian":
+            local_h, local_w = self._img_shape
             noise = torch.randn(
-                [x.shape[0], self.embed_dim, *x.shape[-2:]],
+                [x.shape[0], self.embed_dim, local_h, local_w],
                 device=x.device,
                 dtype=x.dtype,
             )
@@ -261,5 +311,5 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             embed_dim_noise=self.noise_embed_dim,
             embed_dim_pos=self.context_pos_embed_dim,
             embed_dim_labels=len(dataset_info.all_labels),
-            img_shape=dataset_info.img_shape,
+            img_shape=sfno_net.local_img_shape,
         )
