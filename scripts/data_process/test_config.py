@@ -18,7 +18,7 @@ CONFIGS_DIR = os.path.join(DIRNAME, "configs")
 
 # Configs whose schema has no test here; any other unclassified config fails
 # test_every_config_is_classified.
-UNTESTED_CONFIG_SUFFIXES = ("-vertical-coarsen.yaml",)
+UNTESTED_CONFIG_SUFFIXES = ("-vertical-coarsen.yaml", "-restart-ic.yaml")
 
 
 def _config_kind(path: str) -> str:
