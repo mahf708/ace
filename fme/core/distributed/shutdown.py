@@ -95,6 +95,21 @@ def clear_post_shutdown_callbacks() -> None:
     _post_shutdown_callbacks.clear()
 
 
+def _absorb_child_death(signum: int, frame: types.FrameType | None) -> None:
+    """Do nothing, callably.
+
+    Resetting SIGCHLD to SIG_DFL would also stop torch's handler raising, but it
+    leaves CPython holding a signal marked pending with no Python handler to run
+    for it, and it answers that with
+    `OSError: Signal 17 ignored due to race condition` -- raised into the main
+    thread at an arbitrary bytecode boundary, which is the behaviour being
+    removed. Measured across two runs of the same job: SIG_DFL turned 21
+    `DataLoader worker ... is killed by signal` into 14 of these (57760702
+    against 57761772). A callable that returns is the disposition with no such
+    edge.
+    """
+
+
 def _hard_exit_after(timeout: float, exit_code: int) -> threading.Timer:
     """Exit the process if the graceful teardown has not finished in time.
 
@@ -197,6 +212,19 @@ def handle_termination_signals(
             signal.signal(signum, signal.SIG_DFL)
             signal.raise_signal(signum)
             return
+        # The scheduler signals every process in the step, so the DataLoader
+        # workers are dying to this same signal, and torch's SIGCHLD handler
+        # (`torch/utils/data/_utils/signal_handling.py`) answers their deaths by
+        # raising `RuntimeError: DataLoader worker ... is killed by signal` in
+        # this thread, at whatever bytecode boundary it next reaches. Everything
+        # below is wrapped against exceptions, so the error does not propagate
+        # -- it lands *inside* the teardown or a callback and abandons it.
+        # Measured on Perlmutter (job 57760702) it took both: the raise landed
+        # first in `destroy_process_group` and then in the restart checkpoint's
+        # `get_state`, leaving the collectives up and no checkpoint written,
+        # while the rank still exited 143 as though it had shut down cleanly.
+        # A worker's death tells us nothing here that we do not already know.
+        signal.signal(signal.SIGCHLD, _absorb_child_death)
         if phase is _Phase.COLLECTIVE:
             # a repeated Ctrl-C, or both the scheduler and torchrun signalling.
             # The first handler owns the collective and the deadline already
@@ -244,7 +272,12 @@ def handle_termination_signals(
             phase = _Phase.COMPLETE
         sys.exit(exit_code)
 
-    previous = {sig: signal.getsignal(sig) for sig in TERMINATION_SIGNALS}
+    # SIGCHLD is saved but not installed: `handle` resets it, and a context that
+    # is left rather than exited through -- every test, and any caller that
+    # catches the SystemExit -- has to put back the DataLoader's own handler.
+    previous = {
+        sig: signal.getsignal(sig) for sig in (*TERMINATION_SIGNALS, signal.SIGCHLD)
+    }
     for sig in TERMINATION_SIGNALS:
         signal.signal(sig, handle)
     try:

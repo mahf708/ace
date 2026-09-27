@@ -1,9 +1,10 @@
 import copy
 import dataclasses
 import datetime
+import logging
 from collections import namedtuple
 from collections.abc import Iterable
-from typing import Literal
+from typing import Any, Literal
 from unittest.mock import Mock
 
 import pytest
@@ -52,6 +53,8 @@ from .stepper import (
     CoupledStepperConfig,
     CoupledTrainStepper,
     CoupledTrainStepperConfig,
+    OpenWaterFluxScalingConfig,
+    StaticFluxScalingConfig,
 )
 
 NZ = 3  # number of vertical interface levels in mock data from get_data
@@ -1194,6 +1197,68 @@ class TimesTwo(torch.nn.Module):
         return 2 * x
 
 
+def test_mismatched_flux_names_raise_instead_of_silently_decoupling():
+    """A naming mismatch must fail at construction, not train as one-way coupled.
+
+    Atmosphere->ocean coupling is a name intersection, so an ocean pretrained on
+    MPAS-native flux names paired with an atmosphere emitting EAM names produces
+    an empty exchange. Without an explicit check that configuration runs happily
+    while the ocean is driven from the forcing dataset, and the coupled model
+    cannot free-run.
+    """
+    common: dict[str, Any] = dict(
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature", "TAUX"],
+    )
+    # sanity: matching names build fine and resolve the exchange
+    ok = get_stepper_config(
+        ocean_in_names=["sst", "TAUX"],
+        ocean_next_step_forcing_names=["TAUX"],
+        **common,
+    )
+    assert ok.atmosphere_to_ocean_forcing_names == ["TAUX"]
+
+    # MPAS-native name for the same physical field -> empty exchange
+    with pytest.raises(ValueError, match="No atmosphere output feeds the ocean"):
+        get_stepper_config(
+            ocean_in_names=["sst", "windStressZonal"],
+            ocean_next_step_forcing_names=["windStressZonal"],
+            **common,
+        )
+
+
+def test_partial_flux_name_mismatch_warns_but_builds(caplog):
+    """A partial naming mismatch must be visible without breaking valid configs.
+
+    Some next-step forcings legitimately come from the ocean's own forcing
+    window, and this validation also runs when loading a trained checkpoint, so
+    a hard failure here would make existing models unloadable.
+    """
+    with caplog.at_level(logging.WARNING):
+        config = get_stepper_config(
+            ocean_in_names=["sst", "TAUX", "windStressMeridional"],
+            ocean_out_names=["sst"],
+            atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+            atmosphere_out_names=["surface_temperature", "TAUX", "TAUY"],
+            ocean_next_step_forcing_names=["TAUX", "windStressMeridional"],
+        )
+    assert config.atmosphere_to_ocean_forcing_names == ["TAUX"]
+    assert "windStressMeridional" in caplog.text
+    assert "read from the ocean" in caplog.text
+
+
+def test_ocean_without_next_step_forcings_may_be_unforced_by_atmosphere():
+    """Static-only ocean forcings are a legitimate empty exchange, not an error."""
+    config = get_stepper_config(
+        ocean_in_names=["sst", "mask_0"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature"],
+    )
+    assert config.atmosphere_to_ocean_forcing_names == []
+
+
 def get_stepper_config(
     ocean_in_names: list[str],
     ocean_out_names: list[str],
@@ -1210,6 +1275,7 @@ def get_stepper_config(
     ocean_prescribed_prognostic_names: list[str] | None = None,
     atmosphere_prescribed_prognostic_names: list[str] | None = None,
     atmosphere_input_dropout: VariableMaskingConfig | None = None,
+    ocean_next_step_forcing_names: list[str] | None = None,
 ):
     # CoupledStepper requires that both component datasets include prognostic
     # surface temperature variables and that the atmosphere data includes an
@@ -1222,7 +1288,10 @@ def get_stepper_config(
 
     ocean_norm_names = set(ocean_in_names + ocean_out_names)
     atmos_norm_names = set(atmosphere_in_names + atmosphere_out_names)
-    next_step_forcing_names = list(set(atmosphere_out_names) & set(ocean_in_names))
+    if ocean_next_step_forcing_names is None:
+        next_step_forcing_names = list(set(atmosphere_out_names) & set(ocean_in_names))
+    else:
+        next_step_forcing_names = list(ocean_next_step_forcing_names)
 
     if atmosphere_builder is None:
         atmosphere_builder = ModuleSelector(
@@ -1574,7 +1643,7 @@ def test__get_ocean_forcings():
         "a_diag": atmos_gen["a_diag"].mean(dim=1),
     }
     new_ocean_forcings = coupler._get_ocean_forcings(
-        ocean_data, atmos_gen, atmos_forcings
+        ocean_data, atmos_gen, atmos_forcings, ocean_ic={}
     )
     assert new_ocean_forcings.keys() == expected_ocean_forcings.keys()
     # next step forcing
@@ -1591,6 +1660,324 @@ def test__get_ocean_forcings():
     torch.testing.assert_close(
         new_ocean_forcings["o_exog"], expected_ocean_forcings["o_exog"]
     )
+
+
+def _get_open_water_scaling_config(
+    open_water_flux_scaling: OpenWaterFluxScalingConfig | None,
+):
+    """Ocean receives two atmosphere fluxes (flux, stress) and predicts sea ice."""
+    config = get_stepper_config(
+        ocean_in_names=[
+            "land_fraction",
+            "flux",
+            "stress",
+            "sst",
+            "ocean_sea_ice_fraction",
+        ],
+        ocean_out_names=["sst", "ocean_sea_ice_fraction"],
+        atmosphere_in_names=["land_fraction", "ocean_frac", "sfc_temp"],
+        atmosphere_out_names=["flux", "stress", "sfc_temp"],
+        sst_name_in_ocean_data="sst",
+        sfc_temp_name_in_atmosphere_data="sfc_temp",
+        ocean_fraction_name="ocean_frac",
+        ocean_fraction_prediction=CoupledOceanFractionConfig(
+            sea_ice_fraction_name="ocean_sea_ice_fraction",
+            land_fraction_name="land_fraction",
+        ),
+    )
+    config.open_water_flux_scaling = open_water_flux_scaling
+    config.__post_init__()
+    return config
+
+
+def _get_coupler(config: CoupledStepperConfig) -> CoupledStepper:
+    vertical_coord = Mock(spec=CoupledVerticalCoordinate)
+    vertical_coord.atmosphere = NullVerticalCoordinate()
+    vertical_coord.ocean = NullVerticalCoordinate()
+    dataset_info = CoupledDatasetInfoBuilder(vcoord=vertical_coord).dataset_info
+    return config.get_stepper(dataset_info)
+
+
+def test__get_ocean_forcings_open_water_flux_scaling():
+    torch.manual_seed(0)
+    config = _get_open_water_scaling_config(
+        OpenWaterFluxScalingConfig(names=["flux"], ice_free_sst_threshold=275.0)
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    atmos_forcings = {"land_fraction": land_fraction.expand(*window_shape)}
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ocean_data = {"land_fraction": land_fraction.expand(*window_shape)}
+    ice = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    ice[0, 0, 0, 0] = float("nan")  # masked ocean point, treated as ice-free
+    ocean_ic = {"ocean_sea_ice_fraction": ice, "sst": torch.full_like(ice, 271.0)}
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        ocean_data, atmos_gen, atmos_forcings, ocean_ic
+    )
+    open_water = 1 - torch.nan_to_num(ice)
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:],
+        atmos_gen["flux"].mean(dim=1, keepdim=True) * open_water,
+    )
+    # unlisted forcings are passed through unscaled
+    torch.testing.assert_close(
+        new_ocean_forcings["stress"][:, 1:],
+        atmos_gen["stress"].mean(dim=1, keepdim=True),
+    )
+    assert torch.all(new_ocean_forcings["flux"][:, 0].isnan())
+
+
+def test__get_ocean_forcings_open_water_scaling_ice_free_above_sst_threshold():
+    torch.manual_seed(0)
+    config = _get_open_water_scaling_config(
+        OpenWaterFluxScalingConfig(names=["flux"], ice_free_sst_threshold=275.0)
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ice = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    sst = torch.full_like(ice, 271.0)
+    sst[0, 0, :2] = 290.0  # warm water: ice there must not suppress the flux
+    ocean_ic = {"ocean_sea_ice_fraction": ice, "sst": sst}
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        ocean_ic,
+    )
+    open_water = torch.where(sst > 275.0, torch.ones_like(ice), 1 - ice)
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:],
+        atmos_gen["flux"].mean(dim=1, keepdim=True) * open_water,
+    )
+
+
+def test__get_ocean_forcings_open_water_scaling_with_flux_fraction():
+    torch.manual_seed(0)
+    config = _get_open_water_scaling_config(
+        OpenWaterFluxScalingConfig(
+            names=["flux"],
+            ice_free_sst_threshold=275.0,
+            atmosphere_flux_fraction_name="afx",
+        )
+    )
+    assert "afx" in config.ocean_forcing_window_names
+    assert (
+        "afx"
+        in config.get_evaluation_window_data_requirements(1).ocean_requirements.names
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    afx = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    afx[0, 0, 0, 0] = float("nan")  # masked point: no reduction
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ice = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    ocean_ic = {"ocean_sea_ice_fraction": ice, "sst": torch.full_like(ice, 271.0)}
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction, "afx": afx.expand(*window_shape)},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        ocean_ic,
+    )
+    assert "afx" not in new_ocean_forcings  # never handed to the ocean network
+    scaling = (1 - ice) * torch.nan_to_num(afx, nan=1.0)
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:],
+        atmos_gen["flux"].mean(dim=1, keepdim=True) * scaling,
+    )
+
+
+def _get_static_scaling_config(
+    static_flux_scaling: StaticFluxScalingConfig | None,
+    open_water_flux_scaling: OpenWaterFluxScalingConfig | None = None,
+):
+    config = _get_open_water_scaling_config(open_water_flux_scaling)
+    config.static_flux_scaling = static_flux_scaling
+    config.__post_init__()
+    return config
+
+
+def test__get_ocean_forcings_static_flux_scaling_applies_to_stress_only():
+    """Wind stress carries a fixed per-cell geometric factor, not the
+    open-water fraction: MPAS-Ocean's remapped stress is per unit total cell
+    area and is exactly zero under ice shelves, while the heat fluxes are
+    already handled by open_water_flux_scaling."""
+    torch.manual_seed(0)
+    config = _get_static_scaling_config(
+        StaticFluxScalingConfig(names=["stress"], fraction_name="mfx"),
+        OpenWaterFluxScalingConfig(names=["flux"], ice_free_sst_threshold=275.0),
+    )
+    assert "mfx" in config.ocean_forcing_window_names
+    assert (
+        "mfx"
+        in config.get_evaluation_window_data_requirements(1).ocean_requirements.names
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    mfx = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    mfx[0, 0, 0, 0] = float("nan")  # masked point: no reduction
+    mfx[0, 0, 1, 1] = 0.0  # ice-shelf cavity: the ocean-side stress is zero
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ice = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    ocean_ic = {"ocean_sea_ice_fraction": ice, "sst": torch.full_like(ice, 271.0)}
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction, "mfx": mfx.expand(*window_shape)},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        ocean_ic,
+    )
+    assert "mfx" not in new_ocean_forcings  # never handed to the ocean network
+    torch.testing.assert_close(
+        new_ocean_forcings["stress"][:, 1:],
+        atmos_gen["stress"].mean(dim=1, keepdim=True) * torch.nan_to_num(mfx, nan=1.0),
+    )
+    # stress does NOT pick up the open-water factor
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:],
+        atmos_gen["flux"].mean(dim=1, keepdim=True) * (1 - ice),
+    )
+
+
+def test_static_flux_scaling_works_without_open_water_flux_scaling():
+    torch.manual_seed(0)
+    config = _get_static_scaling_config(
+        StaticFluxScalingConfig(names=["stress"], fraction_name="mfx")
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    mfx = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction, "mfx": mfx.expand(*window_shape)},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        ocean_ic={},
+    )
+    torch.testing.assert_close(
+        new_ocean_forcings["stress"][:, 1:],
+        atmos_gen["stress"].mean(dim=1, keepdim=True) * mfx,
+    )
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:], atmos_gen["flux"].mean(dim=1, keepdim=True)
+    )
+
+
+def test_static_flux_scaling_rejects_fraction_that_is_an_ocean_input():
+    with pytest.raises(ValueError, match="data-only static field"):
+        _get_static_scaling_config(
+            StaticFluxScalingConfig(names=["stress"], fraction_name="land_fraction")
+        )
+
+
+def test_static_flux_scaling_rejects_non_atmosphere_forcing_names():
+    with pytest.raises(ValueError, match="must be ocean forcings"):
+        _get_static_scaling_config(
+            StaticFluxScalingConfig(names=["not_a_flux"], fraction_name="mfx")
+        )
+
+
+def test_static_flux_scaling_rejects_a_name_also_scaled_by_open_water():
+    with pytest.raises(ValueError, match="cannot be scaled by both"):
+        _get_static_scaling_config(
+            StaticFluxScalingConfig(names=["flux"], fraction_name="mfx"),
+            OpenWaterFluxScalingConfig(names=["flux"], ice_free_sst_threshold=275.0),
+        )
+
+
+def test_static_flux_scaling_requires_at_least_one_name():
+    with pytest.raises(ValueError, match="at least one name"):
+        StaticFluxScalingConfig(names=[], fraction_name="mfx")
+
+
+def test_open_water_flux_scaling_rejects_flux_fraction_that_is_an_ocean_input():
+    with pytest.raises(ValueError, match="data-only static field"):
+        _get_open_water_scaling_config(
+            OpenWaterFluxScalingConfig(
+                names=["flux"],
+                ice_free_sst_threshold=275.0,
+                atmosphere_flux_fraction_name="land_fraction",
+            )
+        )
+
+
+def test__get_ocean_forcings_without_open_water_scaling_is_unscaled():
+    torch.manual_seed(0)
+    coupler = _get_coupler(_get_open_water_scaling_config(None))
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    atmos_gen = {
+        "flux": torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ocean_ic = {"ocean_sea_ice_fraction": torch.rand(1, 1, N_LAT, N_LON, device=device)}
+    new_ocean_forcings = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        ocean_ic,
+    )
+    torch.testing.assert_close(
+        new_ocean_forcings["flux"][:, 1:], atmos_gen["flux"].mean(dim=1, keepdim=True)
+    )
+
+
+def test_open_water_flux_scaling_requires_ocean_fraction_prediction():
+    config = _get_open_water_scaling_config(None)
+    config.ocean_fraction_prediction = None
+    config.open_water_flux_scaling = OpenWaterFluxScalingConfig(
+        names=["flux"], ice_free_sst_threshold=275.0
+    )
+    with pytest.raises(ValueError, match="requires ocean_fraction_prediction"):
+        config.__post_init__()
+
+
+def test_open_water_flux_scaling_rejects_non_atmosphere_forcing_names():
+    with pytest.raises(ValueError, match="atmosphere outputs"):
+        _get_open_water_scaling_config(
+            OpenWaterFluxScalingConfig(
+                names=["flux", "land_fraction"], ice_free_sst_threshold=275.0
+            )
+        )
+
+
+def test_open_water_flux_scaling_config_round_trips_through_state():
+    config = _get_open_water_scaling_config(
+        OpenWaterFluxScalingConfig(names=["flux"], ice_free_sst_threshold=275.0)
+    )
+    restored = CoupledStepperConfig.from_state(config.get_state())
+    assert restored.open_water_flux_scaling == OpenWaterFluxScalingConfig(
+        names=["flux"], ice_free_sst_threshold=275.0
+    )
+    # checkpoints saved before the option existed load with it disabled
+    state = config.get_state()
+    del state["open_water_flux_scaling"]
+    assert CoupledStepperConfig.from_state(state).open_water_flux_scaling is None
 
 
 def test_ocean_forcing_window_names_include_prescribed_prognostics():
@@ -1731,7 +2118,7 @@ def test__get_ocean_forcings_includes_prescribed_prognostic_tensors():
     }
     atmos_forcings = {"exog": torch.rand(*atmos_shape, device=fme.get_device())}
     new_ocean_forcings = coupler._get_ocean_forcings(
-        ocean_data, atmos_gen, atmos_forcings
+        ocean_data, atmos_gen, atmos_forcings, ocean_ic={}
     )
     torch.testing.assert_close(new_ocean_forcings["thetao_18"], ocean_data["thetao_18"])
 
