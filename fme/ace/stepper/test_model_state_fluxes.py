@@ -8,11 +8,14 @@ import xarray as xr
 
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
 from fme.ace.stepper.model_state_fluxes import ModelStateFluxConfig
-from fme.ace.stepper.single_module import Stepper, StepperConfig
+from fme.ace.stepper.single_module import Stepper, StepperConfig, TrainStepperConfig
+from fme.core.coordinates import DepthCoordinate
+from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.device import get_device
 from fme.core.normalizer import NetworkAndLossNormalizationConfig
 from fme.core.ocean_surface_flux import CombinedFluxConfig
 from fme.core.optimization import NullOptimization
+from fme.core.registry.corrector import CorrectorSelector
 from fme.core.registry.module import ModuleSelector
 from fme.core.step import SingleModuleStepConfig, StepSelector
 from fme.core.testing import get_dataset_info, trivial_network_and_loss_normalization
@@ -23,23 +26,36 @@ THRESHOLD = 275.15
 TERMS = {"FSDS_atm": SW_ABS, "FLDS_atm": 1.0, "LHFLX_atm": -1.0, "SHFLX_atm": -1.0}
 IN_NAMES = ["LANDFRAC", "hfds", "sst", "ocean_sea_ice_fraction"]
 OUT_NAMES = ["sst", "ocean_sea_ice_fraction"]
+OCEAN_IN_NAMES = IN_NAMES + ["thetao_0"]
+OCEAN_OUT_NAMES = OUT_NAMES + ["thetao_0"]
+BUDGET_NAMES = (
+    "hfds",
+    "net_energy_flux_into_ocean_column",
+    "implied_tendency_of_ocean_heat_content_due_to_advection",
+    "ocean_heat_content",
+)
 N_SAMPLES, N_LAT, N_LON = 2, 4, 6
 
 
 class _ShiftState(torch.nn.Module):
-    """Predicts sst + dsst and ice + dice; records its (normalized) input."""
+    """Predicts sst + dsst and ice + dice, and persists a thetao_0 output if
+    there is one; records its (normalized) input."""
 
-    def __init__(self, dsst: float, dice: float):
+    def __init__(self, dsst: float, dice: float, with_thetao: bool = False):
         super().__init__()
         self.dsst = torch.nn.Parameter(torch.tensor(dsst))
         self.dice = torch.nn.Parameter(torch.tensor(dice))
+        self.with_thetao = with_thetao
         self.inputs: list[torch.Tensor] = []
 
     def forward(self, x):
         self.inputs.append(x)
         sst = x[:, IN_NAMES.index("sst")] + self.dsst
         ice = x[:, IN_NAMES.index("ocean_sea_ice_fraction")] + self.dice
-        return torch.stack([sst, ice], dim=1)
+        outputs = [sst, ice]
+        if self.with_thetao:
+            outputs.append(x[:, OCEAN_IN_NAMES.index("thetao_0")])
+        return torch.stack(outputs, dim=1)
 
 
 def _model_state_flux_config(**kwargs) -> ModelStateFluxConfig:
@@ -55,33 +71,59 @@ def _model_state_flux_config(**kwargs) -> ModelStateFluxConfig:
     )
 
 
-def _get_stepper(
+def _get_stepper_config(
     model_state_fluxes: ModelStateFluxConfig | None,
     dsst: float = 0.0,
     dice: float = 0.0,
-) -> Stepper:
-    normalization: NetworkAndLossNormalizationConfig = (
-        trivial_network_and_loss_normalization(IN_NAMES + OUT_NAMES)
+    with_thetao: bool = False,
+) -> StepperConfig:
+    in_names = OCEAN_IN_NAMES if with_thetao else IN_NAMES
+    out_names = OCEAN_OUT_NAMES if with_thetao else OUT_NAMES
+    corrector: AtmosphereCorrectorConfig | CorrectorSelector = (
+        CorrectorSelector(type="ocean_corrector", config={})
+        if with_thetao
+        else AtmosphereCorrectorConfig()
     )
-    config = StepperConfig(
+    normalization: NetworkAndLossNormalizationConfig = (
+        trivial_network_and_loss_normalization(in_names + out_names)
+    )
+    return StepperConfig(
         step=StepSelector(
             type="single_module",
             config=dataclasses.asdict(
                 SingleModuleStepConfig(
                     builder=ModuleSelector(
                         type="prebuilt",
-                        config={"module": _ShiftState(dsst, dice)},
+                        config={"module": _ShiftState(dsst, dice, with_thetao)},
                     ),
-                    in_names=IN_NAMES,
-                    out_names=OUT_NAMES,
+                    in_names=in_names,
+                    out_names=out_names,
                     normalization=normalization,
                     next_step_forcing_names=["hfds"],
+                    corrector=corrector,
                 )
             ),
         ),
         model_state_fluxes=model_state_fluxes,
     )
+
+
+def _get_stepper(
+    model_state_fluxes: ModelStateFluxConfig | None,
+    dsst: float = 0.0,
+    dice: float = 0.0,
+) -> Stepper:
+    config = _get_stepper_config(model_state_fluxes, dsst, dice)
     return config.get_stepper(get_dataset_info(img_shape=(N_LAT, N_LON)))
+
+
+def _ocean_dataset_info():
+    """A one-layer ocean, so that the ocean budget diagnostics are derived."""
+    depth = DepthCoordinate(
+        idepth=torch.tensor([0.0, 10.0], device=get_device()),
+        mask=torch.ones(N_LAT, N_LON, 1, device=get_device()),
+    )
+    return get_dataset_info(img_shape=(N_LAT, N_LON), vertical_coordinate=depth)
 
 
 def _get_data(
@@ -104,6 +146,7 @@ def _get_data(
         ).expand(shape),
         "sst": sst,
         "ocean_sea_ice_fraction": ice,
+        "thetao_0": sst - 273.15 - torch.rand(shape, device=device),
     }
     if hfds_fill is not None:  # a flux read from data
         forcing["hfds"] = torch.full_like(sst, hfds_fill) + torch.rand_like(sst)
@@ -329,3 +372,61 @@ def test_corrector_forcing_gets_the_same_flux_as_the_network():
     for step, (network_flux, corrector_flux) in enumerate(seen):
         torch.testing.assert_close(corrector_flux, network_flux)
         torch.testing.assert_close(network_flux, _network_hfds(stepper, step))
+
+
+def test_budget_diagnostics_use_the_flux_the_model_saw():
+    dsst, dice = 1.5, 0.05
+    config = _get_stepper_config(
+        _model_state_flux_config(), dsst=dsst, dice=dice, with_thetao=True
+    )
+    stepper = config.get_stepper(_ocean_dataset_info())
+    _, data = _get_data(n_steps=3)
+    ic = data.get_start(OCEAN_OUT_NAMES, n_ic_timesteps=1)
+    output, _ = stepper.predict(ic, data, compute_derived_variables=True)
+    for name in BUDGET_NAMES:
+        assert name in output.data, name
+    for step in range(3):
+        torch.testing.assert_close(
+            output.data["hfds"][:, step], _network_hfds(stepper, step)
+        )
+    # net_energy_flux_into_ocean_column is hfds per unit total cell area
+    torch.testing.assert_close(
+        output.data["net_energy_flux_into_ocean_column"],
+        output.data["hfds"] * (1 - data.data["LANDFRAC"][:, 1:]),
+    )
+
+
+def test_train_on_batch_budget_diagnostics_with_model_state_fluxes():
+    dsst, dice = 1.5, 0.05
+    config = _get_stepper_config(
+        _model_state_flux_config(), dsst=dsst, dice=dice, with_thetao=True
+    )
+    train_stepper = TrainStepperConfig().get_train_stepper(
+        config, _ocean_dataset_info()
+    )
+    _, data = _get_data(n_steps=3)
+    stepped = train_stepper.train_on_batch(
+        data, NullOptimization(), compute_derived_variables=True
+    )
+    stepper = train_stepper._stepper
+    for name in BUDGET_NAMES:
+        assert name in stepped.gen_data, name
+        assert name in stepped.target_data, name
+    gen_hfds = stepped.gen_data["hfds"][:, 0]  # [sample, time], IC first
+    target_hfds = stepped.target_data["hfds"][:, 0]
+    # no state precedes the initial condition, so no flux was built for it
+    assert torch.all(torch.isnan(gen_hfds[:, 0]))
+    assert torch.all(torch.isnan(target_hfds[:, 0]))
+    for step in range(3):
+        # the prediction carries the flux the network was given...
+        torch.testing.assert_close(gen_hfds[:, step + 1], _network_hfds(stepper, step))
+        # ...and the target the flux built from the reference state
+        torch.testing.assert_close(
+            target_hfds[:, step + 1],
+            _reference_hfds(
+                data,
+                step,
+                data.data["sst"][:, step],
+                data.data["ocean_sea_ice_fraction"][:, step],
+            ),
+        )
