@@ -44,6 +44,7 @@ from fme.core.generics.train_stepper import TrainOutputABC, TrainStepperABC
 from fme.core.loss import StepLoss, StepLossConfig
 from fme.core.ocean import OceanConfig
 from fme.core.ocean_data import OCEAN_FIELD_NAME_PREFIXES, OceanData
+from fme.core.ocean_surface_flux import CombinedFluxConfig, open_water_fraction
 from fme.core.optimization import NullOptimization
 from fme.core.step.output import StepOutput
 from fme.core.stepper_state import StepperState
@@ -330,75 +331,6 @@ class StaticFluxScalingConfig:
         return scaled
 
 
-@dataclasses.dataclass
-class CombinedFluxConfig:
-    """
-    Configuration for an ocean forcing computed as a weighted sum of
-    atmosphere outputs, e.g. a net surface heat flux for an ocean trained on
-    one net flux instead of its separate terms.
-
-    Without this, an ocean input that is not an atmosphere output falls through
-    to the ocean's exogenous forcings and is read from the forcing dataset, so
-    a coupled run would be driven by the reference flux rather than by the
-    atmosphere. The combined forcing is built from the atmosphere outputs
-    averaged over the ocean step, before any flux scaling; list ``name`` in
-    ``open_water_flux_scaling.names`` to scale it like the other heat fluxes.
-
-    ``name`` may also be an atmosphere output that the ocean takes as input;
-    the combined value then replaces that output for the ocean only (the
-    atmosphere and the other combined forcings still see the original). A
-    zero coefficient supplies a zero field, e.g. for an ocean trained with a
-    flux channel zeroed.
-
-    An emission term can be added from the ocean's own state: the ocean's sea
-    surface temperature at the start of the coupled step, to the fourth power,
-    times ``sst_emission_coefficient``. With ``name="FLUS"``,
-    ``terms={"FLUS": 0.0}`` and a coefficient of 5.67e-8 the ocean's upward
-    longwave becomes its own emission rather than the atmosphere's FLUS, which
-    in E3SMv3 data is the coupler's emission from the target window's SST.
-    Where the SST is NaN (land) the emission term is zero.
-
-    Parameters:
-        name: Ocean input-only name to supply, e.g. "hfds".
-        terms: Mapping from atmosphere output names to coefficients, e.g.
-            {"FSNS": 1, "FLDS": 1, "FLUS": -1, "LHFLX": -1, "SHFLX": -1} for
-            the net heat flux into the ocean from EAM-signed fluxes.
-        sst_emission_coefficient: Coefficient of the ocean's start-of-step
-            SST to the fourth power, in flux units per SST unit**4 (e.g.
-            -5.67e-8 W m-2 K-4 for a net flux into the ocean with SST in
-            kelvin). Zero (the default) adds no emission term.
-    """
-
-    name: str
-    terms: dict[str, float]
-    sst_emission_coefficient: float = 0.0
-
-    def __post_init__(self):
-        if len(self.terms) == 0:
-            raise ValueError("CombinedFluxConfig requires at least one term.")
-
-    def combine(
-        self,
-        forcings_from_atmosphere: TensorMapping,
-        sst: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        items = iter(self.terms.items())
-        term, coefficient = next(items)
-        total = coefficient * forcings_from_atmosphere[term]
-        for term, coefficient in items:
-            total = total + coefficient * forcings_from_atmosphere[term]
-        if self.sst_emission_coefficient != 0.0:
-            if sst is None:
-                raise ValueError(
-                    f"combined flux {self.name!r} has an emission term but no "
-                    "sea surface temperature was given."
-                )
-            total = total + torch.nan_to_num(
-                self.sst_emission_coefficient * sst**4, nan=0.0
-            )
-        return total
-
-
 def _load_stepper_weights_and_history_factory(
     stepper: Stepper,
 ) -> WeightsAndHistoryLoader:
@@ -504,6 +436,7 @@ class CoupledStepperConfig:
     combined_fluxes: list[CombinedFluxConfig] = dataclasses.field(default_factory=list)
 
     def __post_init__(self):
+        self._hand_model_state_fluxes_to_coupler()
         # combined fluxes first: component validation already counts them as
         # atmosphere -> ocean forcings
         self._validate_combined_fluxes()
@@ -677,6 +610,68 @@ class CoupledStepperConfig:
             "physical fields (e.g. MPAS-native 'windStressZonal' and "
             "'shortWaveHeatFlux' against EAM 'TAUX' and 'FSNS'). Atmosphere "
             f"output names: {sorted(self.atmosphere.stepper.output_names)}."
+        )
+
+    def _hand_model_state_fluxes_to_coupler(self) -> None:
+        """Switch off the ocean's own model-state flux construction.
+
+        An ocean trained alone with ``model_state_fluxes`` builds its flux
+        forcings from atmosphere fields read as data and its own state. In a
+        coupled run the coupler builds them from the atmosphere instead
+        (``combined_fluxes`` and ``open_water_flux_scaling``, with the same
+        shared functions), so every such flux must be a combined flux here,
+        or it would silently be read from the forcing data.
+        """
+        model_state_fluxes = self.ocean.stepper.model_state_fluxes
+        if model_state_fluxes is None:
+            return
+        combined = {c.name: c for c in self.combined_fluxes}
+        scaled = (
+            set(self.open_water_flux_scaling.names)
+            if self.open_water_flux_scaling is not None
+            else set()
+        )
+        ocean_scaled = (
+            model_state_fluxes.open_water_flux_scaling_names
+            if model_state_fluxes.open_water_flux_scaling_names is not None
+            else model_state_fluxes.names
+        )
+        for c in model_state_fluxes.combined_fluxes:
+            if c.name not in combined:
+                raise ValueError(
+                    f"The ocean builds {c.name!r} from its own state "
+                    "(model_state_fluxes), so the coupler must build it too: add "
+                    f"a combined flux named {c.name!r}."
+                )
+            coupler_flux = combined[c.name]
+            if coupler_flux.sst_emission_coefficient != c.sst_emission_coefficient or (
+                sorted(coupler_flux.terms.values()) != sorted(c.terms.values())
+            ):
+                logging.warning(
+                    f"Combined flux {c.name!r} differs from the ocean's "
+                    f"model_state_fluxes: coupler {coupler_flux}, ocean {c}."
+                )
+            if (c.name in scaled) != (c.name in ocean_scaled):
+                logging.warning(
+                    f"Combined flux {c.name!r} is open-water scaled in "
+                    f"{'the coupler' if c.name in scaled else 'the ocean'} only."
+                )
+        if (
+            self.open_water_flux_scaling is not None
+            and self.open_water_flux_scaling.ice_free_sst_threshold
+            != model_state_fluxes.ice_free_sst_threshold
+        ):
+            logging.warning(
+                "open_water_flux_scaling.ice_free_sst_threshold differs from the "
+                "ocean's model_state_fluxes.ice_free_sst_threshold."
+            )
+        logging.info(
+            "The coupler builds the ocean's model-state fluxes "
+            f"{model_state_fluxes.names}; switching them off in the ocean stepper."
+        )
+        self.ocean = dataclasses.replace(
+            self.ocean,
+            stepper=dataclasses.replace(self.ocean.stepper, model_state_fluxes=None),
         )
 
     def _validate_combined_fluxes(self) -> None:
@@ -1507,18 +1502,9 @@ class CoupledStepper:
             },
             atmos_forcing_data={ofrac_config.land_fraction_name: land_frac},
         )
-        sea_surface_fraction = ocean_data.sea_surface_fraction
-        open_water_fraction = torch.where(
-            sea_surface_fraction > 0,
-            ocean_data.ocean_fraction / sea_surface_fraction,
-            torch.zeros_like(sea_surface_fraction),
-        )
-        open_water_fraction = torch.clip(open_water_fraction, min=0, max=1)
         sst = ocean_ic[self._config.sst_name].expand(*sizes)
-        return torch.where(
-            sst > self._config.open_water_flux_scaling_sst_threshold,
-            torch.ones_like(open_water_fraction),
-            open_water_fraction,
+        return open_water_fraction(
+            ocean_data, sst, self._config.open_water_flux_scaling_sst_threshold
         )
 
     def _get_ocean_forcings(

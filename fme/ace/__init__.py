@@ -81,7 +81,11 @@ from fme.ace.registry.land_net import LandNetBuilder
 from fme.ace.registry.m2lines import FloeNetBuilder, SamudraBuilder
 from fme.ace.registry.sfno import SFNO_V0_1_0, SphericalFourierNeuralOperatorBuilder
 from fme.ace.registry.stochastic_sfno import NoiseConditionedSFNO
-from fme.ace.stepper import DerivedForcingsConfig, StepperOverrideConfig
+from fme.ace.stepper import (
+    DerivedForcingsConfig,
+    ModelStateFluxConfig,
+    StepperOverrideConfig,
+)
 from fme.ace.stepper.insolation.config import InsolationConfig, NameConfig, ValueConfig
 from fme.ace.stepper.parameter_init import (
     FrozenParameterConfig,
@@ -115,6 +119,7 @@ from fme.core.gridded_ops import GriddedOperations
 from fme.core.loss import StepLossConfig
 from fme.core.normalizer import NormalizationConfig
 from fme.core.ocean import OceanConfig, SlabOceanConfig
+from fme.core.ocean_surface_flux import CombinedFluxConfig
 from fme.core.optimization import CheckpointConfig
 from fme.core.registry.corrector import CorrectorSelector
 from fme.core.registry.module import ModuleSelector

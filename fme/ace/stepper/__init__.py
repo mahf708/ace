@@ -1,4 +1,5 @@
 from .derived_forcings import DerivedForcingsConfig, ForcingDeriver
+from .model_state_fluxes import ModelStateFluxConfig
 from .single_module import (
     Stepper,
     StepperConfig,

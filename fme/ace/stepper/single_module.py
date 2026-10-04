@@ -16,6 +16,7 @@ from fme.ace.data_loading.batch_data import BatchData, PairedData, PrognosticSta
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig
 from fme.ace.stepper.loss_schedule import LossSchedule
+from fme.ace.stepper.model_state_fluxes import ModelStateFluxConfig
 from fme.ace.stepper.parameter_init import (
     ParameterInitializationConfig,
     ParameterInitializer,
@@ -530,6 +531,9 @@ class StepperConfig:
         step: The step configuration.
         input_masking: Config for masking step inputs.
         derived_forcings: Configuration for deriving forcing variables.
+        model_state_fluxes: (Optional) Configuration for forcings built at
+            every step from the step's input state and data-only atmosphere
+            fields, as the coupler builds them. Off by default.
     """
 
     step: StepSelector
@@ -537,6 +541,22 @@ class StepperConfig:
     derived_forcings: DerivedForcingsConfig = dataclasses.field(
         default_factory=lambda: DerivedForcingsConfig()
     )
+    model_state_fluxes: ModelStateFluxConfig | None = None
+
+    def __post_init__(self):
+        if self.model_state_fluxes is not None:
+            self.model_state_fluxes.validate_step_names(
+                input_only_names=self.input_only_names,
+                prognostic_names=self.prognostic_names,
+                input_names=self.input_names,
+            )
+
+    def _update_model_state_flux_requirements(
+        self, requirements: DataRequirements
+    ) -> DataRequirements:
+        if self.model_state_fluxes is None:
+            return requirements
+        return self.model_state_fluxes.update_requirements(requirements)
 
     @property
     def n_ic_timesteps(self) -> int:
@@ -550,6 +570,7 @@ class StepperConfig:
             n_timesteps=self._window_steps_required(n_forward_steps),
             allow_missing_variables=self.step.allow_missing_variables,
         )
+        requirements = self._update_model_state_flux_requirements(requirements)
         return self.derived_forcings.update_requirements(requirements)
 
     def get_prognostic_state_data_requirements(self) -> PrognosticStateDataRequirements:
@@ -570,6 +591,7 @@ class StepperConfig:
             n_timesteps=self._window_steps_required(n_forward_steps),
             allow_missing_variables=self.step.allow_missing_variables,
         )
+        requirements = self._update_model_state_flux_requirements(requirements)
         return self.derived_forcings.update_requirements(requirements)
 
     def _window_steps_required(
@@ -868,6 +890,7 @@ class Stepper:
 
         self._dataset_info = dataset_info
         self.forcing_deriver = config.derived_forcings.build(dataset_info)
+        self._model_state_fluxes = config.model_state_fluxes
 
     def build_loss(self, loss_config: StepLossConfig) -> StepLoss:
         """Build a StepLoss from the given config using this stepper's normalizer
@@ -1132,6 +1155,11 @@ class Stepper:
         stepper_state: StepperState | None = None,
     ) -> Generator[StepOutput, None, None]:
         state = {k: ic_dict[k].squeeze(self.TIME_DIM) for k in ic_dict}
+        model_state_flux_names = (
+            set(self._model_state_fluxes.names)
+            if self._model_state_fluxes is not None
+            else set()
+        )
         for step in range(n_forward_steps):
             input_forcing = {
                 k: (
@@ -1140,11 +1168,31 @@ class Stepper:
                     else forcing_dict[k][:, step + 1]
                 )
                 for k in self._input_only_names
+                if k not in model_state_flux_names
             }
             next_step_input_dict = {
                 k: forcing_dict[k][:, step + 1]
                 for k in self._step_obj.next_step_input_names
+                if k not in model_state_flux_names
             }
+            if self._model_state_fluxes is not None:
+                # built from the step's input state: the initial condition at
+                # the first step, the model's own prediction afterwards
+                fluxes = self._model_state_fluxes.compute(
+                    state,
+                    forcing_dict,
+                    time_index=step,
+                    next_step_names=self._step_obj.next_step_forcing_names,
+                    time_dim=self.TIME_DIM,
+                )
+                input_forcing.update(fluxes)
+                next_step_input_dict.update(
+                    {
+                        k: v
+                        for k, v in fluxes.items()
+                        if k in self._step_obj.next_step_input_names
+                    }
+                )
             input_data = {**state, **input_forcing}
 
             def checkpoint(module):
@@ -1198,6 +1246,10 @@ class Stepper:
         forcing_names = self._input_only_names.union(
             self._step_obj.next_step_input_names
         )
+        if self._model_state_fluxes is not None:
+            forcing_names = set(
+                self._model_state_fluxes.update_data_names(forcing_names)
+            )
 
         if compute_derived_forcings:
             forcing = self.forcing_deriver(forcing)
