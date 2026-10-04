@@ -823,6 +823,32 @@ class CheckpointStepperConfig:
         return load_stepper_config(self.checkpoint_path)
 
 
+def _derive_with_model_state_fluxes(
+    derive_func: Callable[[TensorMapping, TensorMapping], TensorDict],
+    model_state_fluxes: ModelStateFluxConfig,
+    next_step_names: list[str],
+    output_masking: SpatialMasking,
+) -> Callable[[TensorMapping, TensorMapping], TensorDict]:
+    """Wrap a derive function so that it sees the model-state fluxes.
+
+    Those fluxes are not read from data, so without this the diagnostics
+    derived from them (e.g. the ocean's net energy flux and implied advective
+    heating) would be skipped. They are rebuilt here from the states in the
+    data being derived: for a prediction with its initial condition prepended
+    that is the flux the network was given at each step, for reference data
+    the flux of the reference states. Cells outside the output mask are NaN,
+    as for any output.
+    """
+
+    def derive(data: TensorMapping, forcing_data: TensorMapping) -> TensorDict:
+        fluxes = model_state_fluxes.compute_series(
+            data, forcing_data, next_step_names=next_step_names
+        )
+        return derive_func(data, {**forcing_data, **output_masking(fluxes)})
+
+    return derive
+
+
 class Stepper:
     """
     Stepper class for selectable step configurations.
@@ -860,6 +886,13 @@ class Stepper:
         self._config = config
         self._step_obj = step
         self._dataset_info = dataset_info
+        if config.model_state_fluxes is not None:
+            derive_func = _derive_with_model_state_fluxes(
+                derive_func,
+                config.model_state_fluxes,
+                next_step_names=step.next_step_forcing_names,
+                output_masking=output_masking,
+            )
         self._derive_func = derive_func
         self._output_masking = output_masking
         self._input_process_func = input_process_func
