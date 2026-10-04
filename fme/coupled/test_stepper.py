@@ -3055,7 +3055,10 @@ def test_combined_flux_emission_from_the_ocean_start_of_step_sst():
 
 
 def _ocean_model_state_fluxes(
-    terms: dict[str, float], sst_emission_coefficient: float
+    terms: dict[str, float],
+    sst_emission_coefficient: float,
+    coupled_term_names: dict[str, str] | None = None,
+    **kwargs,
 ) -> ModelStateFluxConfig:
     return ModelStateFluxConfig(
         combined_fluxes=[
@@ -3067,6 +3070,8 @@ def _ocean_model_state_fluxes(
         ],
         ice_free_sst_threshold=275.0,
         land_fraction_name="land_fraction",
+        coupled_term_names=coupled_term_names,
+        **kwargs,
     )
 
 
@@ -3126,7 +3131,9 @@ def test_coupler_switches_off_the_ocean_model_state_fluxes():
         open_water_names=["net"],
     )
     config.ocean.stepper.model_state_fluxes = _ocean_model_state_fluxes(
-        {"fa_data": 1.0, "fb_data": -2.0}, -sigma
+        {"fa_data": 1.0, "fb_data": -2.0},
+        -sigma,
+        coupled_term_names={"fa_data": "fa", "fb_data": "fb"},
     )
     config.__post_init__()
     assert config.ocean.stepper.model_state_fluxes is None
@@ -3141,6 +3148,90 @@ def test_coupler_must_build_the_ocean_model_state_fluxes():
     )
     with pytest.raises(ValueError, match="coupler must build it"):
         config.__post_init__()
+
+
+_HAND_OFF_TERMS = {"fa_data": 1.0, "fb_data": -2.0}
+_HAND_OFF_NAMES = {"fa_data": "fa", "fb_data": "fb"}
+
+
+@pytest.mark.parametrize(
+    "ocean_kwargs, coupler_terms, match",
+    [
+        pytest.param(
+            dict(coupled_term_names=None),
+            {"fa": 1.0, "fb": -2.0},
+            "terms",
+            id="term_names_not_mapped",
+        ),
+        pytest.param(
+            dict(coupled_term_names={"fa_data": "fb", "fb_data": "fa"}),
+            {"fa": 1.0, "fb": -2.0},
+            "terms",
+            id="coefficients_paired_with_other_terms",
+        ),
+        pytest.param({}, {"fa": 1.0, "fb": -1.0}, "terms", id="coefficient_differs"),
+        pytest.param(
+            {}, {"fa": 1.0, "fb": -2.0, "stress": 0.0}, "terms", id="extra_term"
+        ),
+        pytest.param(
+            dict(sst_emission_coefficient=0.0),
+            {"fa": 1.0, "fb": -2.0},
+            "emission",
+            id="emission_differs",
+        ),
+        pytest.param(
+            dict(ice_free_sst_threshold=273.0),
+            {"fa": 1.0, "fb": -2.0},
+            "ice_free_sst_threshold",
+            id="threshold_differs",
+        ),
+        pytest.param(
+            dict(atmosphere_flux_fraction_name="afx"),
+            {"fa": 1.0, "fb": -2.0},
+            "atmosphere_flux_fraction_name",
+            id="flux_fraction_differs",
+        ),
+        pytest.param(
+            dict(open_water_flux_scaling_names=[]),
+            {"fa": 1.0, "fb": -2.0},
+            "open-water scaled",
+            id="scaling_differs",
+        ),
+    ],
+)
+def test_coupler_flux_must_match_the_ocean_model_state_flux(
+    ocean_kwargs, coupler_terms, match
+):
+    sigma = 5.67e-8
+    config = _get_combined_flux_config(
+        [
+            CombinedFluxConfig(
+                name="net", terms=coupler_terms, sst_emission_coefficient=-sigma
+            )
+        ],
+        open_water_names=["net"],
+    )
+    kwargs = {"coupled_term_names": _HAND_OFF_NAMES, **ocean_kwargs}
+    ocean = _ocean_model_state_fluxes(
+        _HAND_OFF_TERMS,
+        kwargs.pop("sst_emission_coefficient", -sigma),
+        coupled_term_names=kwargs.pop("coupled_term_names"),
+    )
+    config.ocean.stepper.model_state_fluxes = dataclasses.replace(ocean, **kwargs)
+    with pytest.raises(ValueError, match=match):
+        config.__post_init__()
+    # an explicit override couples anyway, with a warning
+    config.ocean.stepper.model_state_fluxes = dataclasses.replace(ocean, **kwargs)
+    config.allow_model_state_flux_mismatch = True
+    config.__post_init__()
+    assert config.ocean.stepper.model_state_fluxes is None
+
+
+def test_coupled_term_names_must_be_terms():
+    with pytest.raises(ValueError, match="coupled_term_names"):
+        _ocean_model_state_fluxes(
+            _HAND_OFF_TERMS, 0.0, coupled_term_names={"other": "fa"}
+        )
 
 
 def test_combined_flux_emission_requires_sst():
