@@ -13,6 +13,7 @@ import torch
 import fme
 from fme.ace.data_loading.batch_data import BatchData
 from fme.ace.stepper import StepperConfig
+from fme.ace.stepper.model_state_fluxes import ModelStateFluxConfig
 from fme.ace.testing import get_batch_data
 from fme.core.coordinates import (
     DepthCoordinate,
@@ -3049,6 +3050,95 @@ def test_combined_flux_emission_from_the_ocean_start_of_step_sst():
     expected = torch.nan_to_num(sigma * sst**4, nan=0.0) * open_water
     torch.testing.assert_close(new_ocean_forcings["net"][:, 1:], expected)
     assert torch.all(new_ocean_forcings["net"][:, 1:, 0, 0] == 0)
+
+
+def _ocean_model_state_fluxes(
+    terms: dict[str, float], sst_emission_coefficient: float
+) -> ModelStateFluxConfig:
+    return ModelStateFluxConfig(
+        combined_fluxes=[
+            CombinedFluxConfig(
+                name="net",
+                terms=terms,
+                sst_emission_coefficient=sst_emission_coefficient,
+            )
+        ],
+        ice_free_sst_threshold=275.0,
+        land_fraction_name="land_fraction",
+    )
+
+
+def test_ocean_model_state_fluxes_equal_the_coupler_combined_flux():
+    """An ocean trained alone with model_state_fluxes sees the same forcing
+    as the coupler hands it, given the same atmosphere means and ocean state.
+    """
+    torch.manual_seed(0)
+    sigma = 5.67e-8
+    terms = {"fa": 1.0, "fb": -2.0}
+    config = _get_combined_flux_config(
+        [CombinedFluxConfig(name="net", terms=terms, sst_emission_coefficient=-sigma)],
+        open_water_names=["net"],
+    )
+    coupler = _get_coupler(config)
+    device = fme.get_device()
+    window_shape = (1, 2, N_LAT, N_LON)
+    land_fraction = torch.rand(1, 1, N_LAT, N_LON, device=device).expand(*window_shape)
+    land_fraction = land_fraction.clone()
+    land_fraction[..., 0, :] = 1.0  # all land
+    atmos_gen = {
+        "fa": 400.0 * torch.rand(*window_shape, device=device),
+        "fb": 100.0 * torch.rand(*window_shape, device=device),
+        "stress": torch.rand(*window_shape, device=device),
+    }
+    ice = torch.rand(1, 1, N_LAT, N_LON, device=device)
+    sst = 270.0 + 10.0 * torch.rand(1, 1, N_LAT, N_LON, device=device)
+    coupled = coupler._get_ocean_forcings(
+        {"land_fraction": land_fraction},
+        atmos_gen,
+        {"land_fraction": land_fraction},
+        {"ocean_sea_ice_fraction": ice, "sst": sst},
+    )
+    # the ocean-alone path reads the atmosphere window means as data
+    window_means = {
+        k: atmos_gen[k].mean(dim=1, keepdim=True).expand(*window_shape) for k in terms
+    }
+    ocean_alone = _ocean_model_state_fluxes(terms, -sigma).compute(
+        {"sst": sst[:, 0], "ocean_sea_ice_fraction": ice[:, 0]},
+        {**window_means, "land_fraction": land_fraction},
+        time_index=0,
+        next_step_names=["net", "stress"],
+    )
+    torch.testing.assert_close(ocean_alone["net"], coupled["net"][:, 1], rtol=0, atol=0)
+
+
+def test_coupler_switches_off_the_ocean_model_state_fluxes():
+    sigma = 5.67e-8
+    config = _get_combined_flux_config(
+        [
+            CombinedFluxConfig(
+                name="net",
+                terms={"fa": 1.0, "fb": -2.0},
+                sst_emission_coefficient=-sigma,
+            )
+        ],
+        open_water_names=["net"],
+    )
+    config.ocean.stepper.model_state_fluxes = _ocean_model_state_fluxes(
+        {"fa_data": 1.0, "fb_data": -2.0}, -sigma
+    )
+    config.__post_init__()
+    assert config.ocean.stepper.model_state_fluxes is None
+    requirements = config.get_evaluation_window_data_requirements(1)
+    assert "fa_data" not in requirements.ocean_requirements.names
+
+
+def test_coupler_must_build_the_ocean_model_state_fluxes():
+    config = _get_combined_flux_config([])
+    config.ocean.stepper.model_state_fluxes = _ocean_model_state_fluxes(
+        {"fa_data": 1.0}, 0.0
+    )
+    with pytest.raises(ValueError, match="coupler must build it"):
+        config.__post_init__()
 
 
 def test_combined_flux_emission_requires_sst():
