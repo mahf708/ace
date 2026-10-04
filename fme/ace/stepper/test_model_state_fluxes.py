@@ -1,4 +1,5 @@
 import dataclasses
+import unittest.mock
 
 import numpy as np
 import pytest
@@ -309,3 +310,22 @@ def test_model_state_flux_config_validation(kwargs, match):
     )
     with pytest.raises(ValueError, match=match):
         ModelStateFluxConfig(**{**base, **kwargs})
+
+
+def test_corrector_forcing_gets_the_same_flux_as_the_network():
+    stepper = _get_stepper(_model_state_flux_config(), dsst=0.7)
+    ic, data = _get_data(n_steps=2)
+    step_obj = stepper._step_obj
+    original_step = step_obj.step
+    seen: list[tuple[torch.Tensor, torch.Tensor]] = []
+
+    def recording_step(args, wrapper):
+        seen.append((args.input["hfds"], args.next_step_input_data["hfds"]))
+        return original_step(args=args, wrapper=wrapper)
+
+    with unittest.mock.patch.object(step_obj, "step", side_effect=recording_step):
+        stepper.predict(ic, data)
+    assert len(seen) == 2
+    for step, (network_flux, corrector_flux) in enumerate(seen):
+        torch.testing.assert_close(corrector_flux, network_flux)
+        torch.testing.assert_close(network_flux, _network_hfds(stepper, step))
