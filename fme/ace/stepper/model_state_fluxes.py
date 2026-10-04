@@ -173,6 +173,7 @@ class ModelStateFluxConfig:
         time_index: int,
         next_step_names: Collection[str],
         time_dim: int = 1,
+        names: Collection[str] | None = None,
     ) -> TensorDict:
         """Build the fluxes for the step starting from ``state``.
 
@@ -183,6 +184,7 @@ class ModelStateFluxConfig:
                 next-step flux and its terms are taken at ``time_index + 1``.
             next_step_names: Names of next-step forcings.
             time_dim: Time dimension of ``forcing``.
+            names: The fluxes to build; None (the default) builds all of them.
 
         Returns:
             The fluxes, without a time dimension.
@@ -199,6 +201,8 @@ class ModelStateFluxConfig:
         result: TensorDict = {}
         open_water: dict[int, torch.Tensor] = {}
         for c in self.combined_fluxes:
+            if names is not None and c.name not in names:
+                continue
             index = time_index + 1 if c.name in next_step_names else time_index
             terms = {t: forcing[t].select(time_dim, index) for t in c.terms}
             flux = c.combine(terms, sst)
@@ -218,3 +222,61 @@ class ModelStateFluxConfig:
                 flux = flux * open_water[index]
             result[c.name] = flux
         return result
+
+    def compute_series(
+        self,
+        data: TensorMapping,
+        forcing: TensorMapping,
+        next_step_names: Collection[str],
+        time_dim: int = 1,
+    ) -> TensorDict:
+        """Build the fluxes over a time series of states, as the stepper does.
+
+        The flux of the step starting at time index ``t`` is built from the
+        state at ``t`` and is placed where the stepper reads that forcing:
+        at ``t + 1`` for a next-step forcing and at ``t`` otherwise. So for a
+        prediction with its initial condition prepended this reproduces the
+        flux the network was given at every step, and for reference data the
+        flux built from the reference states. Time indices that no state in
+        ``data`` builds (the first one for a next-step forcing) are NaN.
+
+        Args:
+            data: States with a time dimension, holding the SST and sea ice
+                fraction.
+            forcing: Forcing data with the same time dimension, holding the
+                terms, the land fraction and the flux-fraction field.
+            next_step_names: Names of next-step forcings.
+            time_dim: Time dimension of ``data`` and ``forcing``.
+
+        Returns:
+            The fluxes, with the time dimension of ``data``.
+        """
+        sst = data[self.sst_name]
+        sea_ice_fraction = data[self.sea_ice_fraction_name]
+        n_times = sst.shape[time_dim]
+        lags = {name: 1 if name in next_step_names else 0 for name in self.names}
+        missing = torch.full_like(sst.select(time_dim, 0), float("nan"))
+        series: dict[str, list[torch.Tensor]] = {
+            name: [missing] * lags[name] for name in self.names
+        }
+        for t in range(n_times):
+            names = [name for name in self.names if t + lags[name] < n_times]
+            if len(names) == 0:
+                continue
+            state = {
+                self.sst_name: sst.select(time_dim, t),
+                self.sea_ice_fraction_name: sea_ice_fraction.select(time_dim, t),
+            }
+            fluxes = self.compute(
+                state,
+                forcing,
+                time_index=t,
+                next_step_names=next_step_names,
+                time_dim=time_dim,
+                names=names,
+            )
+            for name, flux in fluxes.items():
+                series[name].append(flux)
+        return {
+            name: torch.stack(values, dim=time_dim) for name, values in series.items()
+        }
