@@ -15,6 +15,10 @@ from fme.core.constants import (
     SPHERE_AREA_M2,
 )
 from fme.core.coordinates import DepthCoordinate, dz_from_idepth
+from fme.core.corrector.ocean_wet_volume import (
+    PrescribedThicknessIntegral,
+    load_wet_thickness,
+)
 from fme.core.corrector.registry import (
     Correction,
     CorrectionSequence,
@@ -126,6 +130,7 @@ class SeaIceFractionConfig:
 
 
 OceanHeatContentMethod = Literal["scaled_temperature", "additive_profile"]
+WetVolumeSource = Literal["coordinate", "full_cells", "file"]
 
 
 @dataclasses.dataclass
@@ -174,7 +179,20 @@ class OceanHeatContentBudgetConfig:
             cells when the dataset provides ``deptho`` (the existing
             behaviour). "full_cells" uses the full interface spacing on every
             wet layer (``idepth`` and the layer mask only), ignoring
-            ``deptho``.
+            ``deptho``. "file" reads a prescribed per-level wet thickness
+            from ``wet_thickness_path``, for grids whose coarse cells hold
+            fractional wet volume on several layers (partly-land cells, or
+            cells averaging native columns of different depths), which no
+            ``deptho`` can represent.
+        wet_thickness_path: netCDF file with one time-independent
+            ``(lat, lon)`` variable ``wet_thickness_<k>`` per layer: the wet
+            volume of layer ``k`` per unit total cell area [m], i.e. including
+            the cell's wet area fraction (consistent with fluxes multiplied by
+            the sea surface fraction). Required for, and only allowed with,
+            ``wet_volume: file``. Dry layers of the depth coordinate's mask
+            are zeroed. The exponential profile is then evaluated over each
+            wet layer's full interface spacing, because a volume per unit
+            area is not a depth extent.
         profile: Vertical profile ``w`` for "additive_profile": "exponential"
             (``exp(-z / e_folding_depth)`` averaged over each wet layer between
             its interfaces) or "uniform" (``w = 1`` on every wet layer, i.e. the
@@ -187,11 +205,18 @@ class OceanHeatContentBudgetConfig:
     constant_unaccounted_heating: float = 0.0
     density: float = DENSITY_OF_SEA_WATER_CM4
     specific_heat: float = SPECIFIC_HEAT_OF_SEA_WATER_CM4
-    wet_volume: Literal["coordinate", "full_cells"] = "coordinate"
+    wet_volume: WetVolumeSource = "coordinate"
     profile: Literal["exponential", "uniform"] | None = None
     e_folding_depth: float | None = None
+    wet_thickness_path: str | None = None
 
     def __post_init__(self):
+        if (self.wet_volume == "file") != (self.wet_thickness_path is not None):
+            raise ValueError(
+                "wet_thickness_path is required for, and only allowed with, "
+                f"wet_volume 'file'; got wet_volume={self.wet_volume!r} and "
+                f"wet_thickness_path={self.wet_thickness_path!r}"
+            )
         if self.density <= 0 or self.specific_heat <= 0:
             raise ValueError(
                 "density and specific_heat must be positive, got "
@@ -405,6 +430,31 @@ class OceanHeatContentCorrection:
     vertical_coordinate: HasOceanDepthIntegral | None
     timestep_seconds: float
     config: OceanHeatContentBudgetConfig
+    _wet_thickness: torch.Tensor | None = dataclasses.field(
+        default=None, init=False, repr=False
+    )
+
+    def _get_wet_thickness(self) -> torch.Tensor | None:
+        """The prescribed wet thickness for ``wet_volume: file`` (read once).
+
+        None for the other wet volume sources.
+        """
+        if self.config.wet_volume != "file":
+            return None
+        if self._wet_thickness is None:
+            if (
+                self.vertical_coordinate is None
+                or self.config.wet_thickness_path is None
+            ):
+                raise ValueError(
+                    "wet_volume 'file' needs a depth coordinate and a "
+                    "wet_thickness_path"
+                )
+            _, mask, _, _ = _get_layer_geometry(self.vertical_coordinate, "full_cells")
+            self._wet_thickness = load_wet_thickness(
+                self.config.wet_thickness_path, mask
+            )
+        return self._wet_thickness
 
     def __call__(
         self,
@@ -424,8 +474,9 @@ class OceanHeatContentCorrection:
                 "Ocean heat content correction is turned on, but no vertical "
                 "coordinate is available."
             )
+        wet_thickness = self._get_wet_thickness()
         column_integral = _get_column_integral(
-            self.vertical_coordinate, self.config.wet_volume
+            self.vertical_coordinate, self.config.wet_volume, wet_thickness
         )
         if self.config.method == "additive_profile":
             corrected = _additive_profile_ocean_heat_content_correction(
@@ -434,7 +485,9 @@ class OceanHeatContentCorrection:
                 forcing_data,
                 self.area_weighted_mean,
                 column_integral,
-                _get_layer_geometry(self.vertical_coordinate, self.config.wet_volume),
+                _get_layer_geometry(
+                    self.vertical_coordinate, self.config.wet_volume, wet_thickness
+                ),
                 self.timestep_seconds,
                 self.config,
             )
@@ -749,24 +802,33 @@ def _correct_hfds(
 
 def _get_column_integral(
     vertical_coordinate: HasOceanDepthIntegral,
-    wet_volume: Literal["coordinate", "full_cells"],
+    wet_volume: WetVolumeSource,
+    wet_thickness: torch.Tensor | None = None,
 ) -> HasOceanDepthIntegral:
     """The depth integral that defines column heat content for the correction."""
     if wet_volume == "coordinate":
         return vertical_coordinate
-    idepth, mask, _ = _get_layer_geometry(vertical_coordinate, wet_volume)
+    idepth, mask, dz, _ = _get_layer_geometry(
+        vertical_coordinate, wet_volume, wet_thickness
+    )
+    if wet_volume == "file":
+        return PrescribedThicknessIntegral(dz, mask)
     return DepthCoordinate(idepth, mask)
 
 
 def _get_layer_geometry(
     vertical_coordinate: HasOceanDepthIntegral,
-    wet_volume: Literal["coordinate", "full_cells"],
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return interface depths, layer mask and wet layer thickness [m].
+    wet_volume: WetVolumeSource,
+    wet_thickness: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return interface depths, layer mask, wet layer thickness [m] and the
+    depth extent [m] over which the vertical profile is evaluated.
 
     The thickness is the coordinate's own (partial bottom cells included when
-    it has them) for "coordinate", and the full interface spacing on wet
-    layers for "full_cells".
+    it has them) for "coordinate", the full interface spacing on wet layers
+    for "full_cells", and the prescribed ``wet_thickness`` for "file". The
+    extent equals the thickness, except for "file", where it is the full
+    interface spacing on wet layers.
     """
     # The corrector receives its vertical coordinate through the generic
     # HasOceanDepthIntegral protocol of DatasetInfo; only the settings that
@@ -783,9 +845,13 @@ def _get_layer_geometry(
     mask = vertical_coordinate.mask
     if wet_volume == "coordinate":
         dz = vertical_coordinate.dz
-    else:
-        dz = dz_from_idepth(idepth, mask)
-    return idepth, mask, dz
+        return idepth, mask, dz, dz
+    full_cells = dz_from_idepth(idepth, mask)
+    if wet_volume == "full_cells":
+        return idepth, mask, full_cells, full_cells
+    if wet_thickness is None:
+        raise ValueError("wet_volume 'file' requires a prescribed wet thickness")
+    return idepth, mask, wet_thickness, full_cells
 
 
 def _column_heat_content(
@@ -1045,7 +1111,7 @@ def _additive_profile_ocean_heat_content_correction(
     forcing_data: TensorMapping,
     area_weighted_mean: AreaWeightedMean,
     column_integral: HasOceanDepthIntegral,
-    layer_geometry: tuple[torch.Tensor, torch.Tensor, torch.Tensor],
+    layer_geometry: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
     timestep_seconds: float,
     config: OceanHeatContentBudgetConfig,
 ) -> TensorDict:
@@ -1065,7 +1131,7 @@ def _additive_profile_ocean_heat_content_correction(
     gen = OceanData(gen_data)
     forcing = OceanData(forcing_data)
     rho, cp = config.density, config.specific_heat
-    idepth, mask, dz = layer_geometry
+    idepth, mask, _, profile_extent = layer_geometry
     gen_temperature = gen.sea_water_potential_temperature
 
     def global_mean(column: torch.Tensor) -> torch.Tensor:
@@ -1094,7 +1160,9 @@ def _additive_profile_ocean_heat_content_correction(
         * timestep_seconds
         - global_gen_heat
     )  # J/m**2
-    w = _vertical_profile(idepth, mask, dz, config.profile, config.e_folding_depth)
+    w = _vertical_profile(
+        idepth, mask, profile_extent, config.profile, config.e_folding_depth
+    )
     w = w.to(dtype=gen_temperature.dtype, device=gen_temperature.device)
     profile_heat_capacity = global_mean(
         _column_heat_content(w, column_integral, rho, cp)
