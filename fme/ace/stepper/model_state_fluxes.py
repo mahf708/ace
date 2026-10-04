@@ -64,6 +64,10 @@ class ModelStateFluxConfig:
         atmosphere_flux_fraction_name: Optional data-only static field
             multiplied into the open-water fraction (0 under ice-shelf
             cavities); NaN is treated as 1, as in the coupler.
+        coupled_term_names: Optional mapping from a term name to the
+            atmosphere output it stands for in a coupled run (e.g.
+            ``{"FSDS_atm": "FSDS"}``), used only to check that the coupler
+            builds the same flux. Terms not listed keep their name.
     """
 
     combined_fluxes: list[CombinedFluxConfig]
@@ -73,6 +77,7 @@ class ModelStateFluxConfig:
     sea_ice_fraction_name: str = "ocean_sea_ice_fraction"
     land_fraction_name: str = "LANDFRAC"
     atmosphere_flux_fraction_name: str | None = None
+    coupled_term_names: dict[str, str] | None = None
 
     def __post_init__(self):
         if len(self.combined_fluxes) == 0:
@@ -94,6 +99,20 @@ class ModelStateFluxConfig:
                 "computed fluxes."
             )
         canonical_sea_ice_fraction_name(self.sea_ice_fraction_name)
+        if self.coupled_term_names is not None:
+            unknown = set(self.coupled_term_names).difference(self.term_names)
+            if unknown:
+                raise ValueError(
+                    "coupled_term_names must map term names, but "
+                    f"{sorted(unknown)} are not terms."
+                )
+
+    def coupled_terms(self, flux: CombinedFluxConfig) -> dict[str, float]:
+        """The flux's terms under the atmosphere output names they stand for
+        in a coupled run (see ``coupled_term_names``).
+        """
+        names = self.coupled_term_names or {}
+        return {names.get(term, term): c for term, c in flux.terms.items()}
 
     @property
     def names(self) -> list[str]:

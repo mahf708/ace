@@ -424,6 +424,12 @@ class CoupledStepperConfig:
             the open-water fraction. Used for wind stress.
         combined_fluxes: (Optional) Ocean forcings computed as weighted sums of
             atmosphere outputs, e.g. a net heat flux, see CombinedFluxConfig.
+        allow_model_state_flux_mismatch: If the ocean was trained with
+            ``model_state_fluxes``, the coupler must build each of those fluxes
+            the same way (terms and coefficients, emission, open-water scaling,
+            SST threshold and flux-fraction field), or the stepper raises,
+            since the ocean would otherwise be coupled to a flux it was not
+            trained on. Set this to log the differences as warnings instead.
 
     """
 
@@ -434,6 +440,7 @@ class CoupledStepperConfig:
     open_water_flux_scaling: OpenWaterFluxScalingConfig | None = None
     static_flux_scaling: StaticFluxScalingConfig | None = None
     combined_fluxes: list[CombinedFluxConfig] = dataclasses.field(default_factory=list)
+    allow_model_state_flux_mismatch: bool = False
 
     def __post_init__(self):
         self._hand_model_state_fluxes_to_coupler()
@@ -620,7 +627,9 @@ class CoupledStepperConfig:
         coupled run the coupler builds them from the atmosphere instead
         (``combined_fluxes`` and ``open_water_flux_scaling``, with the same
         shared functions), so every such flux must be a combined flux here,
-        or it would silently be read from the forcing data.
+        or it would silently be read from the forcing data, and it must be
+        built the same way, or the ocean would be coupled to a flux it was not
+        trained on (an error unless ``allow_model_state_flux_mismatch``).
         """
         model_state_fluxes = self.ocean.stepper.model_state_fluxes
         if model_state_fluxes is None:
@@ -636,6 +645,7 @@ class CoupledStepperConfig:
             if model_state_fluxes.open_water_flux_scaling_names is not None
             else model_state_fluxes.names
         )
+        mismatches: list[str] = []
         for c in model_state_fluxes.combined_fluxes:
             if c.name not in combined:
                 raise ValueError(
@@ -644,27 +654,54 @@ class CoupledStepperConfig:
                     f"a combined flux named {c.name!r}."
                 )
             coupler_flux = combined[c.name]
-            if coupler_flux.sst_emission_coefficient != c.sst_emission_coefficient or (
-                sorted(coupler_flux.terms.values()) != sorted(c.terms.values())
-            ):
-                logging.warning(
-                    f"Combined flux {c.name!r} differs from the ocean's "
-                    f"model_state_fluxes: coupler {coupler_flux}, ocean {c}."
+            ocean_terms = model_state_fluxes.coupled_terms(c)
+            if coupler_flux.terms != ocean_terms:
+                mismatches.append(
+                    f"{c.name!r} terms: coupler {coupler_flux.terms}, ocean "
+                    f"{ocean_terms} (ocean term names mapped by "
+                    "model_state_fluxes.coupled_term_names)"
+                )
+            if coupler_flux.sst_emission_coefficient != c.sst_emission_coefficient:
+                mismatches.append(
+                    f"{c.name!r} SST emission coefficient: coupler "
+                    f"{coupler_flux.sst_emission_coefficient}, ocean "
+                    f"{c.sst_emission_coefficient}"
                 )
             if (c.name in scaled) != (c.name in ocean_scaled):
-                logging.warning(
-                    f"Combined flux {c.name!r} is open-water scaled in "
-                    f"{'the coupler' if c.name in scaled else 'the ocean'} only."
+                mismatches.append(
+                    f"{c.name!r} is open-water scaled in "
+                    f"{'the coupler' if c.name in scaled else 'the ocean'} only"
                 )
-        if (
-            self.open_water_flux_scaling is not None
-            and self.open_water_flux_scaling.ice_free_sst_threshold
-            != model_state_fluxes.ice_free_sst_threshold
-        ):
-            logging.warning(
-                "open_water_flux_scaling.ice_free_sst_threshold differs from the "
-                "ocean's model_state_fluxes.ice_free_sst_threshold."
+        if self.open_water_flux_scaling is not None:
+            if (
+                self.open_water_flux_scaling.ice_free_sst_threshold
+                != model_state_fluxes.ice_free_sst_threshold
+            ):
+                mismatches.append(
+                    "ice_free_sst_threshold: coupler "
+                    f"{self.open_water_flux_scaling.ice_free_sst_threshold}, ocean "
+                    f"{model_state_fluxes.ice_free_sst_threshold}"
+                )
+            if (
+                self.open_water_flux_scaling.atmosphere_flux_fraction_name
+                != model_state_fluxes.atmosphere_flux_fraction_name
+            ):
+                mismatches.append(
+                    "atmosphere_flux_fraction_name: coupler "
+                    f"{self.open_water_flux_scaling.atmosphere_flux_fraction_name!r}, "
+                    f"ocean {model_state_fluxes.atmosphere_flux_fraction_name!r}"
+                )
+        if mismatches:
+            message = (
+                "The coupler does not build the ocean's model_state_fluxes the "
+                "way the ocean was trained: " + "; ".join(mismatches) + "."
             )
+            if not self.allow_model_state_flux_mismatch:
+                raise ValueError(
+                    message + " Set allow_model_state_flux_mismatch to couple "
+                    "anyway."
+                )
+            logging.warning(message)
         logging.info(
             "The coupler builds the ocean's model-state fluxes "
             f"{model_state_fluxes.names}; switching them off in the ocean stepper."
