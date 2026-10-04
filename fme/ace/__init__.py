@@ -106,6 +106,7 @@ from fme.ace.stepper.time_length_probabilities import (
     TimeLengthSchedule,
 )
 from fme.core.cli import ResumeResultsConfig
+from fme.core.constraint_loss import ConstraintResidualLossConfig
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.corrector.ice import IceCorrectorConfig
 from fme.core.corrector.ocean import OceanCorrectorConfig
