@@ -7,6 +7,7 @@ import dacite
 import torch
 from torch import nn
 
+from fme.core.corrector.registry import CorrectorConfigABC
 from fme.core.dataset_info import DatasetInfo
 from fme.core.normalizer import StandardNormalizer
 from fme.core.ocean import OceanConfig
@@ -195,6 +196,9 @@ class MultiCallStepConfig(StepConfigABC):
 
     def get_ocean(self) -> OceanConfig | None:
         return self.wrapped_step.get_ocean()
+
+    def get_corrector_config(self) -> CorrectorConfigABC | None:
+        return self.wrapped_step.get_corrector_config()
 
     def replace_prescribed_prognostic_names(self, names: list[str]) -> None:
         self.wrapped_step.replace_prescribed_prognostic_names(names)

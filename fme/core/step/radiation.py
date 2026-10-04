@@ -9,7 +9,7 @@ import torch
 from torch import nn
 
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
-from fme.core.corrector.registry import CorrectorABC
+from fme.core.corrector.registry import CorrectorABC, CorrectorConfigABC
 from fme.core.dataset_info import DatasetInfo
 from fme.core.device import get_device
 from fme.core.distributed import Distributed
@@ -238,6 +238,9 @@ class SeparateRadiationStepConfig(StepConfigABC):
 
     def get_ocean(self) -> OceanConfig | None:
         return self.ocean
+
+    def get_corrector_config(self) -> CorrectorConfigABC | None:
+        return self.corrector
 
     def load(self):
         self.normalization.load()

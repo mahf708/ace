@@ -29,6 +29,7 @@ from fme.ace.stepper.time_length_probabilities import TimeLength, TimeLengthSche
 from fme.core.constraint_loss import ConstraintResidualLossConfig
 from fme.core.coordinates import SerializableVerticalCoordinate, VerticalCoordinate
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
+from fme.core.corrector.registry import CorrectorConfigABC
 from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.dataset.schedule import IntSchedule
 from fme.core.dataset.utils import encode_timestep
@@ -755,6 +756,9 @@ class StepperConfig:
 
     def get_ocean(self) -> OceanConfig | None:
         return self.step.get_ocean()
+
+    def get_corrector_config(self) -> CorrectorConfigABC | None:
+        return self.step.get_corrector_config()
 
     def replace_prescribed_prognostic_names(self, names: list[str]) -> None:
         """Replace prescribed prognostic names (e.g. when loading from checkpoint).
@@ -1594,6 +1598,33 @@ class TrainStepperConfig:
             load_weights_and_history=load_weights_and_history_fn
         )
 
+    def validate_stepper_config(self, stepper_config: StepperConfig) -> None:
+        """Check that the stepper can provide what this training config uses.
+
+        A ``constraint_residual_loss`` needs a corrector that reports its
+        residual (for ``"ocean_heat_content"``, an ocean corrector with
+        ``ocean_heat_content_correction``).
+        """
+        constraint = self.constraint_residual_loss
+        if constraint is None:
+            return
+        corrector = stepper_config.get_corrector_config()
+        reported = [] if corrector is None else corrector.constraint_residual_names
+        if constraint.name not in reported:
+            raise ValueError(
+                f"constraint_residual_loss penalizes the {constraint.name!r} "
+                "residual, but the stepper's corrector does not report it "
+                f"(it reports {reported}). For 'ocean_heat_content', configure "
+                "an ocean corrector with ocean_heat_content_correction."
+            )
+        if corrector is not None and corrector.disabled_epochs > 0:
+            logging.info(
+                f"The corrector is disabled for train-mode steps during the first "
+                f"{corrector.disabled_epochs} epoch(s); constraint_residual_loss "
+                "is not applied in those epochs, since the uncorrected output is "
+                "then trained on directly."
+            )
+
     def get_train_stepper(
         self,
         stepper_config: StepperConfig,
@@ -1619,6 +1650,7 @@ class TrainStepperConfig:
             A TrainStepper wrapping the built stepper with training
             functionality.
         """
+        self.validate_stepper_config(stepper_config)
         parameter_initializer = self._get_parameter_initializer(
             load_weights_and_history_fn
         )
@@ -1693,6 +1725,15 @@ class TrainStepper(
         # the constraint penalty is optimized in train mode only (see
         # ConstraintResidualLossConfig)
         self._training = True
+        # While a corrector_disabled_epochs schedule skips the corrector in
+        # train mode it reports no residual, and the penalty is skipped: the
+        # uncorrected output is then trained on directly, so there is no
+        # direction the loss cannot see.
+        corrector_config = stepper.config.get_corrector_config()
+        self._constraint_skipped_while_corrector_disabled = (
+            corrector_config is not None and corrector_config.disabled_epochs > 0
+        )
+        self._constraint_skip_logged = False
 
     def train_on_batch(
         self,
@@ -1831,7 +1872,9 @@ class TrainStepper(
                     weighted_sums=weighted_sums,
                     total_counts=total_counts,
                 )
-                if self._constraint_loss is not None:
+                if self._constraint_loss is not None and not self._skip_constraint(
+                    step_output.constraint_residuals
+                ):
                     penalty, rms = self._constraint_loss(
                         step_output.constraint_residuals
                     )
@@ -1934,6 +1977,28 @@ class TrainStepper(
 
     def set_epoch(self, epoch: int) -> None:
         self._stepper.set_epoch(epoch)
+        self._constraint_skip_logged = False
+
+    def _skip_constraint(self, constraint_residuals: TensorMapping) -> bool:
+        """Whether to skip the constraint penalty at this step: only in train
+        mode while a corrector_disabled_epochs schedule skips the corrector,
+        which then reports no residual.
+        """
+        if (
+            self._constraint_loss is None
+            or self._constraint_loss.name in constraint_residuals
+            or not self._training
+            or not self._constraint_skipped_while_corrector_disabled
+        ):
+            return False
+        if not self._constraint_skip_logged:
+            logging.info(
+                "The corrector is disabled for train-mode steps this epoch "
+                "(corrector_disabled_epochs), so constraint_residual_loss is "
+                "not applied."
+            )
+            self._constraint_skip_logged = True
+        return True
 
 
 def get_serialized_stepper_vertical_coordinate(

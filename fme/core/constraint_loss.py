@@ -22,7 +22,11 @@ class ConstraintResidualLossConfig:
     correction method that reports the residual.
 
     The penalty ``weight * mean((residual / scale) ** 2)`` (mean over samples)
-    is added to the loss of every optimized step while training. In eval mode
+    is added to the loss of every optimized step while training. While a
+    ``corrector_disabled_epochs`` schedule skips the corrector in train mode,
+    the penalty is skipped too: the uncorrected output is then trained on
+    directly. The stepper must have a corrector that reports the residual;
+    this is checked when the training stepper is built. In eval mode
     (validation) it is logged but not added to the loss, so validation losses
     stay comparable with runs that do not use it. Each step logs
     ``loss_step_<n>_constraint_<name>`` (the weighted penalty) and
@@ -32,7 +36,16 @@ class ConstraintResidualLossConfig:
     Parameters:
         weight: Nonnegative weight of the penalty relative to the step loss.
             Zero logs the residual without changing training.
-        scale: Positive residual scale, in the residual's units.
+        scale: Positive residual scale, in the residual's units. It has no
+            default because a safe value depends on the corrector, the loss
+            and the parent: small enough that the penalty's stiffness along
+            the corrected-away direction at least matches the raw-output
+            loss's, large enough that the penalty stays commensurate with the
+            step loss at the residual expected at the start of training. For
+            the ocean heat budget with an MSE on normalized outputs and
+            weight 1 that is of order 1e5 W/m**2; a scale of 100 W/m**2 would
+            turn a start residual of ~1e4 W/m**2 into a penalty of ~1e4
+            against an MSE of ~0.1.
         name: The residual to penalize. ``"ocean_heat_content"`` is the global
             heat budget residual of the raw prediction, in W/m**2 of the
             corrector's masked area, reported by the ocean corrector when its
@@ -77,8 +90,7 @@ class ConstraintResidualLoss:
                 "corrector (available: "
                 f"{sorted(constraint_residuals)}). It needs a corrector that "
                 "reports it, e.g. an ocean corrector with "
-                "ocean_heat_content_correction, applied at this step (not "
-                "disabled by corrector_disabled_epochs)."
+                "ocean_heat_content_correction."
             )
         residual = constraint_residuals[self.name]
         mean_square = torch.mean((residual / self.scale) ** 2)

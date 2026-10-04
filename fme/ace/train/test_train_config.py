@@ -25,6 +25,7 @@ from fme.ace.train.train_config import (
     _get_inference_callback,
     _get_validation_callback,
 )
+from fme.core.constraint_loss import ConstraintResidualLossConfig
 from fme.core.dataset.xarray import XarrayDataConfig
 from fme.core.generics.aggregator import AggregatorSummary, InferenceSummary
 from fme.core.logging_utils import LoggingConfig
@@ -93,13 +94,16 @@ def _make_train_config(
     inference: InlineInferenceConfig | list[InlineInferenceConfig],
     max_epochs: int = 5,
     validation: InlineValidationConfig | list[InlineValidationConfig] | None = None,
+    stepper_training: TrainStepperConfig | None = None,
 ) -> TrainConfig:
     if validation is None:
         validation = _make_validation_config()
+    if stepper_training is None:
+        stepper_training = TrainStepperConfig(n_forward_steps=1)
     return TrainConfig(
         experiment_dir=str(tmp_path),
         stepper=_make_stepper_config(),
-        stepper_training=TrainStepperConfig(n_forward_steps=1),
+        stepper_training=stepper_training,
         train_loader=DataLoaderConfig(
             dataset=XarrayDataConfig(data_path=""), batch_size=1
         ),
@@ -532,3 +536,13 @@ class TestGetInferenceCallback:
                 entries,
                 [InferenceSummary(logs={"a/other_metric": 1.0}, loss=None)],
             )
+
+
+def test_constraint_residual_loss_without_reporting_corrector_raises(tmp_path):
+    # the default (atmosphere) corrector reports no constraint residual
+    stepper_training = TrainStepperConfig(
+        n_forward_steps=1,
+        constraint_residual_loss=ConstraintResidualLossConfig(weight=1.0, scale=1.0),
+    )
+    with pytest.raises(ValueError, match="does not report it"):
+        _make_train_config(tmp_path, [], stepper_training=stepper_training)

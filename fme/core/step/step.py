@@ -7,6 +7,7 @@ import dacite
 import torch
 from torch import nn
 
+from fme.core.corrector.registry import CorrectorConfigABC
 from fme.core.dataset_info import DatasetInfo
 from fme.core.normalizer import StandardNormalizer
 from fme.core.ocean import OceanConfig
@@ -106,6 +107,12 @@ class StepConfigABC(abc.ABC):
     @abc.abstractmethod
     def get_ocean(self) -> OceanConfig | None:
         pass
+
+    def get_corrector_config(self) -> CorrectorConfigABC | None:
+        """The configuration of the corrector applied at the end of each
+        step, if the step has one.
+        """
+        return None
 
     @abc.abstractmethod
     def replace_prescribed_prognostic_names(self, names: list[str]) -> None:
@@ -222,6 +229,9 @@ class StepSelector(StepConfigABC):
 
     def get_ocean(self) -> OceanConfig | None:
         return self._step_config_instance.get_ocean()
+
+    def get_corrector_config(self) -> CorrectorConfigABC | None:
+        return self._step_config_instance.get_corrector_config()
 
     def replace_prescribed_prognostic_names(self, names: list[str]) -> None:
         self._step_config_instance.replace_prescribed_prognostic_names(names)

@@ -12,12 +12,15 @@ from fme.ace.stepper.single_module import (
 )
 from fme.ace.testing import get_batch_data
 from fme.core.constraint_loss import ConstraintResidualLossConfig
+from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.corrector.ocean import OCEAN_HEAT_CONTENT_RESIDUAL
 from fme.core.corrector.output import CorrectorOutput
-from fme.core.corrector.registry import CorrectorABC
+from fme.core.corrector.registry import CorrectorABC, CorrectorConfigABC
 from fme.core.corrector.state import CorrectorState
+from fme.core.dataset_info import DatasetInfo
 from fme.core.loss import StepLossConfig
 from fme.core.optimization import NullOptimization
+from fme.core.registry.corrector import CorrectorSelector
 from fme.core.registry.module import ModuleSelector
 from fme.core.step import SingleModuleStepConfig, StepSelector
 from fme.core.testing import get_dataset_info, trivial_network_and_loss_normalization
@@ -56,6 +59,17 @@ class _MeanRestoringCorrector(CorrectorABC):
         )
 
 
+@CorrectorSelector.register("test_mean_restoring")
+@dataclasses.dataclass
+class _MeanRestoringCorrectorConfig(CorrectorConfigABC):
+    @property
+    def constraint_residual_names(self) -> list[str]:
+        return [OCEAN_HEAT_CONTENT_RESIDUAL]
+
+    def _get_corrector(self, dataset_info: DatasetInfo) -> CorrectorABC:
+        return _MeanRestoringCorrector()
+
+
 class _RecordingOptimization(NullOptimization):
     """Keeps every accumulated loss on the graph, without stepping."""
 
@@ -68,11 +82,10 @@ class _RecordingOptimization(NullOptimization):
         super().accumulate_loss(loss.detach())
 
 
-def _get_train_stepper(
-    constraint: ConstraintResidualLossConfig | None,
-) -> tuple[TrainStepper, torch.nn.Parameter]:
-    """Returns the train stepper and the shift parameter of its module."""
-    config = StepperConfig(
+def _get_stepper_config(
+    corrector: AtmosphereCorrectorConfig | CorrectorSelector,
+) -> StepperConfig:
+    return StepperConfig(
         step=StepSelector(
             type="single_module",
             config=dataclasses.asdict(
@@ -83,16 +96,33 @@ def _get_train_stepper(
                     in_names=["a"],
                     out_names=["a"],
                     normalization=trivial_network_and_loss_normalization({"a"}),
+                    corrector=corrector,
                 )
             ),
         ),
     )
+
+
+def _mean_restoring(corrector_disabled_epochs: int = 0) -> CorrectorSelector:
+    return CorrectorSelector(
+        type="test_mean_restoring",
+        config={"corrector_disabled_epochs": corrector_disabled_epochs},
+    )
+
+
+def _get_train_stepper(
+    constraint: ConstraintResidualLossConfig | None,
+    corrector: AtmosphereCorrectorConfig | CorrectorSelector | None = None,
+) -> tuple[TrainStepper, torch.nn.Parameter]:
+    """Returns the train stepper and the shift parameter of its module."""
+    if corrector is None:
+        corrector = _mean_restoring()
     train_config = TrainStepperConfig(
         loss=StepLossConfig(type="MSE"), constraint_residual_loss=constraint
     )
-    stepper = train_config.get_train_stepper(config, get_dataset_info())
-    # private: inject a corrector without a config
-    stepper._stepper._step_obj._corrector = _MeanRestoringCorrector()  # type: ignore[attr-defined]
+    stepper = train_config.get_train_stepper(
+        _get_stepper_config(corrector), get_dataset_info()
+    )
     (shift,) = stepper.modules.parameters()
     return stepper, shift
 
@@ -191,3 +221,64 @@ def test_old_train_stepper_config_loads_without_constraint():
     assert new.constraint_residual_loss == ConstraintResidualLossConfig(
         weight=0.01, scale=5.0, name="ocean_heat_content"
     )
+
+
+@pytest.mark.parametrize(
+    "corrector",
+    [
+        pytest.param(AtmosphereCorrectorConfig(), id="atmosphere"),
+        pytest.param(
+            CorrectorSelector(type="ocean_corrector", config={}),
+            id="ocean_without_heat_content_correction",
+        ),
+    ],
+)
+def test_constraint_needs_a_corrector_that_reports_it(corrector):
+    train_config = TrainStepperConfig(
+        constraint_residual_loss=ConstraintResidualLossConfig(1.0, 1.0)
+    )
+    stepper_config = _get_stepper_config(corrector)
+    with pytest.raises(ValueError, match="does not report it"):
+        train_config.validate_stepper_config(stepper_config)
+    with pytest.raises(ValueError, match="does not report it"):
+        train_config.get_train_stepper(stepper_config, get_dataset_info())
+    # without the constraint the same stepper is fine
+    TrainStepperConfig().validate_stepper_config(stepper_config)
+
+
+def test_ocean_corrector_reports_the_heat_content_residual_when_configured():
+    without = CorrectorSelector(type="ocean_corrector", config={})
+    assert without.constraint_residual_names == []
+    with_correction = CorrectorSelector(
+        type="ocean_corrector",
+        config={
+            "ocean_heat_content_correction": {"method": "scaled_temperature"},
+            "corrector_disabled_epochs": 2,
+        },
+    )
+    assert with_correction.constraint_residual_names == [OCEAN_HEAT_CONTENT_RESIDUAL]
+    assert with_correction.disabled_epochs == 2
+
+
+def test_constraint_is_skipped_while_the_corrector_is_disabled():
+    data = _get_data(2)
+    constraint = ConstraintResidualLossConfig(0.3, 0.2)
+    key = f"loss_step_0_constraint_{OCEAN_HEAT_CONTENT_RESIDUAL}"
+    stepper, _ = _get_train_stepper(constraint, _mean_restoring(1))
+    baseline, _ = _get_train_stepper(None, _mean_restoring(1))
+    for s in (stepper, baseline):
+        s.set_epoch(1)
+        s.set_train()
+    # epoch 1, train mode: the corrector is skipped, and so is the penalty
+    trained = stepper.train_on_batch(data, NullOptimization())
+    assert not any("constraint" in k for k in trained.metrics)
+    expected_loss = baseline.train_on_batch(data, NullOptimization()).metrics["loss"]
+    torch.testing.assert_close(trained.metrics["loss"], expected_loss)
+    # validation applies the corrector, so the residual is logged
+    stepper.set_eval()
+    assert key in stepper.train_on_batch(data, NullOptimization()).metrics
+    # from epoch 2 on the penalty is applied in train mode
+    stepper.set_epoch(2)
+    stepper.set_train()
+    penalty = stepper.train_on_batch(data, NullOptimization()).metrics[key]
+    assert penalty.item() == pytest.approx(0.3 * (0.5 / 0.2) ** 2, rel=1e-5)

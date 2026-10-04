@@ -42,6 +42,14 @@ class CorrectorSelector(CorrectorConfigABC):
             )
         self._corrector_config_instance = self.registry.get(self.type, self.config)
 
+    @property
+    def constraint_residual_names(self) -> list[str]:
+        return self._corrector_config_instance.constraint_residual_names
+
+    @property
+    def disabled_epochs(self) -> int:
+        return self._corrector_config_instance.disabled_epochs
+
     @classmethod
     def register(cls, type_name):
         return cls.registry.register(type_name)

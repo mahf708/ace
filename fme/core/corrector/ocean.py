@@ -462,6 +462,12 @@ class OceanCorrectorConfig(CorrectorConfigABC):
                     names.append(thickness_name)
         return state_copy
 
+    @property
+    def constraint_residual_names(self) -> list[str]:
+        if self.ocean_heat_content_correction is None:
+            return []
+        return [OCEAN_HEAT_CONTENT_RESIDUAL]
+
     def _get_corrector(
         self,
         dataset_info: DatasetInfo,

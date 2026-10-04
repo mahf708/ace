@@ -35,6 +35,21 @@ class CorrectorConfigABC(abc.ABC):
                 f"{self.corrector_disabled_epochs}"
             )
 
+    @property
+    def constraint_residual_names(self) -> list[str]:
+        """Names of the pre-correction constraint residuals the built
+        corrector reports whenever it is applied (see
+        ``CorrectorOutput.constraint_residuals``). None by default.
+        """
+        return []
+
+    @property
+    def disabled_epochs(self) -> int:
+        """Number of initial training epochs during which the built corrector
+        is skipped for train-mode steps (``corrector_disabled_epochs``).
+        """
+        return self.corrector_disabled_epochs
+
     @classmethod
     @final
     def from_state(cls, state: Mapping[str, Any]) -> Self:

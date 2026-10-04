@@ -439,6 +439,11 @@ class TrainConfig:
     def __post_init__(self):
         if not self.validation_list:
             raise ValueError("At least one validation entry is required.")
+        # A CheckpointStepperConfig is only known after reading its checkpoint,
+        # which validation must not do; TrainStepperConfig.get_train_stepper
+        # repeats this check for it when the stepper is built.
+        if isinstance(self.stepper, StepperConfig):
+            self.stepper_training.validate_stepper_config(self.stepper)
         resolved_validation_names = self.validation_names
         if len(resolved_validation_names) != len(set(resolved_validation_names)):
             raise ValueError(f"Duplicate validation names: {resolved_validation_names}")
