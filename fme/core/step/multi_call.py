@@ -325,6 +325,7 @@ class MultiCallStep(StepABC):
             output=output,
             stepper_state=wrapped.stepper_state,
             corrector_diagnostics=wrapped.corrector_diagnostics,
+            constraint_residuals=wrapped.constraint_residuals,
         )
 
     def get_state(self) -> dict[str, Any]:

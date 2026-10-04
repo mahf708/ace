@@ -47,6 +47,13 @@ class CorrectorOutput:
         corrected: The adjusted generated data.
         diagnostics: The corrector's diagnostic outputs.
         corrector_state: Per-sample state carried across step calls.
+        constraint_residuals: For each constraint a correction enforces and
+            reports, the per-sample residual of the network's raw output before
+            that correction (shape ``[n_batch]``), kept on the autograd graph.
+            A correction that closes a constraint exactly hides any change of
+            the raw output along the directions it removes, so a loss on the
+            corrected output cannot see them; a loss on these residuals can.
+            Empty when no correction reports one.
     """
 
     corrected: TensorDict
@@ -54,6 +61,7 @@ class CorrectorOutput:
         default_factory=CorrectorDiagnostics
     )
     corrector_state: CorrectorState | None = None
+    constraint_residuals: TensorDict = dataclasses.field(default_factory=dict)
 
     @property
     def modified_names(self) -> KeysView[str]:

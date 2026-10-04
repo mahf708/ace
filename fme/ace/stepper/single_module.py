@@ -26,6 +26,7 @@ from fme.ace.stepper.parameter_init import (
     null_weights_and_history,
 )
 from fme.ace.stepper.time_length_probabilities import TimeLength, TimeLengthSchedule
+from fme.core.constraint_loss import ConstraintResidualLossConfig
 from fme.core.coordinates import SerializableVerticalCoordinate, VerticalCoordinate
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.dataset.data_typing import VariableMetadata
@@ -1095,6 +1096,7 @@ class Stepper:
             corrector_diagnostics=result.corrector_diagnostics.apply_output_masking(
                 self._output_masking
             ),
+            constraint_residuals=result.constraint_residuals,
         )
 
     def get_prediction_generator(
@@ -1514,6 +1516,9 @@ class TrainStepperConfig:
             be less than or equal to the number of timesteps present
             in the training dataset samples.
         parameter_init: The parameter initialization configuration for fine-tuning.
+        constraint_residual_loss: (Optional) A penalty on a corrector's
+            pre-correction constraint residual, e.g. the ocean heat budget
+            residual of the raw prediction. Off by default.
     """
 
     loss: StepLossConfig = dataclasses.field(default_factory=lambda: StepLossConfig())
@@ -1523,6 +1528,7 @@ class TrainStepperConfig:
     parameter_init: ParameterInitializationConfig = dataclasses.field(
         default_factory=lambda: ParameterInitializationConfig()
     )
+    constraint_residual_loss: ConstraintResidualLossConfig | None = None
 
     def __post_init__(self):
         if self.n_ensemble == -1:
@@ -1646,6 +1652,14 @@ class TrainStepper(
         self._prognostic_names = self._stepper.prognostic_names
         self._derive_func = self._stepper.derive_func
         self._loss_obj = self._stepper.build_loss(config.loss)
+        self._constraint_loss = (
+            config.constraint_residual_loss.build()
+            if config.constraint_residual_loss is not None
+            else None
+        )
+        # the constraint penalty is optimized in train mode only (see
+        # ConstraintResidualLossConfig)
+        self._training = True
 
     def train_on_batch(
         self,
@@ -1763,8 +1777,10 @@ class TrainStepper(
                 contextlib.nullcontext() if optimize_step else torch.no_grad()
             )
             with grad_context:
-                gen_step = next(output_iterator).output
-                gen_step = unfold_ensemble_dim(gen_step, n_ensemble=n_ensemble)
+                step_output = next(output_iterator)
+                gen_step = unfold_ensemble_dim(
+                    step_output.output, n_ensemble=n_ensemble
+                )
                 output_list.append(gen_step)
                 target_step = add_ensemble_dim(
                     {
@@ -1782,6 +1798,15 @@ class TrainStepper(
                     weighted_sums=weighted_sums,
                     total_counts=total_counts,
                 )
+                if self._constraint_loss is not None:
+                    penalty, rms = self._constraint_loss(
+                        step_output.constraint_residuals
+                    )
+                    key = f"loss_step_{step}_constraint_{self._constraint_loss.name}"
+                    metrics[key] = penalty.detach()
+                    metrics[f"{key}_rms"] = rms
+                    if self._training:
+                        step_total_loss = step_total_loss + penalty
             if optimize_step:
                 optimization.accumulate_loss(step_total_loss)
         return output_list, _finalize_per_channel_losses(weighted_sums, total_counts)
@@ -1867,10 +1892,12 @@ class TrainStepper(
     def set_eval(self) -> None:
         self._loss_schedule.set_eval()
         self._stepper.set_eval()
+        self._training = False
 
     def set_train(self) -> None:
         self._loss_schedule.set_train()
         self._stepper.set_train()
+        self._training = True
 
     def set_epoch(self, epoch: int) -> None:
         self._stepper.set_epoch(epoch)

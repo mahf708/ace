@@ -19,6 +19,10 @@ class StepOutput:
             None if no state is carried.
         corrector_diagnostics: The corrector's per-variable correction ``delta``
             for this step. Empty when no corrector ran or none modified anything.
+        constraint_residuals: The corrector's per-sample pre-correction
+            constraint residuals for this step, on the autograd graph (see
+            ``CorrectorOutput.constraint_residuals``). Empty when no corrector
+            ran or none reports one.
     """
 
     output: TensorDict
@@ -26,6 +30,7 @@ class StepOutput:
     corrector_diagnostics: CorrectorDiagnostics = dataclasses.field(
         default_factory=CorrectorDiagnostics
     )
+    constraint_residuals: TensorDict = dataclasses.field(default_factory=dict)
 
     @classmethod
     def stack_diagnostics(

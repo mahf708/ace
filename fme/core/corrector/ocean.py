@@ -30,6 +30,10 @@ from fme.core.ocean_data import HasOceanDepthIntegral, HasOceanLayerGeometry, Oc
 from fme.core.registry.corrector import CorrectorSelector
 from fme.core.typing_ import TensorDict, TensorMapping
 
+OCEAN_HEAT_CONTENT_RESIDUAL = "ocean_heat_content"
+"""Key of the heat-content correction's pre-correction residual [W/m**2] in
+``CorrectorOutput.constraint_residuals``."""
+
 
 class AreaWeightedMean(Protocol):
     def __call__(
@@ -344,6 +348,25 @@ class OceanHeatContentCorrection:
             this correction (the potential temperature at every depth level, and
             the sea surface temperature when present).
         """
+        corrected, _ = self.apply_with_residual(input_data, gen_data, forcing_data)
+        return corrected, corrector_state
+
+    def apply_with_residual(
+        self,
+        input_data: TensorMapping,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+    ) -> tuple[TensorDict, torch.Tensor]:
+        """Apply the correction and also return the residual it removes.
+
+        Returns:
+            The modified fields (as ``__call__``) and the global heat budget
+            residual of ``gen_data`` before the correction,
+            ``(<H_input> + dt * (<P_net> + unaccounted) - <H_gen>) / dt`` in
+            W/m**2 of the correction's masked area, one value per sample and
+            on the autograd graph. The corrected output closes it exactly, and
+            it is computed from the same global sums the correction uses.
+        """
         if self.vertical_coordinate is None:
             raise ValueError(
                 "Ocean heat content correction is turned on, but no vertical "
@@ -354,7 +377,7 @@ class OceanHeatContentCorrection:
             self.vertical_coordinate, self.config.wet_volume, wet_thickness
         )
         if self.config.method == "additive_profile":
-            corrected = _additive_profile_ocean_heat_content_correction(
+            corrected, residual = _additive_profile_ocean_heat_content_correction(
                 input_data,
                 gen_data,
                 forcing_data,
@@ -367,7 +390,7 @@ class OceanHeatContentCorrection:
                 self.config,
             )
         else:
-            corrected = _force_conserve_ocean_heat_content(
+            corrected, residual = _force_conserve_ocean_heat_content(
                 input_data,
                 gen_data,
                 forcing_data,
@@ -379,7 +402,9 @@ class OceanHeatContentCorrection:
                 density=self.config.density,
                 specific_heat=self.config.specific_heat,
             )
-        return corrected, corrector_state
+        # [n_batch, 1, 1] global means -> [n_batch], in W/m**2
+        residual_flux = (residual / self.timestep_seconds).squeeze(-1).squeeze(-1)
+        return corrected, residual_flux
 
 
 @CorrectorSelector.register("ocean_corrector")
@@ -474,20 +499,61 @@ class OceanCorrectorConfig(CorrectorConfigABC):
             corrections.append(
                 SurfaceEnergyFluxCorrection(self.surface_energy_flux_correction.method)
             )
+        heat_content_correction = None
         if self.ocean_heat_content_correction is not None:
-            corrections.append(
-                OceanHeatContentCorrection(
-                    area_weighted_mean,
-                    vertical_coordinate,
-                    timestep_seconds,
-                    self.ocean_heat_content_correction,
-                )
+            heat_content_correction = OceanHeatContentCorrection(
+                area_weighted_mean,
+                vertical_coordinate,
+                timestep_seconds,
+                self.ocean_heat_content_correction,
             )
-        return OceanCorrector(corrections)
+            corrections.append(heat_content_correction)
+        return OceanCorrector(corrections, heat_content_correction)
 
 
 class OceanCorrector(CorrectionSequence):
-    pass
+    """Ocean correction sequence.
+
+    When ``heat_content_correction`` is given (it must also be one of
+    ``corrections``), that correction additionally reports its pre-correction
+    global heat budget residual [W/m**2] under ``OCEAN_HEAT_CONTENT_RESIDUAL``
+    in ``CorrectorOutput.constraint_residuals``. The corrected output is the
+    same either way.
+    """
+
+    def __init__(
+        self,
+        corrections: list[Correction],
+        heat_content_correction: OceanHeatContentCorrection | None = None,
+    ):
+        if heat_content_correction is not None and not any(
+            c is heat_content_correction for c in corrections
+        ):
+            raise ValueError(
+                "heat_content_correction must be one of the corrections it reports for"
+            )
+        super().__init__(corrections)
+        self._heat_content_correction = heat_content_correction
+
+    def _apply_correction(
+        self,
+        correction: Correction,
+        input_data: TensorMapping,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+        corrector_state: CorrectorState | None,
+    ) -> tuple[TensorDict, CorrectorState | None, TensorDict]:
+        if (
+            self._heat_content_correction is None
+            or correction is not self._heat_content_correction
+        ):
+            return super()._apply_correction(
+                correction, input_data, gen_data, forcing_data, corrector_state
+            )
+        changed, residual = self._heat_content_correction.apply_with_residual(
+            input_data, gen_data, forcing_data
+        )
+        return changed, corrector_state, {OCEAN_HEAT_CONTENT_RESIDUAL: residual}
 
 
 def _compute_ocean_net_surface_energy_flux(
@@ -679,7 +745,14 @@ def _force_conserve_ocean_heat_content(
     unaccounted_heating: float = 0.0,
     density: float = DENSITY_OF_SEA_WATER_CM4,
     specific_heat: float = SPECIFIC_HEAT_OF_SEA_WATER_CM4,
-) -> TensorDict:
+) -> tuple[TensorDict, torch.Tensor]:
+    """Scale every level's temperature (degC) by one global factor so the
+    global heat budget closes.
+
+    Returns:
+        The modified fields and the pre-correction residual
+        ``<H_input> + expected change - <H_gen>`` [J/m**2], shape [n_batch, 1, 1].
+    """
     if method != "scaled_temperature":
         raise NotImplementedError(
             f"Method {method!r} not implemented for ocean heat content conservation"
@@ -727,7 +800,12 @@ def _force_conserve_ocean_heat_content(
         out["sst"] = (  # assuming sst in Kelvin
             gen.data["sst"] - FREEZING_TEMPERATURE_KELVIN
         ) * heat_content_correction_ratio + FREEZING_TEMPERATURE_KELVIN
-    return out
+    residual = (
+        global_input_ocean_heat_content
+        + expected_change_ocean_heat_content
+        - global_gen_ocean_heat_content
+    )
+    return out, residual
 
 
 def _vertical_profile(
@@ -767,7 +845,7 @@ def _additive_profile_ocean_heat_content_correction(
     layer_geometry: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
     timestep_seconds: float,
     config: OceanHeatContentBudgetConfig,
-) -> TensorDict:
+) -> tuple[TensorDict, torch.Tensor]:
     """Add ``delta_T = R * w / sum(C * w)`` to every wet level.
 
     All global sums are area-weighted means over the same masked area
@@ -776,6 +854,10 @@ def _additive_profile_ocean_heat_content_correction(
     heat content equals ``H_input + dt * (P_net + unaccounted)`` to round-off,
     including under spatial parallelism, where the area-weighted mean is the
     distributed reduction.
+
+    Returns:
+        The modified fields and the residual ``R`` [J/m**2], shape
+        [n_batch, 1, 1].
     """
     if config.profile is None:
         raise ValueError("the 'additive_profile' method requires a profile")
@@ -822,4 +904,4 @@ def _additive_profile_ocean_heat_content_correction(
     if "sst" in gen.data:
         # SST (in K) changes with the top level, as for scaled_temperature
         out["sst"] = gen.data["sst"] + delta_t[..., 0]
-    return out
+    return out, residual

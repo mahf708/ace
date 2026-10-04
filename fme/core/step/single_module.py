@@ -667,12 +667,15 @@ def step_with_adjustments(
         assert gmr_state is not None
         output = global_mean_removal.inverse_transform(output, gmr_state)
     diagnostics = CorrectorDiagnostics()
+    constraint_residuals: TensorDict = {}
     if corrector is not None:
         corrector_state: CorrectorState | None = (
             stepper_state.corrector_state if stepper_state is not None else None
         )
         result = corrector(input, output, next_step_input_data, corrector_state)
         output = result.corrected
+        # Kept on the graph: a loss on these sees the raw output.
+        constraint_residuals = result.constraint_residuals
         # Detach the corrector diagnostic tensors.
         diagnostics = CorrectorDiagnostics(
             delta={k: v.detach() for k, v in result.diagnostics.delta.items()}
@@ -730,4 +733,5 @@ def step_with_adjustments(
         output=output,
         stepper_state=stepper_state,
         corrector_diagnostics=diagnostics,
+        constraint_residuals=constraint_residuals,
     )

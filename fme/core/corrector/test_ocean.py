@@ -9,12 +9,15 @@ from fme import get_device
 from fme.core.constants import DENSITY_OF_SEA_WATER_CM4, SPECIFIC_HEAT_OF_SEA_WATER_CM4
 from fme.core.coordinates import DepthCoordinate
 from fme.core.corrector.ocean import (
+    OCEAN_HEAT_CONTENT_RESIDUAL,
+    OceanCorrector,
     OceanCorrectorConfig,
     OceanHeatContentBudgetConfig,
     OceanHeatContentMethod,
     SeaIceFractionConfig,
     SurfaceEnergyFluxCorrectionConfig,
     _compute_ocean_net_surface_energy_flux,
+    _vertical_profile,
 )
 from fme.core.distributed import Distributed
 from fme.core.gridded_ops import LatLonOperations
@@ -962,3 +965,140 @@ def test_additive_profile_matches_global_computation_under_spatial_parallelism()
             torch.where(local_mask[..., k] > 0, expected_delta[h, ww, k], torch.nan),
             equal_nan=True,
         )
+
+
+# --- pre-correction heat budget residual (constraint_residuals) --------------
+
+_RESIDUAL_METHODS = [
+    pytest.param("scaled_temperature", "uniform", id="scaled"),
+    pytest.param("additive_profile", "exponential", id="additive_exp"),
+    pytest.param("additive_profile", "uniform", id="additive_uniform"),
+]
+
+
+def _residual(
+    config: OceanCorrectorConfig, case: _OHCCase, gen_data: TensorMapping
+) -> torch.Tensor:
+    corrector = config._build(case.ops, case.depth, _OHC_TIMESTEP)
+    result = corrector(case.input_data, gen_data, case.forcing_data, None)
+    return result.constraint_residuals[OCEAN_HEAT_CONTENT_RESIDUAL]
+
+
+def _null_direction(
+    method: OceanHeatContentMethod, profile, case: _OHCCase
+) -> dict[str, torch.Tensor]:
+    """The direction of the raw prediction the correction removes exactly:
+    a global factor on degC temperatures (scaled_temperature) or the profile
+    (additive_profile), with SST following level 0."""
+    nz = case.mask.shape[-1]
+    if method == "scaled_temperature":
+        n = {f"thetao_{k}": case.gen_data[f"thetao_{k}"] for k in range(nz)}
+        n["sst"] = case.gen_data["sst"] - 273.15
+        return n
+    w = _vertical_profile(
+        case.depth.idepth, case.mask, case.depth.dz, profile, 150.0
+    ).to(torch.float64)
+    n = {f"thetao_{k}": w[None, ..., k] for k in range(nz)}
+    n["sst"] = w[None, ..., 0]
+    return n
+
+
+@pytest.mark.parametrize("method, profile", _RESIDUAL_METHODS)
+@pytest.mark.parametrize("hfds_location", ["input", "gen", "total_area"])
+def test_heat_content_residual_equals_hand_computation(method, profile, hfds_location):
+    case = _make_ohc_case(40.0, gen_offset=-0.3, hfds_location=hfds_location)
+    unaccounted = -1.62
+    config = _additive_config(profile, 150.0, unaccounted=unaccounted, method=method)
+    dt = _OHC_TIMESTEP.total_seconds()
+    dz = case.depth.dz
+    expected = (
+        _global_mean_heat(case, case.input_data, dz)
+        + dt * (_expected_flux(case, 40.0) + unaccounted)
+        - _global_mean_heat(case, case.gen_data, dz)
+    ) / dt
+    residual = _residual(config, case, case.gen_data)
+    assert residual.shape == (1,)
+    torch.testing.assert_close(residual, expected, rtol=1e-12, atol=0.0)
+    assert abs(residual.item()) > 1.0  # W/m**2: a nontrivial case
+
+
+@pytest.mark.parametrize("method, profile", _RESIDUAL_METHODS)
+def test_heat_content_residual_is_zero_when_raw_output_closes(method, profile):
+    case = _make_ohc_case(40.0, gen_offset=-0.3)
+    config = _additive_config(profile, 150.0, unaccounted=-1.62, method=method)
+    corrected = {**case.gen_data, **_apply(config, case)}
+    assert abs(_residual(config, case, case.gen_data).item()) > 1.0
+    torch.testing.assert_close(
+        _residual(config, case, corrected),
+        torch.zeros(1, dtype=torch.float64),
+        rtol=0.0,
+        atol=1e-6,
+    )
+
+
+@pytest.mark.parametrize("method, profile", _RESIDUAL_METHODS)
+def test_heat_content_residual_sees_the_direction_the_correction_hides(method, profile):
+    """Along the null direction the corrected output (and so any loss on it)
+    has zero gradient, while the pre-correction residual does not. Dry cells
+    of the prediction are finite, as the network produces them."""
+    case = _make_ohc_case(40.0, gen_offset=-0.3, gen_dry_value=5.0)
+    config = _additive_config(profile, 150.0, unaccounted=-1.62, method=method)
+    corrector = config._build(case.ops, case.depth, _OHC_TIMESTEP)
+    n = _null_direction(method, profile, case)
+    c = torch.zeros((), dtype=torch.float64, requires_grad=True)
+    gen = {k: v + c * n[k] if k in n else v for k, v in case.gen_data.items()}
+    result = corrector(case.input_data, gen, case.forcing_data, None)
+    weights = torch.rand(
+        len(n), dtype=torch.float64, generator=torch.Generator().manual_seed(1)
+    )
+    corrected_sum = sum(
+        w * torch.nansum(result.corrected[k]) for w, k in zip(weights, sorted(n))
+    )
+    (corrected_grad,) = torch.autograd.grad(corrected_sum, c, retain_graph=True)
+    residual = result.constraint_residuals[OCEAN_HEAT_CONTENT_RESIDUAL]
+    (residual_grad,) = torch.autograd.grad(residual.sum(), c)
+    assert abs(corrected_grad.item()) < 1e-6
+    # the residual moves by minus the heat the direction adds, per second
+    dt = _OHC_TIMESTEP.total_seconds()
+    dz = case.depth.dz
+    heat_along_n = _global_mean_heat(case, n, dz)
+    torch.testing.assert_close(
+        residual_grad, -heat_along_n[0] / dt, rtol=1e-10, atol=0.0
+    )
+    assert abs(residual_grad.item()) > 1.0
+
+
+@pytest.mark.parametrize("method, profile", _RESIDUAL_METHODS)
+def test_reporting_the_residual_does_not_change_the_corrected_output(method, profile):
+    case = _make_ohc_case(-40.0, gen_offset=0.3, hfds_location="gen")
+    config = _additive_config(profile, 150.0, unaccounted=-1.62, method=method)
+    reporting = config._build(case.ops, case.depth, _OHC_TIMESTEP)
+    assert isinstance(reporting, OceanCorrector)
+    silent = OceanCorrector(list(reporting._corrections))
+    args = (case.input_data, case.gen_data, case.forcing_data, None)
+    with_residual, without_residual = reporting(*args), silent(*args)
+    assert set(with_residual.constraint_residuals) == {OCEAN_HEAT_CONTENT_RESIDUAL}
+    assert without_residual.constraint_residuals == {}
+    assert with_residual.corrected.keys() == without_residual.corrected.keys()
+    for k in with_residual.corrected:
+        assert torch.equal(
+            torch.nan_to_num(with_residual.corrected[k], nan=-1e30),
+            torch.nan_to_num(without_residual.corrected[k], nan=-1e30),
+        )
+
+
+def test_no_residual_without_heat_content_correction():
+    case = _make_ohc_case(40.0)
+    corrector = OceanCorrectorConfig(force_positive_names=["thetao_0"])._build(
+        case.ops, case.depth, _OHC_TIMESTEP
+    )
+    result = corrector(case.input_data, case.gen_data, case.forcing_data, None)
+    assert result.constraint_residuals == {}
+
+
+def test_heat_content_correction_must_be_in_the_sequence():
+    case = _make_ohc_case(40.0)
+    reporting = _additive_config()._build(case.ops, case.depth, _OHC_TIMESTEP)
+    assert isinstance(reporting, OceanCorrector)
+    with pytest.raises(ValueError, match="must be one of the corrections"):
+        OceanCorrector([], reporting._heat_content_correction)

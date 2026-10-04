@@ -182,20 +182,44 @@ class CorrectionSequence(CorrectorABC):
         snapshot = dict(gen_data)
         gen_data = dict(gen_data)
         modified: set[str] = set()
+        constraint_residuals: TensorDict = {}
         for correction in self._corrections:
-            changed, corrector_state = correction(
-                input_data, gen_data, forcing_data, corrector_state
+            changed, corrector_state, residuals = self._apply_correction(
+                correction, input_data, gen_data, forcing_data, corrector_state
             )
             # ``changed`` holds only the fields this correction modified; its
             # keys are the set of variables it is responsible for writing.
             gen_data.update(changed)
             modified |= changed.keys()
+            constraint_residuals.update(residuals)
         corrected = dict(gen_data)
         return CorrectorOutput(
             corrected=corrected,
             diagnostics=build_corrector_diagnostics(snapshot, corrected, modified),
             corrector_state=corrector_state,
+            constraint_residuals=constraint_residuals,
         )
+
+    def _apply_correction(
+        self,
+        correction: Correction,
+        input_data: TensorMapping,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+        corrector_state: CorrectorState | None,
+    ) -> tuple[TensorDict, CorrectorState | None, TensorDict]:
+        """Apply one correction of the sequence.
+
+        Returns the correction's modified fields and state, plus the
+        pre-correction constraint residuals it reports (see
+        ``CorrectorOutput.constraint_residuals``). The default reports none;
+        a subclass that knows one of its corrections can report its residual
+        overrides this.
+        """
+        changed, corrector_state = correction(
+            input_data, gen_data, forcing_data, corrector_state
+        )
+        return changed, corrector_state, {}
 
 
 class EpochScheduledCorrector(CorrectorABC):
