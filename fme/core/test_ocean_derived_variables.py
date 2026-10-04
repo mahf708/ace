@@ -1,4 +1,5 @@
 import datetime
+import logging
 
 import pytest
 import torch
@@ -201,3 +202,20 @@ def test_sea_ice_thickness_derived_variable(case):
         equal_nan=True,
         msg="Recovered sea ice thickness should match original",
     )
+
+
+def test_missing_input_skips_the_variable_and_warns_once(caplog):
+    def _needs_hfds(data: OceanData, *_) -> torch.Tensor:
+        return data.net_downward_surface_heat_flux
+
+    data = {"thetao_0": torch.tensor([1.0])}
+    label = "test_missing_input_skips_the_variable_and_warns_once"
+    with caplog.at_level(logging.DEBUG):
+        for _ in range(2):
+            output = _compute_ocean_derived_variable(
+                data, None, TIMESTEP, label, _needs_hfds
+            )
+            assert label not in output
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert label in warnings[0].getMessage()
