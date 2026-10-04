@@ -18,6 +18,10 @@ _OCEAN_DERIVED_VARIABLE_REGISTRY: MutableMapping[
     str, tuple[OceanDerivedVariableFunc, VariableMetadata, bool]
 ] = {}
 
+# (label, missing name) pairs already warned about, so that a diagnostic that
+# cannot be computed is reported once per process rather than every batch
+_WARNED_MISSING: set[tuple[str, str]] = set()
+
 
 def get_ocean_derived_variable_metadata() -> dict[str, VariableMetadata]:
     return {
@@ -95,7 +99,15 @@ def _compute_ocean_derived_variable(
     try:
         output = derived_variable_func(ocean_data, timestep)
     except KeyError as key_error:
-        logging.debug(f"Could not compute {label} because {key_error} is missing")
+        message = f"Could not compute {label} because {key_error} is missing"
+        warned = (label, str(key_error))
+        if warned in _WARNED_MISSING:
+            logging.debug(message)
+        else:
+            _WARNED_MISSING.add(warned)
+            logging.warning(
+                f"{message}; it is left out of the derived variables (warned once)."
+            )
     else:  # if no exception was raised
         new_data[label] = output
     return new_data
