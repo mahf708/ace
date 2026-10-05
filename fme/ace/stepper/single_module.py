@@ -1729,7 +1729,11 @@ class TrainStepper(
         # train mode it reports no residual, and the penalty is skipped: the
         # uncorrected output is then trained on directly, so there is no
         # direction the loss cannot see.
-        corrector_config = stepper.config.get_corrector_config()
+        corrector_config = (
+            stepper.config.get_corrector_config()
+            if self._constraint_loss is not None
+            else None
+        )
         self._constraint_skipped_while_corrector_disabled = (
             corrector_config is not None and corrector_config.disabled_epochs > 0
         )
