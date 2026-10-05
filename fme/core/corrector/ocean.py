@@ -450,9 +450,11 @@ class OceanHeatContentCorrection:
                     "wet_volume 'file' needs a depth coordinate and a "
                     "wet_thickness_path"
                 )
-            _, mask, _, _ = _get_layer_geometry(self.vertical_coordinate, "full_cells")
+            idepth, mask, _, _ = _get_layer_geometry(
+                self.vertical_coordinate, "full_cells"
+            )
             self._wet_thickness = load_wet_thickness(
-                self.config.wet_thickness_path, mask
+                self.config.wet_thickness_path, mask, layer_spacing=idepth.diff()
             )
         return self._wet_thickness
 

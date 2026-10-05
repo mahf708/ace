@@ -19,9 +19,13 @@ import xarray as xr
 from fme.core.distributed import Distributed
 
 WET_THICKNESS_PREFIX = "wet_thickness_"
+# relative round-off allowed above a full layer
+_LAYER_SPACING_RTOL = 1e-6
 
 
-def load_wet_thickness(path: str, mask: torch.Tensor) -> torch.Tensor:
+def load_wet_thickness(
+    path: str, mask: torch.Tensor, layer_spacing: torch.Tensor | None = None
+) -> torch.Tensor:
     """Read the per-level wet thickness [m] from a netCDF file.
 
     The file holds one time-independent ``(lat, lon)`` variable
@@ -34,6 +38,10 @@ def load_wet_thickness(path: str, mask: torch.Tensor) -> torch.Tensor:
         path: Path of the netCDF file.
         mask: Layer mask, 1 on wet layers and 0 elsewhere, vertical last, with
             at least two spatial dimensions before the vertical.
+        layer_spacing: Optional interface spacing of each layer [m], shape
+            (n_levels,). A layer cannot hold more than its full volume, so a
+            thickness above it (beyond round-off) is rejected, e.g. the wet
+            fraction above 1 that a remap can produce.
     """
     n_levels = mask.shape[-1]
     with xr.open_dataset(path) as ds:
@@ -52,6 +60,17 @@ def load_wet_thickness(path: str, mask: torch.Tensor) -> torch.Tensor:
         thickness = np.stack([ds[name].values for name in names], axis=-1)
     if not np.isfinite(thickness).all() or (thickness < 0).any():
         raise ValueError(f"wet thickness in {path} must be finite and nonnegative")
+    if layer_spacing is not None:
+        # checked on the global field, so every rank agrees
+        spacing = layer_spacing.detach().cpu().numpy().astype(np.float64)
+        ratio = thickness / spacing
+        over = ratio > 1 + _LAYER_SPACING_RTOL
+        if over.any():
+            raise ValueError(
+                f"wet thickness in {path} exceeds the layer's interface spacing "
+                f"in {int(over.sum())} cell-layers (up to {ratio.max():.4f} times "
+                "the spacing); a layer cannot hold more than its full volume"
+            )
     if mask.dim() < 3:
         raise ValueError(
             "a prescribed wet thickness needs a layer mask with spatial "
