@@ -185,6 +185,31 @@ def test_load_wet_thickness_rejects_bad_files(tmp_path, n_levels, value, match):
         load_wet_thickness(path, case.mask)
 
 
+@pytest.mark.parametrize("overshoot, raises", [(1.0 + 1e-9, False), (1.05, True)])
+def test_load_wet_thickness_rejects_more_than_a_full_layer(tmp_path, overshoot, raises):
+    case = _make_ohc_case(net_flux=0.0)
+    spacing = case.depth.idepth.diff()
+    thickness = (spacing * case.mask).to(torch.float64)
+    thickness[0, 1, 2] = overshoot * spacing[2]  # a wet fraction above 1
+    path = _write_thickness(tmp_path / "wet.nc", thickness)
+    if raises:
+        with pytest.raises(ValueError, match="interface spacing"):
+            load_wet_thickness(path, case.mask, layer_spacing=spacing)
+    else:  # round-off is tolerated
+        load_wet_thickness(path, case.mask, layer_spacing=spacing)
+    # without the spacing nothing is checked, as before
+    load_wet_thickness(path, case.mask)
+
+
+def test_file_wet_volume_rejects_more_than_a_full_layer(tmp_path):
+    case = _make_ohc_case(net_flux=40.0)
+    thickness = DepthCoordinate(case.depth.idepth, case.mask).dz.clone()
+    thickness[..., 0] *= 1.1
+    path = _write_thickness(tmp_path / "wet.nc", thickness)
+    with pytest.raises(ValueError, match="interface spacing"):
+        _apply(_config("scaled_temperature", path=path), case)
+
+
 def test_load_wet_thickness_rejects_mismatched_grid(tmp_path):
     case = _make_ohc_case(net_flux=0.0)
     nlat, nlon, nz = case.mask.shape
