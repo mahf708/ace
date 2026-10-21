@@ -1,6 +1,7 @@
 import contextlib
 import copy
 import os
+import signal
 import unittest.mock
 from typing import Any, Literal, TypeVar, cast
 
@@ -22,6 +23,7 @@ from fme.core.generics.data import DataLoader, GriddedDataABC, InferenceDataABC
 from fme.core.generics.lr_tuning import LRTuningConfig, ValidateStepper
 from fme.core.generics.optimization import OptimizationABC
 from fme.core.generics.trainer import (
+    STOP_SIGNAL,
     AggregatorBuilderABC,
     CheckpointPaths,
     InferenceTask,
@@ -735,6 +737,123 @@ def test_resume_after_interrupted_training_during_epoch(
     assert set(stepper.train_batches_seen).intersection(repeated_batches) == set(
         repeated_batches
     )
+
+
+def _send_stop_signal_on_call(n: int, rank: int | None = None):
+    """A callback that sends STOP_SIGNAL to this process on its n-th call
+    (only on the given rank, if any)."""
+    calls = 0
+
+    def callback(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == n and (rank is None or Distributed.get_instance().rank == rank):
+            os.kill(os.getpid(), STOP_SIGNAL)
+        return {}
+
+    return callback
+
+
+def _get_stoppable_trainer(tmp_path: str, **kwargs) -> tuple[TrainerParams, Trainer]:
+    config, trainer = get_trainer(
+        tmp_path, checkpoint_save_epochs=Slice(start=0, stop=0), **kwargs
+    )
+    trainer._stop_check_every_n_batches = 2
+    # would throw off the count of training batches seen
+    setattr(trainer, "_log_first_batch_metrics", lambda: None)
+    return config, trainer
+
+
+def test_stop_signal_saves_restart_checkpoint_mid_epoch(tmp_path: str):
+    n_train_batches = 10
+    config, trainer = _get_stoppable_trainer(
+        tmp_path, max_epochs=1, n_train_batches=n_train_batches
+    )
+    trainer._end_of_batch_callback = _send_stop_signal_on_call(3)
+    trainer.train()
+    stepper = cast(TrainStepper, trainer.stepper)
+    batches = get_batch_indices(trainer.train_data.loader)
+    # the signal arrives in batch 3 and is acted on at the check after batch 4
+    assert stepper.train_batches_seen == batches[:4]
+    assert stepper.validation_batches_seen == []
+    assert signal.getsignal(STOP_SIGNAL) is signal.SIG_DFL
+    paths = CheckpointPaths(config.checkpoint_dir)
+    checkpoint = torch.load(
+        paths.latest_checkpoint_path, map_location="cpu", weights_only=False
+    )
+    assert checkpoint["num_batches_seen"] == 4
+    assert checkpoint["current_epoch_num_batches_seen"] == 4
+    assert checkpoint["epoch"] == 0
+    _, resumed = _get_stoppable_trainer(
+        tmp_path, max_epochs=1, n_train_batches=n_train_batches
+    )
+    resumed.train()
+    stepper = cast(TrainStepper, resumed.stepper)
+    assert stepper.train_batches_seen == batches[4:]
+    assert resumed._epochs_trained == 1
+
+
+def test_stop_signal_at_the_end_of_an_epoch_skips_its_evaluation(tmp_path: str):
+    n_train_batches = 5
+    config, trainer = _get_stoppable_trainer(
+        tmp_path, max_epochs=1, n_train_batches=n_train_batches
+    )
+    trainer._end_of_batch_callback = _send_stop_signal_on_call(n_train_batches)
+    trainer.train()
+    stepper = cast(TrainStepper, trainer.stepper)
+    assert len(stepper.train_batches_seen) == n_train_batches
+    assert stepper.validation_batches_seen == []
+    _, resumed = _get_stoppable_trainer(
+        tmp_path, max_epochs=1, n_train_batches=n_train_batches
+    )
+    resumed.train()
+    stepper = cast(TrainStepper, resumed.stepper)
+    assert stepper.train_batches_seen == []
+    assert len(stepper.validation_batches_seen) > 0
+    assert resumed._epochs_trained == 1
+
+
+def test_stop_signal_between_epochs_stops_after_the_epoch_checkpoints(
+    tmp_path: str,
+):
+    config, trainer = _get_stoppable_trainer(tmp_path, max_epochs=3, n_train_batches=4)
+    trainer._end_of_epoch_callback = _send_stop_signal_on_call(1)
+    trainer.train()
+    assert trainer._epochs_trained == 1
+    paths = CheckpointPaths(config.checkpoint_dir)
+    checkpoint = torch.load(
+        paths.latest_checkpoint_path, map_location="cpu", weights_only=False
+    )
+    assert checkpoint["epoch"] == 1
+    assert checkpoint["current_epoch_num_batches_seen"] == 0
+
+
+@pytest.mark.parallel
+@pytest.mark.parametrize("sharded", [False, True])
+def test_stop_signal_on_one_rank_stops_every_rank_at_the_same_batch(
+    tmp_path: str, sharded: bool
+):
+    """With sharded parameters, the restart checkpoint save is collective."""
+    dist = Distributed.get_instance()
+    with _sharded_stepper_weight() if sharded else contextlib.nullcontext():
+        config, trainer = _get_stoppable_trainer(
+            os.path.join(tmp_path, str(dist.rank)), max_epochs=1, n_train_batches=10
+        )
+    assert trainer._collective_checkpoints == sharded
+    trainer._end_of_batch_callback = _send_stop_signal_on_call(
+        3, rank=dist.world_size - 1
+    )
+    trainer.train()
+    stepper = cast(TrainStepper, trainer.stepper)
+    n_batches_seen = dist.gather_object(len(stepper.train_batches_seen))
+    if dist.is_root():
+        assert n_batches_seen == [4] * dist.world_size
+        checkpoint = torch.load(
+            CheckpointPaths(config.checkpoint_dir).latest_checkpoint_path,
+            map_location="cpu",
+            weights_only=False,
+        )
+        assert checkpoint["num_batches_seen"] == 4
 
 
 @pytest.mark.parametrize("ema_decay", [0.05, 0.99])

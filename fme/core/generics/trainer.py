@@ -55,9 +55,11 @@ import gc
 import logging
 import os
 import shutil
+import signal
+import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, Generic, Protocol, TypeVar
 
 import torch
@@ -92,6 +94,37 @@ from fme.core.timing import GlobalTimer
 from fme.core.training_history import TrainingJob
 from fme.core.typing_ import Slice
 from fme.core.wandb import WandB
+
+STOP_SIGNAL = signal.SIGUSR1
+"""Asks training to save a restart checkpoint and return at the next check,
+e.g. ahead of a walltime limit. Unlike a termination signal (SIGTERM), this
+works under spatial parallelism, as all ranks save together. It must reach
+every training process (with torchrun, the workers, not torchrun itself)."""
+
+_stop_signal_received = threading.Event()
+
+
+def _on_stop_signal(signum, frame) -> None:
+    _stop_signal_received.set()
+
+
+@contextlib.contextmanager
+def _stop_signal_handler() -> Iterator[None]:
+    _stop_signal_received.clear()
+    # only the main thread may install signal handlers
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    previous = signal.signal(STOP_SIGNAL, _on_stop_signal) if on_main_thread else None
+    try:
+        yield
+    finally:
+        if on_main_thread:
+            signal.signal(
+                STOP_SIGNAL, previous if previous is not None else signal.SIG_DFL
+            )
+
+
+class _TrainingStopped(Exception):
+    """Training stopped on request (STOP_SIGNAL), with its state saved."""
 
 
 class EndOfBatchCallback(Protocol):
@@ -337,6 +370,9 @@ class Trainer:
         self._validation_callback: ValidationCallback = validation_callback
         self._inference_callback: InferenceCallback = inference_callback
         self._validate_stepper_callback: ValidateStepper | None = validate_stepper
+        # how often ranks agree on whether to stop on STOP_SIGNAL (a collective
+        # with a host sync, so not every batch)
+        self._stop_check_every_n_batches = 10
 
         def save_restart_checkpoints_on_terminate():
             """Preserve mid-epoch progress when the job is preempted.
@@ -464,6 +500,38 @@ class Trainer:
             self.optimization.set_learning_rate(new_lr)
 
     def train(self):
+        """Train until ``max_epochs`` or the end of the segment, or until
+        stopped by ``STOP_SIGNAL`` (with the state saved to resume from).
+        """
+        with _stop_signal_handler():
+            try:
+                self._train()
+            except _TrainingStopped:
+                logging.info(
+                    f"Stopped on {STOP_SIGNAL.name} after {self.num_batches_seen} "
+                    "batches; resume from the latest checkpoint."
+                )
+
+    def _stop_requested(self) -> bool:
+        """Whether any rank received STOP_SIGNAL. Collective."""
+        received = _stop_signal_received.is_set()
+        dist = Distributed.get_instance()
+        if not dist.is_distributed():
+            return received
+        flag = torch.tensor([float(received)], device=fme.get_device())
+        flag = dist.reduce_max(flag)  # over the data-parallel ranks
+        flag = dist.spatial_reduce_sum(flag)  # and over the tiles
+        return bool(flag.item() > 0)
+
+    def _save_and_stop(self):
+        if (
+            self.params.save_checkpoint
+            and self.num_batches_seen > self._last_saved_num_batches_seen
+        ):
+            self._save_checkpoints_on_root(self._save_restart_checkpoints)
+        raise _TrainingStopped()
+
+    def _train(self):
         logging.info("Starting Training Loop...")
 
         validation_callback = self._validation_callback
@@ -493,6 +561,9 @@ class Trainer:
             wandb.log(all_logs, step=self.num_batches_seen)
 
         while self._epochs_trained < segment_max_epochs:
+            if self._stop_requested():
+                # the previous epoch's checkpoints are saved
+                raise _TrainingStopped()
             if self._do_gc_collect:
                 # garbage collect to avoid CUDA error in some contexts
                 # https://github.com/pytorch/pytorch/issues/67978#issuecomment-1661986812  # noqa: E501
@@ -665,6 +736,14 @@ class Trainer:
             ):
                 self._save_checkpoints_on_root(self._save_restart_checkpoints)
                 self._last_saved_num_batches_seen = self.num_batches_seen
+            if (
+                self.num_batches_seen % self._stop_check_every_n_batches == 0
+                and self._stop_requested()
+            ):
+                self._save_and_stop()
+        if self._stop_requested():
+            # a resumed run starts with this epoch's evaluation
+            self._save_and_stop()
         # evaluate after training on an independent shuffle of the data
         self.train_data.alternate_shuffle()
         aggregator = self._aggregator_builder.get_train_aggregator()
