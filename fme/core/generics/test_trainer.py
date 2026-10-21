@@ -1247,6 +1247,27 @@ def test_ema_state_preserved_after_resume(tmp_path: str):
         )
 
 
+def test_resume_maps_the_checkpoint_instead_of_reading_it(tmp_path: str):
+    """Every rank of a node resumes from the same (large) checkpoint and keeps
+    only its shards of it, so the file must be memory-mapped, which shares
+    its pages between the ranks and reads only what each rank takes."""
+    _, trainer = get_trainer(tmp_path, max_epochs=1, n_train_batches=2)
+    trainer.train()
+    original_load = torch.load
+    mmap_args = []
+
+    def load(*args, **kwargs):
+        mmap_args.append(kwargs.get("mmap", False))
+        return original_load(*args, **kwargs)
+
+    with unittest.mock.patch("torch.load", load):
+        _, resumed = get_trainer(tmp_path, max_epochs=1, n_train_batches=2)
+    assert mmap_args == [True]
+    torch.testing.assert_close(
+        resumed.stepper.modules[0].weight, trainer.stepper.modules[0].weight
+    )
+
+
 def test_lr_tuning_disabled_by_default(tmp_path: str):
     """When lr_tuning is None, training proceeds normally."""
     with mock_wandb():

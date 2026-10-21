@@ -1999,7 +1999,9 @@ def load_stepper_config(
     Returns:
         The configuration of the stepper serialized in the checkpoint.
     """
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    checkpoint = torch.load(
+        checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+    )
     return StepperConfig.from_stepper_state(checkpoint["stepper"])
 
 
@@ -2040,7 +2042,9 @@ def load_stepper(
         The stepper serialized in the checkpoint, with appropriate options
         overridden.
     """
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    checkpoint = torch.load(
+        checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+    )
     stepper = Stepper.from_state(checkpoint["stepper"])
     if use_ema_if_available:
         load_ema_params_if_available(checkpoint, stepper.modules, str(checkpoint_path))
