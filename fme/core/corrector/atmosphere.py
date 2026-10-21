@@ -1,5 +1,6 @@
 import dataclasses
 import datetime
+import functools
 import logging
 import math
 from collections.abc import Callable, Mapping
@@ -1001,7 +1002,9 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
         timestep: datetime.timedelta,
         latitudes: torch.Tensor | None = None,
     ) -> "AtmosphereCorrector":
-        area_weighted_mean = gridded_operations.area_weighted_mean
+        area_weighted_mean = functools.partial(
+            gridded_operations.area_weighted_mean, in_graph=True
+        )
         timestep_seconds = timestep.total_seconds()
         corrections: list[Correction] = []
         learnable = nn.ModuleDict()
