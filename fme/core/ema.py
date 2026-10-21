@@ -450,10 +450,13 @@ def _load_finetune_ema_state(ema: EMATracker, checkpoint_path: str):
     checkpoint. The current tracker's decay and faster_decay_at_start
     are preserved from the current config.
 
-    The checkpoint is loaded on CPU so that only the EMA state (not model
-    weights, optimizer, etc.) is transferred to the training device.
+    The checkpoint is memory-mapped on CPU so that only the EMA state (not
+    model weights, optimizer, etc.) is read and transferred to the training
+    device.
     """
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    checkpoint = torch.load(
+        checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+    )
     if EMA_CHECKPOINT_KEY not in checkpoint:
         raise ValueError(
             f"Checkpoint at {checkpoint_path} does not contain EMA state. "
