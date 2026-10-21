@@ -6,7 +6,7 @@ Run under torchrun with the model backend, e.g. (H, W) in (2, 1), (1, 2),
 same global data that a serial reference, run in-process on every rank with
 ``Distributed.force_non_distributed``, records in full. The root compares
 the logged metrics, the images (their captions and the plotted arrays) and
-the per-epoch diagnostics netCDF files.
+the per-epoch diagnostics netCDF files. The other ranks draw no images.
 """
 
 import dataclasses
@@ -160,6 +160,8 @@ def _compare_on_root(serial: _Result, parallel: _Result, dirs=()):
     dist = Distributed.get_instance()
     dist.barrier()
     if not dist.is_root():
+        # only the root's images are logged
+        assert parallel.images == []
         return
     assert_logs_close(serial.logs, parallel.logs)
     assert len(serial.images) == len(parallel.images) > 0
