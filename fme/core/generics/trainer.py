@@ -1060,7 +1060,11 @@ def build_inference_callback(
 
 
 def _restore_checkpoint(trainer: Trainer, checkpoint_path):
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    # mapped: each rank materializes only the slices of sharded state it keeps,
+    # and the ranks of a node share the file's pages
+    checkpoint = torch.load(
+        checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+    )
     trainer.stepper.load_state(checkpoint["stepper"])
     trainer.optimization.load_state(checkpoint["optimization"])
     trainer.num_batches_seen = checkpoint["num_batches_seen"]
