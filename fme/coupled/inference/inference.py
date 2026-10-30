@@ -96,10 +96,18 @@ class CoupledInitialConditionConfig:
         ocean = self.ocean.get_dataset(self.start_indices)
         # time is a required variable but not necessarily a dimension
         sample_dim_name = ocean.time.dims[0]
-        atmos = self.atmosphere.get_dataset()
         if sample_dim_name in ocean.indexes:
-            atmos = atmos.sel({sample_dim_name: ocean[sample_dim_name]})
+            if ocean.indexes[sample_dim_name].is_unique:
+                atmos = self.atmosphere.get_dataset().sel(
+                    {sample_dim_name: ocean[sample_dim_name]}
+                )
+            else:
+                # Several ICs share one forcing start time (e.g. a perturbed
+                # ensemble), so selecting by time is ambiguous; use the same
+                # positional start indices for both components.
+                atmos = self.atmosphere.get_dataset(self.start_indices)
         else:
+            atmos = self.atmosphere.get_dataset()
             # Datasets without a sample coordinate (e.g. paired restart files
             # written from a single CoupledPrognosticState) are positionally
             # aligned, so validate the alignment instead of selecting.
