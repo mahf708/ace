@@ -505,6 +505,7 @@ class OceanHeatContentCorrection:
                 self.config.constant_unaccounted_heating,
                 density=self.config.density,
                 specific_heat=self.config.specific_heat,
+                per_ocean_area=self.config.wet_volume != "file",
             )
         return corrected, corrector_state
 
@@ -926,6 +927,7 @@ def _force_conserve_ocean_heat_content(
     unaccounted_heating: float = 0.0,
     density: float = DENSITY_OF_SEA_WATER_CM4,
     specific_heat: float = SPECIFIC_HEAT_OF_SEA_WATER_CM4,
+    per_ocean_area: bool = True,
 ) -> TensorDict:
     if method != "scaled_temperature":
         raise NotImplementedError(
@@ -935,6 +937,9 @@ def _force_conserve_ocean_heat_content(
     input = OceanData(input_data, vertical_coordinate)
     gen = OceanData(gen_data, vertical_coordinate)
     forcing = OceanData(forcing_data)
+    # column heat content is per unit ocean area unless the column integral is
+    # a prescribed wet thickness per unit total cell area ("file")
+    s = forcing.sea_surface_fraction if per_ocean_area else 1.0
     global_gen_ocean_heat_content = area_weighted_mean(
         _column_heat_content(
             gen.sea_water_potential_temperature,
@@ -942,7 +947,7 @@ def _force_conserve_ocean_heat_content(
             density,
             specific_heat,
         )
-        * forcing.sea_surface_fraction,
+        * s,
         keepdim=True,
         name="ocean_heat_content",
     )
@@ -953,7 +958,7 @@ def _force_conserve_ocean_heat_content(
             density,
             specific_heat,
         )
-        * forcing.sea_surface_fraction,
+        * s,
         keepdim=True,
         name="ocean_heat_content",
     )
@@ -1136,11 +1141,13 @@ def _additive_profile_ocean_heat_content_correction(
     idepth, mask, _, profile_extent = layer_geometry
     gen_temperature = gen.sea_water_potential_temperature
 
+    s = forcing.sea_surface_fraction if config.wet_volume != "file" else 1.0
+
     def global_mean(column: torch.Tensor) -> torch.Tensor:
         # heat content is per unit ocean area; weight by the sea surface
         # fraction so the budget is per unit total cell area like the fluxes
         return area_weighted_mean(
-            column * forcing.sea_surface_fraction,
+            column * s,
             keepdim=True,
             name="ocean_heat_content",
         )

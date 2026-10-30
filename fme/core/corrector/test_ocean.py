@@ -1378,6 +1378,7 @@ def _global_mean_heat(case: _OHCCase, data: TensorMapping, dz: torch.Tensor):
     nz = case.mask.shape[-1]
     temperature = torch.stack([data[f"thetao_{k}"] for k in range(nz)], dim=-1)
     column = (temperature * _OHC_RHO * _OHC_CP * dz).nansum(dim=-1)
+    column = column * case.forcing_data["sea_surface_fraction"]
     weights = case.area * case.mask[..., 0]
     return (column * weights).sum(dim=(-2, -1)) / weights.sum()
 
