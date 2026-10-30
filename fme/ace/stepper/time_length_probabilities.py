@@ -5,6 +5,12 @@ import numpy as np
 from fme.core.dataset.schedule import IntMilestone, IntSchedule, ValidatedMilestones
 from fme.core.distributed import Distributed
 
+# Offset added to the distributed seed for the training n_steps RNG. Don't use
+# this number anywhere else.
+_RNG_SEED_OFFSET = 684
+# Spacing between the seeds of distinct RNG streams (see ``with_rng_stream``).
+_RNG_STREAM_STRIDE = 1000
+
 
 @dataclasses.dataclass
 class TimeLengthProbability:
@@ -23,7 +29,23 @@ class TimeLengthProbabilities:
         )
         self._probabilities /= self._probabilities.sum()
         self._max_n_timesteps = int(max(self._n_times))
-        self._rng = None
+        self._rng: np.random.RandomState | None = None
+        self._rng_stream = 0
+
+    def with_rng_stream(self, stream: int) -> "TimeLengthProbabilities":
+        """Return an unseeded copy of this sampler that draws from its own
+        RNG stream.
+
+        Stream 0 is the historical stream (distributed seed + 684). Stream
+        ``k`` is seeded with distributed seed + 684 + 1000 * k, so samplers
+        given different streams make independent draws even when built from
+        the same distribution and the same distributed seed.
+        """
+        if stream < 0:
+            raise ValueError(f"stream must be non-negative, got {stream}")
+        copy = TimeLengthProbabilities(outcomes=list(self.outcomes))
+        copy._rng_stream = stream
+        return copy
 
     def initialize_rng(self):
         """Set the rng at runtime. This helps guarantee that the distributed
@@ -33,7 +55,8 @@ class TimeLengthProbabilities:
         if self._rng is None:
             self._rng = np.random.RandomState(
                 Distributed.get_instance().get_seed()
-                + 684  # don't use this number anywhere else
+                + _RNG_SEED_OFFSET
+                + _RNG_STREAM_STRIDE * self._rng_stream
             )  # must be the same across all processes
 
     @classmethod

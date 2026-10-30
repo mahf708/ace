@@ -2,14 +2,17 @@ from collections.abc import Generator
 from typing import Literal
 from unittest.mock import MagicMock, Mock
 
+import numpy as np
 import pytest
+import scipy.stats
 import torch
 
 from fme.ace.stepper.time_length_probabilities import (
     TimeLengthProbabilities,
     TimeLengthProbability,
 )
-from fme.core.loss import LossOutput, StandardLoss, StepLoss
+from fme.core.distributed import Distributed
+from fme.core.loss import LossOutput, StandardLoss, StepLoss, StepLossConfig
 from fme.core.typing_ import EnsembleTensorDict, TensorMapping
 
 from .loss import ComponentLossSchedule
@@ -17,6 +20,7 @@ from .stepper import (
     ComponentEnsembleStepPrediction,
     ComponentTrainingConfig,
     CoupledStepperTrainLoss,
+    CoupledTrainStepperConfig,
 )
 
 
@@ -835,3 +839,115 @@ def test_single_component_eval_reproducible_after_seed_eval():
     second = _draw_sequence()
     assert first == second
     assert set(first) == {"ocean", "atmosphere"}
+
+
+_ATMOS_OUTCOMES = [(1, 0.1), (2, 0.2), (4, 0.3), (8, 0.4)]
+_OCEAN_OUTCOMES = [(1, 0.3), (2, 0.25), (3, 0.2), (4, 0.1), (5, 0.1), (6, 0.05)]
+
+
+def _sampler_from(outcomes: list[tuple[int, float]]) -> TimeLengthProbabilities:
+    return TimeLengthProbabilities(
+        outcomes=[TimeLengthProbability(steps=s, probability=p) for s, p in outcomes]
+    )
+
+
+def _build_coupled_train_loss(
+    atmos_sampler: TimeLengthProbabilities,
+    ocean_sampler: TimeLengthProbabilities,
+    n_coupled_steps: int = 6,
+    n_inner_steps: int = 2,
+) -> CoupledStepperTrainLoss:
+    """Build the train loss the way CoupledTrainStepper does, via
+    CoupledTrainStepperConfig._build_loss, with a mock stepper."""
+    config = CoupledTrainStepperConfig(
+        n_coupled_steps=n_coupled_steps,
+        ocean=ComponentTrainingConfig(
+            loss=StepLossConfig(type="MSE"), n_steps=ocean_sampler
+        ),
+        atmosphere=ComponentTrainingConfig(
+            loss=StepLossConfig(type="MSE"), n_steps=atmos_sampler
+        ),
+    )
+    stepper = MagicMock()
+    stepper.n_inner_steps = n_inner_steps
+    return config._build_loss(stepper, n_coupled_steps)
+
+
+def _n_optimized_steps(
+    loss: CoupledStepperTrainLoss,
+    realm: Literal["ocean", "atmosphere"],
+    limit: int,
+) -> int:
+    return sum(loss.step_is_optimized(realm, step) for step in range(limit))
+
+
+def _draw_training_pairs(
+    loss: CoupledStepperTrainLoss, n_draws: int
+) -> list[tuple[int, int]]:
+    loss.set_train()
+    pairs = []
+    for _ in range(n_draws):
+        loss.sample_from_rng()
+        pairs.append(
+            (
+                _n_optimized_steps(loss, "atmosphere", 12),
+                _n_optimized_steps(loss, "ocean", 6),
+            )
+        )
+    return pairs
+
+
+@pytest.mark.parametrize("shared_sampler", [False, True])
+def test_coupled_n_steps_samplers_are_independent(shared_sampler: bool):
+    """The atmosphere and ocean training n_steps draws must be independent:
+    every (atmosphere, ocean) combination occurs, and the joint frequencies
+    match the product of the configured marginals (chi-square, p > 0.01).
+
+    Regression test for the two samplers sharing one RNG stream
+    (seed + 684), which made the draws comonotonic: only 9 of the 24
+    combinations below were ever drawn.
+    """
+    if shared_sampler:
+        # same distribution (and same object) for both realms; the draws must
+        # still be independent
+        atmos_sampler = ocean_sampler = _sampler_from(_OCEAN_OUTCOMES)
+        atmos_outcomes = ocean_outcomes = _OCEAN_OUTCOMES
+    else:
+        atmos_sampler = _sampler_from(_ATMOS_OUTCOMES)
+        ocean_sampler = _sampler_from(_OCEAN_OUTCOMES)
+        atmos_outcomes, ocean_outcomes = _ATMOS_OUTCOMES, _OCEAN_OUTCOMES
+    loss = _build_coupled_train_loss(atmos_sampler, ocean_sampler)
+    n_draws = 10_000
+    pairs = _draw_training_pairs(loss, n_draws)
+    atmos_steps = [s for s, _ in atmos_outcomes]
+    ocean_steps = [s for s, _ in ocean_outcomes]
+    observed = np.zeros((len(atmos_steps), len(ocean_steps)))
+    for a, o in pairs:
+        observed[atmos_steps.index(a), ocean_steps.index(o)] += 1
+    n_missing = int((observed == 0).sum())
+    assert n_missing == 0, (
+        f"{n_missing} of {observed.size} (atmosphere, ocean) n_steps "
+        f"combinations were never drawn in {n_draws} batches:\n{observed}"
+    )
+    p_atmos = np.array([p for _, p in atmos_outcomes])
+    p_ocean = np.array([p for _, p in ocean_outcomes])
+    expected = n_draws * np.outer(p_atmos / p_atmos.sum(), p_ocean / p_ocean.sum())
+    _, p_value = scipy.stats.chisquare(observed.ravel(), expected.ravel())
+    assert p_value > 0.01, (
+        f"joint n_steps draws do not match the product of the marginals "
+        f"(chi-square p={p_value:.3g}):\nobserved\n{observed}\n"
+        f"expected\n{expected.round(1)}"
+    )
+
+
+def test_coupled_atmosphere_n_steps_stream_unchanged():
+    """The atmosphere keeps the historical training stream (distributed seed
+    + 684), so atmosphere draws are the same as before the per-component
+    streams were introduced; only the ocean stream moved."""
+    loss = _build_coupled_train_loss(
+        _sampler_from(_ATMOS_OUTCOMES), _sampler_from(_OCEAN_OUTCOMES)
+    )
+    pairs = _draw_training_pairs(loss, 200)
+    reference = _sampler_from(_ATMOS_OUTCOMES)
+    reference.seed_rng(Distributed.get_instance().get_seed() + 684)
+    assert [a for a, _ in pairs] == [int(reference.sample()) for _ in range(200)]

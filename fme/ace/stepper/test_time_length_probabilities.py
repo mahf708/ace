@@ -121,3 +121,21 @@ def test_separate_instances_have_independent_rngs():
     eval_sampler.seed_rng(42)
     expected_10 = [eval_sampler.sample() for _ in range(10)]
     assert first_5 + next_5 == expected_10
+
+
+def test_with_rng_stream_streams_differ_and_stream_zero_is_default():
+    probs = TimeLengthProbabilities(
+        [TimeLengthProbability(s, 1.0) for s in range(1, 11)]
+    )
+    default = [probs.sample() for _ in range(50)]
+    stream_0 = probs.with_rng_stream(0)
+    stream_1 = probs.with_rng_stream(1)
+    assert [stream_0.sample() for _ in range(50)] == default
+    assert [stream_1.sample() for _ in range(50)] != default
+    assert stream_1.outcomes == probs.outcomes
+
+
+def test_with_rng_stream_rejects_negative():
+    probs = TimeLengthProbabilities([TimeLengthProbability(1, 1.0)])
+    with pytest.raises(ValueError):
+        probs.with_rng_stream(-1)

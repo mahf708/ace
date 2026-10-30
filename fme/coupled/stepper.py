@@ -2002,6 +2002,14 @@ def _process_ensemble_output_list(
 # choice RNG never shares a seed with an n_steps sampler.
 _COMPONENT_CHOICE_RNG_OFFSET = 685
 
+# RNG streams of the per-component training n_steps samplers (see
+# TimeLengthProbabilities.with_rng_stream). They must differ: with one shared
+# stream the atmosphere and ocean draws are comonotonic, so most (atmosphere,
+# ocean) n_steps combinations are never drawn. The atmosphere keeps stream 0,
+# the stream both components used before, so its draws are unchanged.
+_ATMOSPHERE_N_STEPS_RNG_STREAM = 0
+_OCEAN_N_STEPS_RNG_STREAM = 1
+
 
 class CoupledStepperTrainLoss:
     """Owns per-component loss computation *and* the rollout schedule
@@ -2209,7 +2217,10 @@ class ComponentTrainingConfig:
             window, starting from the component's first step after the initial
             condition. Can be an int, ``None`` (the default, meaning all
             available steps), or a ``TimeLengthProbabilities`` for stochastic
-            per-batch sampling.
+            per-batch sampling. The atmosphere and ocean draw from separate
+            RNG streams, so their sampled n_steps are independent (previously
+            they shared one stream and were comonotonic; the atmosphere's
+            draws are unchanged, the ocean's differ for the same seed).
         optimize_last_step_only: If True, only the last step within the
             training horizon defined by ``n_steps`` is optimized (i.e.
             contributes to the loss and has gradients enabled).
@@ -2396,12 +2407,14 @@ class CoupledTrainStepperConfig:
             optimize_last_step_only=self.ocean.optimize_last_step_only,
             loss_weight=self.ocean.loss_weight,
             n_steps_limit=n_steps_limit_ocean,
+            rng_stream=_OCEAN_N_STEPS_RNG_STREAM,
         )
         atmos_schedule = ComponentLossSchedule(
             n_steps=self.atmosphere.n_steps,
             optimize_last_step_only=self.atmosphere.optimize_last_step_only,
             loss_weight=self.atmosphere.loss_weight,
             n_steps_limit=n_steps_limit_atmos,
+            rng_stream=_ATMOSPHERE_N_STEPS_RNG_STREAM,
         )
         return CoupledStepperTrainLoss(
             ocean_loss=ocean_step_loss,

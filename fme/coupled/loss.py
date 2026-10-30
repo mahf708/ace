@@ -13,9 +13,25 @@ class ComponentLossSchedule:
         optimize_last_step_only: bool,
         loss_weight: float,
         n_steps_limit: int,
+        rng_stream: int = 0,
     ):
+        """
+        Parameters:
+            n_steps: The component's n_steps config.
+            optimize_last_step_only: Optimize only the last step of the window.
+            loss_weight: Weight of this component's loss.
+            n_steps_limit: Upper bound on the number of optimized steps.
+            rng_stream: RNG stream of the training n_steps sampler (see
+                ``TimeLengthProbabilities.with_rng_stream``). Components of
+                one coupled stepper must use distinct streams, or their
+                stochastic n_steps draws are comonotonic.
+        """
         if isinstance(n_steps, TimeLengthProbabilities):
-            self._n_steps_sampler: TimeLengthProbabilities | None = n_steps
+            # A private copy, so the draws do not depend on whether the
+            # config object is shared with another component.
+            self._n_steps_sampler: TimeLengthProbabilities | None = (
+                n_steps.with_rng_stream(rng_stream)
+            )
             self._eval_n_steps_sampler: TimeLengthProbabilities | None = (
                 TimeLengthProbabilities(outcomes=list(n_steps.outcomes))
             )
