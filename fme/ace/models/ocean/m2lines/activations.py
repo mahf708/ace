@@ -19,5 +19,8 @@ class CappedGELU(torch.nn.Module):
     def forward(self, inputs: torch.Tensor):
         x = self.gelu(inputs)
         # clamp on the 0-d buffer: no .item() graph break, bound is cast to x.dtype
-        x = torch.clamp(x, max=self.cap)
+        # clone: clamp saves `max` for backward, and DDP (broadcast_buffers=True)
+        # rewrites buffers in place before every forward, so a multi-step rollout
+        # would otherwise fail backward with a version-counter error.
+        x = torch.clamp(x, max=self.cap.clone())
         return x
