@@ -197,3 +197,22 @@ def test_generated_config_builds_train_config(name):
     cfg = _stage(name)
     data_class = CoupledTrainConfig if name.startswith("cpl") else TrainConfig
     dacite.from_dict(data_class=data_class, data=cfg, config=dacite.Config(strict=True))
+
+
+def test_atm_smoke_iterations_match_gpu_run():
+    # The G6 GPU smoke (2 ranks, global batch 4) logged
+    # "train data: 1452 samples, 726 batches" per rank for this window.
+    window = ("1940-01-06", "1942-01-01")
+    assert make_configs._n_times(window, make_configs.ATM_STEP_HOURS) // 4 == 726
+
+
+@pytest.mark.parametrize("name", ["atm-smoke", "atm-s1", "atm-s2"])
+def test_cosine_spans_the_whole_run(name):
+    # CosineAnnealingLR is periodic in 2 * T_max; a shorter T_max anneals and
+    # then climbs back to the peak LR mid-training (atm-s1 had 200k of ~602k).
+    cfg = _stage(name)
+    sched = cfg["optimization"]["scheduler"]
+    sub = cfg["train_loader"]["dataset"]["subset"]
+    n = make_configs._n_times((sub["start_time"], sub["stop_time"]), 6)
+    total = cfg["max_epochs"] * (n // cfg["train_loader"]["batch_size"])
+    assert sched["schedulers"][1]["kwargs"]["T_max"] + sched["milestones"][0] == total

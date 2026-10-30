@@ -209,7 +209,7 @@ optimization:
       step_each_iteration: true
     - type: CosineAnnealingLR
       kwargs:
-        T_max: 100
+        T_max: 26
         eta_min: 1.0e-06
       step_each_iteration: true
     milestones:

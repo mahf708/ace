@@ -15,6 +15,7 @@ import os
 import sys
 from typing import Any
 
+import cftime
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,6 +69,9 @@ LV = 2.501e6  # J/kg, latent heat of vaporization for E = LHFLX / Lv
 SIGMA = 5.67e-8
 FSDS_ALBEDO_FACTOR = 0.9458  # SW into open water = 0.9458 * FSDS (P02)
 ICE_FREE_SST = 275.15
+
+ATM_STEP_HOURS = 6
+OCN_STEP_HOURS = 120  # 5-day ocean step; also the coupled stepper's outer step
 
 LEVELS_ATM = range(8)
 LEVELS_OCN = range(19)
@@ -413,6 +417,22 @@ def _coupler_combined_fluxes():
 # --------------------------------------------------------------------------
 # Optimization: AdamW, LinearLR warm-up then per-iteration cosine (P38)
 # --------------------------------------------------------------------------
+def _n_times(window, step_hours):
+    """Samples in a [start, stop] subset window (noleap, stop day inclusive)."""
+    start, stop = (cftime.DatetimeNoLeap(*map(int, d.split("-"))) for d in window)
+    return ((stop - start).days + 1) * 24 // step_hours
+
+
+def cosine_iters(window, step_hours, batch_size, epochs, warmup_iters):
+    """Cosine length that reaches eta_min at the run's last iteration (P38).
+
+    CosineAnnealingLR is periodic in 2 * T_max, so a T_max shorter than the
+    run anneals to eta_min and then climbs back to the peak LR.
+    """
+    iters_per_epoch = _n_times(window, step_hours) // batch_size
+    return max(epochs * iters_per_epoch - warmup_iters, 1)
+
+
 def optimization(lr, warmup_iters, cosine_iters, coupled=False):
     return {
         "enable_automatic_mixed_precision": False,  # P31
@@ -510,8 +530,12 @@ def atm_s1(smoke=False):
     cfg["validation"] = _validation(
         atm_dataset(valid_member, valid, yrs), 4 if smoke else 16, 2 if smoke else 8
     )
+    warmup = 50 if smoke else 2000
+    batch = cfg["train_loader"]["batch_size"]
     cfg["optimization"] = optimization(
-        1e-4, 50 if smoke else 2000, 400 if smoke else 200_000
+        1e-4,
+        warmup,
+        cosine_iters(train, ATM_STEP_HOURS, batch, cfg["max_epochs"], warmup),
     )
     cfg["stepper_training"] = {
         "n_ensemble": 2,
@@ -533,7 +557,9 @@ def atm_s2():
     cfg.update(_common(name, ATM_S2_EPOCHS, 0.999))
     cfg["train_loader"] = _loader(atm_dataset("0101", TRAIN), 4, 8)
     cfg["validation"] = _validation(atm_dataset("0201", VALID_0201), 4, 8)
-    cfg["optimization"] = optimization(2e-5, 500, 50_000)
+    cfg["optimization"] = optimization(
+        2e-5, 500, cosine_iters(TRAIN, ATM_STEP_HOURS, 4, ATM_S2_EPOCHS, 500)
+    )
     cfg["stepper_training"]["n_forward_steps"] = {
         "start_value": 1,
         "milestones": [
@@ -562,8 +588,12 @@ def ocn_s1(smoke=False):
         4 if smoke else 16,
         2 if smoke else 8,
     )
+    warmup = 20 if smoke else 500
+    batch = cfg["train_loader"]["batch_size"]
     cfg["optimization"] = optimization(
-        1e-4, 20 if smoke else 500, 200 if smoke else 60_000
+        1e-4,
+        warmup,
+        cosine_iters(train, OCN_STEP_HOURS, batch, cfg["max_epochs"], warmup),
     )
     cfg["stepper_training"] = {
         "n_forward_steps": 2 if smoke else 4,
@@ -579,7 +609,9 @@ def ocn_s2():
     cfg = copy.deepcopy(cfg)
     cfg.update(_common(name, OCN_S2_EPOCHS, 0.999))
     cfg["train_loader"]["batch_size"] = 4
-    cfg["optimization"] = optimization(2e-5, 500, 30_000)
+    cfg["optimization"] = optimization(
+        2e-5, 500, cosine_iters(TRAIN, OCN_STEP_HOURS, 4, OCN_S2_EPOCHS, 500)
+    )
     cfg["stepper_training"]["n_forward_steps"] = {
         "start_value": 4,
         "milestones": [
@@ -606,8 +638,13 @@ def cpl_c1(smoke=False):
     cfg = _common(name, 1 if smoke else 10, 0.9995)
     cfg["train_loader"] = _loader(cpl_dataset("0101", train, yrs), 2 if smoke else 4, 2)
     cfg["validation"] = _validation(cpl_dataset(valid_member, valid, yrs), 2, 2)
+    warmup = 10 if smoke else 3000
+    batch = cfg["train_loader"]["batch_size"]
     cfg["optimization"] = optimization(
-        1e-5, 10 if smoke else 3000, 100 if smoke else 30_000, coupled=True
+        1e-5,
+        warmup,
+        cosine_iters(train, OCN_STEP_HOURS, batch, cfg["max_epochs"], warmup),
+        coupled=True,
     )
     atm_loss = {
         "type": "EnsembleLoss",
