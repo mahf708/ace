@@ -1116,20 +1116,25 @@ class OceanForcingPerturbationConfig:
     changes consistently. ``x`` is unit-variance noise per grid point: white,
     optionally blurred in space (Gaussian of ``smooth_sigma`` grid points,
     rescaled to unit variance) and correlated in time across coupled steps as
-    AR(1) with coefficient ``ar1_rho``; with ``zero_global_mean`` its
-    cos(latitude)-weighted global mean is removed at every step.
+    AR(1) with coefficient ``ar1_rho``; with ``zero_global_mean`` its mean
+    over the ocean (cell area times the ocean's ``sea_surface_fraction``, the
+    weights of the ocean heat budget) is removed at every step, so it adds no
+    net heat or momentum to the ocean.
 
     Parameters:
         std: Standard deviation in the variable's units.
         ar1_rho: AR(1) coefficient per coupled (ocean) step, in [0, 1).
         smooth_sigma: Spatial blur in grid points; 0 is none.
-        zero_global_mean: Remove the global mean of the perturbation.
+        zero_global_mean: Remove the ocean-area mean of the perturbation.
+        seed: Seed of this perturbation's own random generator (reproducible,
+            independent of the models' noise); None uses the global RNG.
     """
 
     std: float
     ar1_rho: float = 0.0
     smooth_sigma: float = 0.0
     zero_global_mean: bool = True
+    seed: int | None = None
 
     def __post_init__(self):
         if self.std < 0 or not 0 <= self.ar1_rho < 1 or self.smooth_sigma < 0:
@@ -1183,8 +1188,36 @@ class CoupledStepper:
         """Set inference-time perturbations (see OceanForcingPerturbationConfig)."""
         self._ocean_forcing_perturbations = dict(perturbations)
         self._ocean_forcing_perturbation_state = {}
+        self._ocean_forcing_generators: dict[str, torch.Generator] = {}
 
-    def _perturb_for_ocean(self, atmos_gen: TensorMapping) -> TensorMapping:
+    def _perturbation_weights(
+        self, ocean_data: TensorMapping | None, like: torch.Tensor
+    ) -> torch.Tensor:
+        """[b, 1, h, w] weights: cell area times ocean fraction (if available)."""
+        b, h, w = like.shape[0], like.shape[-2], like.shape[-1]
+        try:
+            area = self._dataset_info.ocean.horizontal_coordinates.area_weights
+            area = area.to(device=like.device, dtype=like.dtype)
+        except Exception:  # no coordinates (tests): cos(latitude), regular grid
+            lat = torch.linspace(-90 + 90 / h, 90 - 90 / h, h, device=like.device)
+            area = torch.cos(torch.deg2rad(lat)).to(like.dtype).view(h, 1).expand(h, w)
+        wt = area.reshape(1, 1, h, w).expand(b, 1, h, w)
+        has_frac = ocean_data is not None and "sea_surface_fraction" in ocean_data
+        if has_frac:
+            frac = ocean_data["sea_surface_fraction"]
+            frac = frac.reshape(frac.shape[0], -1, h, w)[:, :1].to(like.dtype)
+            wt = wt * torch.nan_to_num(frac, nan=0.0).clamp(0.0, 1.0)
+        if not getattr(self, "_perturbation_weights_logged", False):
+            logging.info(
+                "Ocean forcing perturbation mean removed with weights: area x %s",
+                "sea_surface_fraction" if has_frac else "1 (no ocean fraction found)",
+            )
+            self._perturbation_weights_logged = True
+        return wt
+
+    def _perturb_for_ocean(
+        self, atmos_gen: TensorMapping, ocean_data: TensorMapping | None = None
+    ) -> TensorMapping:
         if not self._ocean_forcing_perturbations:
             return atmos_gen
         from fme.ace.registry.stochastic_sfno import _smooth_unit_variance
@@ -1193,7 +1226,16 @@ class CoupledStepper:
         for name, p in self._ocean_forcing_perturbations.items():
             field = atmos_gen[name]
             b, h, w = field.shape[0], field.shape[-2], field.shape[-1]
-            x = torch.randn(b, 1, h, w, device=field.device, dtype=field.dtype)
+            gen = None
+            if p.seed is not None:
+                gen = self._ocean_forcing_generators.get(name)
+                if gen is None:
+                    gen = torch.Generator(device=field.device)
+                    gen.manual_seed(int(p.seed))
+                    self._ocean_forcing_generators[name] = gen
+            x = torch.randn(
+                b, 1, h, w, device=field.device, dtype=field.dtype, generator=gen
+            )
             if p.smooth_sigma > 0:
                 x = _smooth_unit_variance(x, p.smooth_sigma)
             prev = self._ocean_forcing_perturbation_state.get(name)
@@ -1202,13 +1244,10 @@ class CoupledStepper:
             self._ocean_forcing_perturbation_state[name] = x.detach()
             delta = p.std * x
             if p.zero_global_mean:
-                lat = torch.linspace(
-                    -90 + 90 / h, 90 - 90 / h, h, device=x.device, dtype=x.dtype
-                )
-                wt = torch.cos(torch.deg2rad(lat)).view(1, 1, h, 1).expand(b, 1, h, w)
+                wt = self._perturbation_weights(ocean_data, delta)
                 delta = delta - (delta * wt).sum((-2, -1), keepdim=True) / wt.sum(
                     (-2, -1), keepdim=True
-                )
+                ).clamp_min(1e-12)
             # delta [b, 1, h, w] broadcasts over the time dimension of the field
             out[name] = field + delta.reshape(b, *([1] * (field.dim() - 3)), h, w)
         return out
@@ -1456,7 +1495,7 @@ class CoupledStepper:
         # Ocean-only exogenous forcings plus prescribed prognostic time series
         # (e.g. thetao_18) from the forcing window batch.
         forcing_data = {k: ocean_data[k] for k in self._ocean_forcing_window_names}
-        atmos_gen = self._perturb_for_ocean(atmos_gen)
+        atmos_gen = self._perturb_for_ocean(atmos_gen, ocean_data)
         # get time-averaged forcings from atmosphere
         forcings_from_atmosphere = {
             **{

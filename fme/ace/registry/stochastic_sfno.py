@@ -83,7 +83,7 @@ class NoiseConditionedModel(torch.nn.Module):
         noise_smooth_sigma: Inference-time option (default 0: off), Gaussian
             (non-isotropic) noise only: blur each noise channel with a Gaussian
             of this many grid points (longitude periodic, latitude edges
-            replicated), then rescale each channel to unit standard deviation,
+            reflected), then rescale each channel to unit standard deviation,
             so the noise becomes spatially coherent at the same marginal
             variance. Single-rank (not spatially distributed) inference only.
     """
@@ -224,7 +224,8 @@ def _smooth_unit_variance(noise: torch.Tensor, sigma: float) -> torch.Tensor:
     x = noise.reshape(b * c, 1, h, w)
     x = torch.nn.functional.pad(x, (radius, radius, 0, 0), mode="circular")
     x = torch.nn.functional.conv2d(x, k.view(1, 1, 1, -1))
-    x = torch.nn.functional.pad(x, (0, 0, radius, radius), mode="replicate")
+    # latitude edges: reflect (repeating the edge row inflated polar variance)
+    x = torch.nn.functional.pad(x, (0, 0, radius, radius), mode="reflect")
     x = torch.nn.functional.conv2d(x, k.view(1, 1, -1, 1))
     x = x.reshape(b, c, h, w)
     x = x - x.mean(dim=(-2, -1), keepdim=True)
