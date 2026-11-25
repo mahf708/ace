@@ -39,6 +39,10 @@ class SamudraBuilder(ModuleConfig):
             network.
         lat_pad: Latitude padding mode: "constant" (default, zeros) or
             "pole" (continues across the pole). See ``Samudra``.
+        noise_smooth_sigma: Spatial Gaussian blur (grid points) of the
+            conditioning noise, rescaled to unit variance
+            (``NoiseConditionedModel.noise_smooth_sigma``), in training and
+            inference. 0 (default) keeps per-grid-point white noise.
     """
 
     ch_width: list[int] = dataclasses.field(
@@ -55,6 +59,7 @@ class SamudraBuilder(ModuleConfig):
     lat_pad: LatPad = "constant"
     noise_embed_dim: int = 0
     conditioned_blocks: ConditionedBlocks | None = None
+    noise_smooth_sigma: float = 0.0
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -120,6 +125,7 @@ class SamudraBuilder(ModuleConfig):
             embed_dim_pos=0,
             n_labels=0,
             label_embed_dim=0,
+            noise_smooth_sigma=self.noise_smooth_sigma,
         )
 
 
