@@ -1105,6 +1105,37 @@ class ComponentStepPrediction:
         return self._stepper_state
 
 
+@dataclasses.dataclass
+class OceanForcingPerturbationConfig:
+    """Inference-time stochastic perturbation of one atmosphere output as the
+    ocean sees it (never fed back to the atmosphere), SPPT-like.
+
+    Each coupled step adds ``std * x`` to the named atmosphere output in the
+    copy used to build the ocean's forcings, so any
+    ``ocean_forcings_from_atmosphere`` combination using it (e.g. ``hfds``)
+    changes consistently. ``x`` is unit-variance noise per grid point: white,
+    optionally blurred in space (Gaussian of ``smooth_sigma`` grid points,
+    rescaled to unit variance) and correlated in time across coupled steps as
+    AR(1) with coefficient ``ar1_rho``; with ``zero_global_mean`` its
+    cos(latitude)-weighted global mean is removed at every step.
+
+    Parameters:
+        std: Standard deviation in the variable's units.
+        ar1_rho: AR(1) coefficient per coupled (ocean) step, in [0, 1).
+        smooth_sigma: Spatial blur in grid points; 0 is none.
+        zero_global_mean: Remove the global mean of the perturbation.
+    """
+
+    std: float
+    ar1_rho: float = 0.0
+    smooth_sigma: float = 0.0
+    zero_global_mean: bool = True
+
+    def __post_init__(self):
+        if self.std < 0 or not 0 <= self.ar1_rho < 1 or self.smooth_sigma < 0:
+            raise ValueError(f"invalid OceanForcingPerturbationConfig {self}")
+
+
 class CoupledStepper:
     TIME_DIM = 1
 
@@ -1135,12 +1166,52 @@ class CoupledStepper:
         config.atmosphere.stepper = atmosphere.config
         self._dataset_info = dataset_info
         self._ocean_spatial_mask_provider = dataset_info.ocean_spatial_mask_provider
+        self._ocean_forcing_perturbations: dict[
+            str, OceanForcingPerturbationConfig
+        ] = {}
+        self._ocean_forcing_perturbation_state: dict[str, torch.Tensor] = {}
 
         _: PredictFunction[  # for type checking
             CoupledPrognosticState,
             CoupledBatchData,
             CoupledPairedData,
         ] = self.predict_paired
+
+    def set_ocean_forcing_perturbations(
+        self, perturbations: dict[str, OceanForcingPerturbationConfig]
+    ) -> None:
+        """Set inference-time perturbations (see OceanForcingPerturbationConfig)."""
+        self._ocean_forcing_perturbations = dict(perturbations)
+        self._ocean_forcing_perturbation_state = {}
+
+    def _perturb_for_ocean(self, atmos_gen: TensorMapping) -> TensorMapping:
+        if not self._ocean_forcing_perturbations:
+            return atmos_gen
+        from fme.ace.registry.stochastic_sfno import _smooth_unit_variance
+
+        out = dict(atmos_gen)
+        for name, p in self._ocean_forcing_perturbations.items():
+            field = atmos_gen[name]
+            b, h, w = field.shape[0], field.shape[-2], field.shape[-1]
+            x = torch.randn(b, 1, h, w, device=field.device, dtype=field.dtype)
+            if p.smooth_sigma > 0:
+                x = _smooth_unit_variance(x, p.smooth_sigma)
+            prev = self._ocean_forcing_perturbation_state.get(name)
+            if p.ar1_rho > 0 and prev is not None and prev.shape == x.shape:
+                x = p.ar1_rho * prev + (1.0 - p.ar1_rho**2) ** 0.5 * x
+            self._ocean_forcing_perturbation_state[name] = x.detach()
+            delta = p.std * x
+            if p.zero_global_mean:
+                lat = torch.linspace(
+                    -90 + 90 / h, 90 - 90 / h, h, device=x.device, dtype=x.dtype
+                )
+                wt = torch.cos(torch.deg2rad(lat)).view(1, 1, h, 1).expand(b, 1, h, w)
+                delta = delta - (delta * wt).sum((-2, -1), keepdim=True) / wt.sum(
+                    (-2, -1), keepdim=True
+                )
+            # delta [b, 1, h, w] broadcasts over the time dimension of the field
+            out[name] = field + delta.reshape(b, *([1] * (field.dim() - 3)), h, w)
+        return out
 
     @property
     def config(self) -> CoupledStepperConfig:
@@ -1385,6 +1456,7 @@ class CoupledStepper:
         # Ocean-only exogenous forcings plus prescribed prognostic time series
         # (e.g. thetao_18) from the forcing window batch.
         forcing_data = {k: ocean_data[k] for k in self._ocean_forcing_window_names}
+        atmos_gen = self._perturb_for_ocean(atmos_gen)
         # get time-averaged forcings from atmosphere
         forcings_from_atmosphere = {
             **{

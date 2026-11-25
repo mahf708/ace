@@ -37,6 +37,7 @@ from fme.coupled.stepper import (
     CoupledOceanFractionConfig,
     CoupledStepper,
     CoupledStepperConfig,
+    OceanForcingPerturbationConfig,
     load_coupled_stepper,
 )
 
@@ -133,6 +134,9 @@ class StandaloneComponentCheckpointsConfig:
             atmosphere's outputs (see CoupledStepperConfig).
         ocean_forcings_from_atmosphere_offsets: Constants added to those
             forcings (see CoupledStepperConfig).
+        ocean_forcing_perturbations: Inference-time stochastic perturbations of
+            atmosphere outputs as the ocean sees them, by name (see
+            OceanForcingPerturbationConfig). Empty (default) is off.
 
     """
 
@@ -147,6 +151,9 @@ class StandaloneComponentCheckpointsConfig:
     )
     ocean_forcings_from_atmosphere_offsets: dict[str, float] = dataclasses.field(
         default_factory=dict
+    )
+    ocean_forcing_perturbations: dict[str, OceanForcingPerturbationConfig] = (
+        dataclasses.field(default_factory=dict)
     )
 
     def load_stepper_config(self) -> CoupledStepperConfig:
@@ -187,12 +194,26 @@ class StandaloneComponentCheckpointsConfig:
             atmosphere=atmosphere.training_dataset_info,
         )
 
-        return CoupledStepper(
+        stepper = CoupledStepper(
             config=self.load_stepper_config(),
             ocean=ocean,
             atmosphere=atmosphere,
             dataset_info=dataset_info,
         )
+        if self.ocean_forcing_perturbations:
+            unknown = set(self.ocean_forcing_perturbations) - set(
+                atmosphere.out_names
+            )
+            if unknown:
+                raise ValueError(
+                    f"ocean_forcing_perturbations names {sorted(unknown)} are not "
+                    "atmosphere outputs."
+                )
+            stepper.set_ocean_forcing_perturbations(self.ocean_forcing_perturbations)
+            logging.info(
+                "Ocean forcing perturbations: %s", self.ocean_forcing_perturbations
+            )
+        return stepper
 
 
 def load_stepper_config(

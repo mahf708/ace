@@ -66,6 +66,8 @@ def test_standalone_checkpoints_config_init_args():
         "parameter_init",
         "ocean_stepper_override",
         "atmosphere_stepper_override",
+        # inference-only: set on the loaded CoupledStepper, not serialized
+        "ocean_forcing_perturbations",
     ]
     stepper_config_init_args = set(
         inspect.signature(CoupledStepperConfig.__init__).parameters.keys()
