@@ -74,6 +74,18 @@ class NoiseConditionedModel(torch.nn.Module):
             Values other than 1.0 put the noise outside the distribution the
             conditioning layers were trained on; intended for inference-time
             sensitivity tests.
+        noise_ar1_rho: Inference-time option (default 0: off). When in (0, 1),
+            the noise of each call is ``rho * previous + sqrt(1 - rho**2) * new``,
+            a stationary AR(1) process in time with the same N(0, 1) marginal
+            the conditioning layers were trained on, but correlated from one
+            call (time step) to the next. The previous noise is module state,
+            reset when its shape changes or by ``reset_noise_state``.
+        noise_smooth_sigma: Inference-time option (default 0: off), Gaussian
+            (non-isotropic) noise only: blur each noise channel with a Gaussian
+            of this many grid points (longitude periodic, latitude edges
+            replicated), then rescale each channel to unit standard deviation,
+            so the noise becomes spatially coherent at the same marginal
+            variance. Single-rank (not spatially distributed) inference only.
     """
 
     def __init__(
@@ -88,10 +100,15 @@ class NoiseConditionedModel(torch.nn.Module):
         lmax: int = 0,
         mmax: int = 0,
         noise_scale: float = 1.0,
+        noise_ar1_rho: float = 0.0,
+        noise_smooth_sigma: float = 0.0,
     ):
         super().__init__()
         self.conditional_model = conditional_model
         self.noise_scale = noise_scale
+        self.noise_ar1_rho = noise_ar1_rho
+        self.noise_smooth_sigma = noise_smooth_sigma
+        self._noise_state: torch.Tensor | None = None
         self.embed_dim = embed_dim_noise
         self.img_shape = img_shape
         self._inverse_sht = inverse_sht
@@ -150,6 +167,14 @@ class NoiseConditionedModel(torch.nn.Module):
                 device=x.device,
                 dtype=x.dtype,
             )
+        if self.noise_smooth_sigma > 0 and self._inverse_sht is None:
+            noise = _smooth_unit_variance(noise, self.noise_smooth_sigma)
+        if self.noise_ar1_rho > 0:
+            prev = self._noise_state
+            if prev is not None and prev.shape == noise.shape:
+                rho = self.noise_ar1_rho
+                noise = rho * prev + (1.0 - rho**2) ** 0.5 * noise
+            self._noise_state = noise.detach()
         if self.noise_scale != 1.0:
             noise = noise * self.noise_scale
 
@@ -179,6 +204,51 @@ class NoiseConditionedModel(torch.nn.Module):
                 noise=noise,
             ),
         )
+
+
+    def reset_noise_state(self) -> None:
+        """Forget the previous noise of the AR(1) option (e.g. between rollouts)."""
+        self._noise_state = None
+
+
+def _smooth_unit_variance(noise: torch.Tensor, sigma: float) -> torch.Tensor:
+    """Separable Gaussian blur over the last two (lat, lon) dims, lon periodic.
+
+    Each (sample, channel) field is then rescaled to zero mean and unit std.
+    """
+    radius = max(1, int(round(3 * sigma)))
+    k = torch.arange(-radius, radius + 1, device=noise.device, dtype=noise.dtype)
+    k = torch.exp(-0.5 * (k / sigma) ** 2)
+    k = k / k.sum()
+    b, c, h, w = noise.shape
+    x = noise.reshape(b * c, 1, h, w)
+    x = torch.nn.functional.pad(x, (radius, radius, 0, 0), mode="circular")
+    x = torch.nn.functional.conv2d(x, k.view(1, 1, 1, -1))
+    x = torch.nn.functional.pad(x, (0, 0, radius, radius), mode="replicate")
+    x = torch.nn.functional.conv2d(x, k.view(1, 1, -1, 1))
+    x = x.reshape(b, c, h, w)
+    x = x - x.mean(dim=(-2, -1), keepdim=True)
+    return x / x.std(dim=(-2, -1), keepdim=True).clamp_min(1e-12)
+
+
+def set_noise_options(module: torch.nn.Module, **options: float) -> int:
+    """Set inference-time noise options (``noise_ar1_rho``, ``noise_smooth_sigma``)
+    on every NoiseConditionedModel within ``module`` and reset its noise state.
+
+    Returns:
+        The number of NoiseConditionedModel instances updated.
+    """
+    allowed = {"noise_ar1_rho", "noise_smooth_sigma"}
+    if not set(options) <= allowed:
+        raise ValueError(f"unknown noise options {set(options) - allowed}")
+    n_updated = 0
+    for submodule in module.modules():
+        if isinstance(submodule, NoiseConditionedModel):
+            for k, v in options.items():
+                setattr(submodule, k, v)
+            submodule.reset_noise_state()
+            n_updated += 1
+    return n_updated
 
 
 # Backward-compatible alias

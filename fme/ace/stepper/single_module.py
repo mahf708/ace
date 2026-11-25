@@ -13,7 +13,7 @@ import xarray as xr
 from torch import nn
 
 from fme.ace.data_loading.batch_data import BatchData, PairedData, PrognosticState
-from fme.ace.registry.stochastic_sfno import set_noise_scale
+from fme.ace.registry.stochastic_sfno import set_noise_options, set_noise_scale
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig
 from fme.ace.stepper.forcing_jitter import (
@@ -2260,6 +2260,12 @@ class StepperOverrideConfig:
             checkpoint must contain at least one noise-conditioned module.
             Values other than 1.0 are out of distribution for the learned
             noise conditioning; intended for sensitivity tests.
+        noise_ar1_rho: Inference-time AR(1) time correlation of that noise
+            (``NoiseConditionedModel.noise_ar1_rho``; same N(0, 1) marginal),
+            in [0, 1). 0 is off.
+        noise_smooth_sigma: Inference-time spatial smoothing of Gaussian
+            (non-isotropic) noise, in grid points, rescaled to unit variance
+            (``NoiseConditionedModel.noise_smooth_sigma``). 0 is off.
     """
 
     ocean: Literal["keep"] | OceanConfig | None = "keep"
@@ -2269,8 +2275,20 @@ class StepperOverrideConfig:
     corrector_forcing_names: Literal["keep"] | list[str] = "keep"
     corrector: Literal["keep"] | CorrectorSelector = "keep"
     noise_scale: Literal["keep"] | float = "keep"
+    noise_ar1_rho: Literal["keep"] | float = "keep"
+    noise_smooth_sigma: Literal["keep"] | float = "keep"
 
     def __post_init__(self):
+        if self.noise_ar1_rho != "keep" and not 0 <= self.noise_ar1_rho < 1:
+            raise ValueError(
+                f"StepperOverrideConfig.noise_ar1_rho must be in [0, 1), "
+                f"got {self.noise_ar1_rho}"
+            )
+        if self.noise_smooth_sigma != "keep" and self.noise_smooth_sigma < 0:
+            raise ValueError(
+                f"StepperOverrideConfig.noise_smooth_sigma must be >= 0, "
+                f"got {self.noise_smooth_sigma}"
+            )
         if self.noise_scale != "keep" and self.noise_scale < 0:
             raise ValueError(
                 f"StepperOverrideConfig.noise_scale must be >= 0, "
@@ -2365,6 +2383,22 @@ def apply_stepper_override(
             override_config.noise_scale,
             n_updated,
         )
+    if override_config is not None:
+        options = {
+            k: getattr(override_config, k)
+            for k in ("noise_ar1_rho", "noise_smooth_sigma")
+            if getattr(override_config, k) != "keep"
+        }
+        if options:
+            n_updated = set_noise_options(stepper.modules, **options)
+            if n_updated == 0:
+                raise ValueError(
+                    "StepperOverrideConfig noise options were set, but the loaded "
+                    "stepper has no noise-conditioned modules."
+                )
+            logging.info(
+                "Set %s on %d noise-conditioned module(s).", options, n_updated
+            )
 
 
 def apply_stepper_override_to_stepper_config(

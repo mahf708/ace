@@ -131,3 +131,63 @@ def test_set_noise_scale_updates_nested_models():
 def test_builder_rejects_negative_noise_scale():
     with pytest.raises(ValueError, match="noise_scale"):
         NoiseConditionedSFNOBuilder(noise_scale=-1.0)
+
+
+def _noise_sequence(n_calls: int, seed: int, **kwargs) -> list[torch.Tensor]:
+    mock_sfno = unittest.mock.MagicMock()
+    img_shape = (16, 32)
+    model = NoiseConditionedSFNO(
+        conditional_model=mock_sfno, img_shape=img_shape, embed_dim_noise=8, **kwargs
+    )
+    torch.manual_seed(seed)
+    out = []
+    for _ in range(n_calls):
+        model(torch.randn(4, 3, *img_shape))
+        args, _ = mock_sfno.call_args
+        out.append(args[1].noise.clone())
+    return out
+
+
+def test_noise_options_off_by_default_are_bit_identical():
+    default = _noise_sequence(3, seed=0)
+    off = _noise_sequence(3, seed=0, noise_ar1_rho=0.0, noise_smooth_sigma=0.0)
+    for a, b in zip(default, off):
+        torch.testing.assert_close(a, b, rtol=0, atol=0)
+
+
+def test_noise_ar1_keeps_unit_variance_and_correlates_in_time():
+    rho = 0.8
+    seq = torch.stack(_noise_sequence(400, seed=1, noise_ar1_rho=rho))
+    assert abs(seq.var().item() - 1.0) < 0.05
+    lag1 = torch.corrcoef(torch.stack([seq[:-1].flatten(), seq[1:].flatten()]))[0, 1]
+    assert abs(lag1.item() - rho) < 0.02
+    white = torch.stack(_noise_sequence(50, seed=1))
+    lag1w = torch.corrcoef(torch.stack([white[:-1].flatten(), white[1:].flatten()]))[
+        0, 1
+    ]
+    assert abs(lag1w.item()) < 0.02
+
+
+def test_noise_smoothing_keeps_unit_std_and_adds_spatial_correlation():
+    (smooth,) = _noise_sequence(1, seed=2, noise_smooth_sigma=2.0)
+    std = smooth.std(dim=(-2, -1))
+    torch.testing.assert_close(std, torch.ones_like(std), rtol=1e-4, atol=1e-4)
+    neighbour = torch.corrcoef(
+        torch.stack([smooth[..., :-1].flatten(), smooth[..., 1:].flatten()])
+    )[0, 1]
+    assert neighbour.item() > 0.7
+
+
+def test_set_noise_options_sets_and_resets_state():
+    from fme.ace.registry.stochastic_sfno import set_noise_options
+
+    inner = NoiseConditionedSFNO(
+        conditional_model=unittest.mock.MagicMock(), img_shape=(8, 16)
+    )
+    inner._noise_state = torch.zeros(1)
+    container = torch.nn.Sequential(inner)
+    assert set_noise_options(container, noise_ar1_rho=0.5, noise_smooth_sigma=1.0) == 1
+    assert inner.noise_ar1_rho == 0.5 and inner.noise_smooth_sigma == 1.0
+    assert inner._noise_state is None
+    with pytest.raises(ValueError):
+        set_noise_options(container, noise_bogus=1.0)
