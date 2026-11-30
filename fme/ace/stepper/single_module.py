@@ -1320,6 +1320,7 @@ class Stepper:
         forcing_data: BatchData,
         n_forward_steps: int,
         optimizer: OptimizationABC,
+        input_forcing_scale: TensorMapping | None = None,
     ) -> Generator[StepOutput, None, None]:
         """
         Predict multiple steps forward given initial condition and forcing data.
@@ -1335,6 +1336,8 @@ class Stepper:
             n_forward_steps: The number of forward steps to predict, corresponding
                 to the data shapes of forcing_data.
             optimizer: The optimizer to use for updating the module.
+            input_forcing_scale: Optional per-sample factors of input-only
+                variables' network inputs (see ``predict_generator``).
 
         Returns:
             Generator yielding a ``StepOutput`` at each timestep.
@@ -1355,7 +1358,13 @@ class Stepper:
             forcing_data.labels,
             data_mask=forcing_data.data_mask,
             stepper_state=ic_batch_data.stepper_state,
+            input_forcing_scale=input_forcing_scale,
         )
+
+    @property
+    def input_only_names(self) -> set[str]:
+        """Names of the step's inputs that are not outputs (forcings)."""
+        return self._input_only_names
 
     @property
     def _input_only_names(self) -> set[str]:

@@ -4,6 +4,7 @@ import math
 import torch
 
 from fme.core.device import get_device
+from fme.core.distributed import Distributed
 from fme.core.typing_ import TensorDict
 
 
@@ -59,13 +60,22 @@ def draw_forcing_scale(
 ) -> TensorDict:
     """Draw one multiplicative factor per sample for each jittered forcing.
 
+    The global RNG is seeded identically on every data-parallel rank, so the
+    factors are drawn for the samples of all ranks and each rank takes its own
+    slice: ranks get different factors while their RNG streams stay in step.
+    With one rank this is a plain draw of ``n_samples`` factors.
+
     Returns:
         Factors of shape ``[n_samples * n_ensemble]``, repeated over the
         ensemble members of each sample in the order of
         ``BatchData.broadcast_ensemble`` (members of a sample are adjacent).
     """
+    dist = Distributed.get_instance()
+    n_ranks = dist.total_data_parallel_ranks
+    start = dist.data_parallel_rank * n_samples
     result: TensorDict = {}
     for config in configs:
-        eps = config.sigma * torch.randn(n_samples, device=get_device())
+        eps = config.sigma * torch.randn(n_samples * n_ranks, device=get_device())
+        eps = eps[start : start + n_samples]
         result[config.name] = torch.repeat_interleave(torch.exp(eps), n_ensemble, dim=0)
     return result
