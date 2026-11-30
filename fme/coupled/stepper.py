@@ -22,6 +22,11 @@ from fme.ace.stepper import (
     process_prediction_generator_list,
     stack_list_of_tensor_dicts,
 )
+from fme.ace.stepper.forcing_jitter import (
+    ForcingJitterConfig,
+    draw_forcing_scale,
+    validate_forcing_jitter,
+)
 from fme.ace.stepper.parameter_init import (
     ParameterInitializationConfig,
     ParameterInitializer,
@@ -1423,7 +1428,15 @@ class CoupledStepper:
         initial_condition: CoupledPrognosticState,
         forcing_data: CoupledBatchData,
         optimizer: OptimizationABC,
+        atmosphere_input_forcing_scale: TensorMapping | None = None,
     ) -> Generator[ComponentStepPrediction, None, None]:
+        """Yield the atmosphere and ocean steps of a coupled rollout in order.
+
+        ``atmosphere_input_forcing_scale`` optionally holds per-sample factors
+        of the atmosphere's input-only network inputs, applied at every
+        atmosphere step (see ``Stepper.predict_generator``); the ocean and the
+        atmosphere's corrector see the unscaled forcings.
+        """
         if (
             initial_condition.atmosphere_data.as_batch_data().n_timesteps
             != self.atmosphere.n_ic_timesteps
@@ -1476,6 +1489,7 @@ class CoupledStepper:
                 atmos_forcings,
                 self.n_inner_steps,
                 optimizer,
+                input_forcing_scale=atmosphere_input_forcing_scale,
             )
             atmos_steps = []
             atmos_stepper_state: StepperState | None = None
@@ -2003,6 +2017,10 @@ class ComponentTrainingConfig:
             contributes to the loss and has gradients enabled).
         loss_weight: Weight applied to the loss for this component.
         parameter_init: Component-level parameter initialization.
+        forcing_jitter: Multiplicative jitters of the component's forcings'
+            network inputs, drawn per training sample and held over the whole
+            coupled window (see ``ForcingJitterConfig``). Not applied in
+            validation or inference. Only supported for the atmosphere.
     """
 
     loss: StepLossConfig
@@ -2012,6 +2030,12 @@ class ComponentTrainingConfig:
     parameter_init: ParameterInitializationConfig = dataclasses.field(
         default_factory=lambda: ParameterInitializationConfig()
     )
+    forcing_jitter: list[ForcingJitterConfig] = dataclasses.field(default_factory=list)
+
+    def __post_init__(self):
+        names = [c.name for c in self.forcing_jitter]
+        if len(set(names)) != len(names):
+            raise ValueError(f"forcing_jitter names must be unique, got {names}")
 
     @property
     def n_steps_max(self) -> int | None:
@@ -2086,6 +2110,10 @@ class CoupledTrainStepperConfig:
                     "or the component training configs' "
                     "ParameterInitializationConfig.weights_path, but not both."
                 )
+        if len(self.ocean.forcing_jitter) > 0:
+            raise ValueError(
+                "forcing_jitter is only supported for the atmosphere component"
+            )
         if self.ocean.loss_is_null and self.atmosphere.loss_is_null:
             raise ValueError(
                 "At least one of ocean or atmosphere loss must be "
@@ -2277,9 +2305,15 @@ class CoupledTrainStepper(
             stepper: The underlying coupled stepper for inference operations.
             config: The train stepper config.
         """
+        validate_forcing_jitter(
+            config.atmosphere.forcing_jitter, stepper.atmosphere.input_only_names
+        )
         self._stepper = stepper
         self._config = config
         self._loss = self._config._build_loss(stepper, config.n_coupled_steps)
+        # jitter only while training; the trainer calls set_train before each
+        # training epoch and set_eval before validation and inference
+        self._training = False
 
     @property
     def ocean(self) -> Stepper:
@@ -2318,10 +2352,12 @@ class CoupledTrainStepper(
     def set_train(self):
         self._stepper.set_train()
         self._loss.set_train()
+        self._training = True
 
     def set_eval(self):
         self._stepper.set_eval()
         self._loss.set_eval()
+        self._training = False
 
     def set_epoch(self, epoch: int) -> None:
         self._stepper.set_epoch(epoch)
@@ -2396,10 +2432,17 @@ class CoupledTrainStepper(
                 self.ocean.prognostic_names, self.n_ic_timesteps
             ),
         )
+        atmosphere_input_forcing_scale = None
+        jitter = self._config.atmosphere.forcing_jitter
+        if self._training and len(jitter) > 0:
+            atmosphere_input_forcing_scale = draw_forcing_scale(
+                jitter, data.atmosphere_data.time.sizes["sample"], n_ensemble
+            )
         output_generator = self._stepper.get_prediction_generator(
             input_data,
             data_ensemble,
             optimization,
+            atmosphere_input_forcing_scale=atmosphere_input_forcing_scale,
         )
         output_iterator = iter(output_generator)
         output_list: list[ComponentEnsembleStepPrediction] = []

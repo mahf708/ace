@@ -13,6 +13,7 @@ import torch
 import fme
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
 from fme.ace.stepper import StepperConfig
+from fme.ace.stepper.forcing_jitter import ForcingJitterConfig
 from fme.ace.testing import get_batch_data
 from fme.core.coordinates import (
     DepthCoordinate,
@@ -3262,3 +3263,114 @@ def test_standalone_checkpoints_pass_the_offsets(monkeypatch):
     )
     loaded = standalone.load_stepper_config()
     assert loaded.ocean_forcings_from_atmosphere_offsets == {"hfds": -0.75}
+
+
+def _coupled_jitter_train_stepper(n_samples: int, sigma: float = 0.5):
+    """Coupled train stepper whose atmosphere has the forcing ``co2`` as an
+    input-only variable, jittered with ``sigma``; two atmosphere steps per
+    ocean step, one coupled step, ensemble of two."""
+    train_stepper_config = CoupledTrainStepperConfig(
+        n_coupled_steps=1,
+        n_ensemble=2,
+        ocean=ComponentTrainingConfig(loss=StepLossConfig(type="MSE")),
+        atmosphere=ComponentTrainingConfig(
+            loss=StepLossConfig(type="MSE"),
+            forcing_jitter=[ForcingJitterConfig(sigma=sigma, name="co2")],
+        ),
+    )
+    return get_train_stepper_and_batch(
+        train_stepper_config=train_stepper_config,
+        ocean_in_names=["sst"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction", "co2"],
+        atmosphere_out_names=["surface_temperature"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=n_samples,
+    )
+
+
+def _record_atmosphere_step_inputs(train_stepper) -> list[dict[str, torch.Tensor]]:
+    step_obj = train_stepper.atmosphere._step_obj
+    original = step_obj.step
+    calls: list[dict[str, torch.Tensor]] = []
+
+    def spy(args, wrapper=lambda x: x):
+        calls.append(dict(args.input))
+        return original(args, wrapper=wrapper)
+
+    step_obj.step = spy
+    return calls
+
+
+def test_coupled_atmosphere_forcing_jitter_scales_network_input_in_training():
+    torch.manual_seed(0)
+    n_samples = 3
+    train_stepper, coupled_data, _, _ = _coupled_jitter_train_stepper(n_samples)
+    calls = _record_atmosphere_step_inputs(train_stepper)
+    train_stepper.set_train()
+    train_stepper.train_on_batch(
+        data=coupled_data.data, optimization=NullOptimization()
+    )
+    assert len(calls) == 2
+    true_co2 = coupled_data.data.atmosphere_data.broadcast_ensemble(2).data["co2"]
+    factors = []
+    for step, inputs in enumerate(calls):
+        factor = inputs["co2"] / true_co2[:, step]
+        # one factor per sample, constant in space
+        torch.testing.assert_close(factor, factor[:, :1, :1].expand_as(factor))
+        factors.append(factor[:, 0, 0])
+    # held over the window, shared by the ensemble members of a sample
+    torch.testing.assert_close(factors[1], factors[0])
+    torch.testing.assert_close(factors[0][0::2], factors[0][1::2])
+    assert len(set(factors[0][0::2].tolist())) == n_samples
+    assert not torch.allclose(factors[0], torch.ones_like(factors[0]))
+
+
+def test_coupled_atmosphere_forcing_jitter_not_applied_in_eval():
+    torch.manual_seed(0)
+    train_stepper, coupled_data, _, _ = _coupled_jitter_train_stepper(n_samples=2)
+    calls = _record_atmosphere_step_inputs(train_stepper)
+    train_stepper.set_train()
+    train_stepper.set_eval()
+    train_stepper.train_on_batch(
+        data=coupled_data.data, optimization=NullOptimization()
+    )
+    true_co2 = coupled_data.data.atmosphere_data.broadcast_ensemble(2).data["co2"]
+    assert len(calls) == 2
+    for step, inputs in enumerate(calls):
+        torch.testing.assert_close(inputs["co2"], true_co2[:, step])
+
+
+def test_coupled_forcing_jitter_requires_atmosphere_input_only_name():
+    train_stepper_config = CoupledTrainStepperConfig(
+        n_coupled_steps=1,
+        ocean=ComponentTrainingConfig(loss=StepLossConfig(type="MSE")),
+        atmosphere=ComponentTrainingConfig(
+            loss=StepLossConfig(type="MSE"),
+            forcing_jitter=[ForcingJitterConfig(sigma=0.1, name="surface_temperature")],
+        ),
+    )
+    with pytest.raises(ValueError, match="not an input-only variable"):
+        get_train_stepper_and_batch(
+            train_stepper_config=train_stepper_config,
+            ocean_in_names=["sst"],
+            ocean_out_names=["sst"],
+            atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+            atmosphere_out_names=["surface_temperature"],
+            n_forward_times_ocean=1,
+            n_forward_times_atmosphere=2,
+            n_samples=2,
+        )
+
+
+def test_coupled_forcing_jitter_rejected_for_ocean():
+    with pytest.raises(ValueError, match="only supported for the atmosphere"):
+        CoupledTrainStepperConfig(
+            n_coupled_steps=1,
+            ocean=ComponentTrainingConfig(
+                loss=StepLossConfig(type="MSE"),
+                forcing_jitter=[ForcingJitterConfig(sigma=0.1)],
+            ),
+            atmosphere=ComponentTrainingConfig(loss=StepLossConfig(type="MSE")),
+        )
