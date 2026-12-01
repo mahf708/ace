@@ -56,6 +56,7 @@ from fme.ace.stepper.time_length_probabilities import (
     TimeLengthProbability,
     TimeLengthSchedule,
 )
+from fme.ace.stepper.warm_water_ice import WarmWaterSeaIceConfig
 from fme.ace.testing import DimSizes, get_batch_data, save_stepper_checkpoint
 from fme.core import AtmosphereData
 from fme.core.benchmark.memory import benchmark_memory
@@ -4426,4 +4427,83 @@ def test_forcing_jitter_names_unique():
     with pytest.raises(ValueError, match="unique"):
         TrainStepperConfig(
             forcing_jitter=[ForcingJitterConfig(sigma=0.1), ForcingJitterConfig(0.2)]
+        )
+
+
+_WARM_ICE_NAMES = ["ocean_sea_ice_fraction", "sst", "salinityCoarsened_0"]
+
+
+def _warm_ice_train_stepper(loss_type="MSE", **warm_kwargs) -> TrainStepper:
+    """AddOne network over sea ice, SST and surface salinity."""
+    config = _get_stepper_config(_WARM_ICE_NAMES, _WARM_ICE_NAMES)
+    return _get_train_stepper(
+        config,
+        loss=StepLossConfig(type=loss_type),
+        warm_water_sea_ice=WarmWaterSeaIceConfig(thickness_name=None, **warm_kwargs),
+    )
+
+
+def _warm_ice_data(n_samples: int = 4, n_time: int = 3) -> BatchData:
+    data = get_data(_WARM_ICE_NAMES, n_samples=n_samples, n_time=n_time).data
+    values = dict(data.data)
+    values["ocean_sea_ice_fraction"] = torch.zeros_like(values["sst"])
+    values["sst"] = torch.full_like(values["sst"], 290.0)
+    values["salinityCoarsened_0"] = torch.full_like(values["sst"], 35.0)
+    return dataclasses.replace(data, data=values)
+
+
+def test_warm_water_ice_perturbs_initial_condition_only_in_training():
+    torch.manual_seed(0)
+    data = _warm_ice_data()
+    stepper = _warm_ice_train_stepper(
+        loss_type="EnsembleLoss",
+        perturb_probability=1.0,
+        perturb_block_fraction=1.0,
+        perturb_block=1,
+    )
+    calls = _record_step_args(stepper)
+    stepper.set_train()
+    stepper.train_on_batch(data, NullOptimization())
+    ice0 = calls[0].input["ocean_sea_ice_fraction"]
+    assert (ice0 >= 0.1).all() and (ice0 <= 0.8).all()
+    # members of a sample (adjacent after broadcast) share the perturbation
+    torch.testing.assert_close(ice0[0::2], ice0[1::2])
+    # the data (and so the loss target) is not modified
+    assert (data.data["ocean_sea_ice_fraction"] == 0).all()
+    calls.clear()
+    stepper.set_eval()
+    stepper.train_on_batch(data, NullOptimization())
+    assert (calls[0].input["ocean_sea_ice_fraction"] == 0).all()
+
+
+def test_warm_water_ice_penalty_adds_to_training_loss_only():
+    torch.manual_seed(0)
+    data = _warm_ice_data()
+    plain = _warm_ice_train_stepper()
+    penalized = _warm_ice_train_stepper(penalty_weight=2.0)
+    plain.set_train()
+    penalized.set_train()
+    out_plain = plain.train_on_batch(data, NullOptimization())
+    out_pen = penalized.train_on_batch(data, NullOptimization())
+    # AddOne makes ice 1 everywhere in 290 K water: penalty 1 per step
+    assert "warm_water_ice_penalty_step_0" not in out_plain.metrics
+    torch.testing.assert_close(
+        out_pen.metrics["warm_water_ice_penalty_step_0"],
+        torch.tensor(1.0, device=DEVICE),
+    )
+    torch.testing.assert_close(
+        out_pen.metrics["loss_step_0"], out_plain.metrics["loss_step_0"] + 2.0
+    )
+    penalized.set_eval()
+    out_eval = penalized.train_on_batch(data, NullOptimization())
+    assert "warm_water_ice_penalty_step_0" not in out_eval.metrics
+
+
+def test_warm_water_ice_requires_variables():
+    config = _get_stepper_config(["a"], ["a"])
+    with pytest.raises(ValueError, match="warm_water_sea_ice penalty"):
+        _get_train_stepper(
+            config,
+            loss=StepLossConfig(type="MSE"),
+            warm_water_sea_ice=WarmWaterSeaIceConfig(penalty_weight=1.0),
         )

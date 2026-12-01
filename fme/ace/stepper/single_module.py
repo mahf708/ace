@@ -3,7 +3,7 @@ import dataclasses
 import datetime
 import logging
 import pathlib
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Mapping
 from typing import Any, Literal, cast
 
 import dacite
@@ -31,6 +31,7 @@ from fme.ace.stepper.parameter_init import (
     null_weights_and_history,
 )
 from fme.ace.stepper.time_length_probabilities import TimeLength, TimeLengthSchedule
+from fme.ace.stepper.warm_water_ice import WarmWaterSeaIceConfig
 from fme.core.coordinates import SerializableVerticalCoordinate, VerticalCoordinate
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.corrector.loss_config import CorrectorLossConfig
@@ -1757,6 +1758,12 @@ class TrainStepperConfig:
             stepper_training defaults to off). Other metrics are computed
             against the raw data either way. Off by default, which keeps the
             objective of runs trained before it existed.
+        warm_water_sea_ice: Optional training-only constraints against sea
+            ice in water too warm to hold it: a loss penalty on generated ice
+            above the salinity-dependent freezing point and/or spurious-ice
+            augmentation of the initial condition (see
+            ``WarmWaterSeaIceConfig``). Not applied in validation or
+            inference.
     """
 
     loss: StepLossConfig = dataclasses.field(default_factory=lambda: StepLossConfig())
@@ -1770,6 +1777,7 @@ class TrainStepperConfig:
     corrector_loss: CorrectorLossConfig | None = None
     prescribe_sst_in_loss_target: bool = False
     forcing_jitter: list[ForcingJitterConfig] = dataclasses.field(default_factory=list)
+    warm_water_sea_ice: WarmWaterSeaIceConfig | None = None
 
     def __post_init__(self):
         names = [c.name for c in self.forcing_jitter]
@@ -1877,6 +1885,37 @@ def _finalize_per_channel_losses(
     }
 
 
+def _validate_warm_water_sea_ice(
+    config: WarmWaterSeaIceConfig,
+    prognostic_names: Collection[str],
+    out_names: Collection[str],
+) -> None:
+    """Raise if the constraint's variables are not produced or read."""
+    if config.penalty_enabled:
+        missing = [
+            n
+            for n in (
+                config.sea_ice_fraction_name,
+                config.sst_name,
+                config.salinity_name,
+            )
+            if n not in out_names
+        ]
+        if missing:
+            raise ValueError(
+                f"warm_water_sea_ice penalty needs output variables {missing}, "
+                f"which the stepper does not produce: {sorted(out_names)}"
+            )
+    if config.perturb_enabled:
+        missing = [n for n in config.required_names() if n not in prognostic_names]
+        if missing:
+            raise ValueError(
+                f"warm_water_sea_ice augmentation needs prognostic variables "
+                f"{missing}, which the stepper does not have: "
+                f"{sorted(prognostic_names)}"
+            )
+
+
 class TrainStepper(
     TrainStepperABC[
         PrognosticState,
@@ -1928,6 +1967,12 @@ class TrainStepper(
                     "data, which the blended target would differ from."
                 )
         validate_forcing_jitter(config.forcing_jitter, stepper._input_only_names)
+        if config.warm_water_sea_ice is not None:
+            _validate_warm_water_sea_ice(
+                config.warm_water_sea_ice,
+                prognostic_names=stepper.prognostic_names,
+                out_names=stepper.out_names,
+            )
         self._stepper = stepper
         self._config = config
         # jitter only while training; the trainer calls set_train before each
@@ -2045,7 +2090,12 @@ class TrainStepper(
                 "Initial condition and forcing data must have the same labels, "
                 f"got {input_batch_data.labels} and {data.labels}."
             )
-        input_ensemble_data = input_data.as_batch_data().broadcast_ensemble(n_ensemble)
+        warm_ice = self._config.warm_water_sea_ice
+        if self._training and warm_ice is not None and warm_ice.perturb_enabled:
+            input_batch_data = dataclasses.replace(
+                input_batch_data, data=warm_ice.perturb(input_batch_data.data)
+            )
+        input_ensemble_data = input_batch_data.broadcast_ensemble(n_ensemble)
         forcing_ensemble_data = data.broadcast_ensemble(n_ensemble)
         input_forcing_scale = None
         if self._training and len(self._config.forcing_jitter) > 0:
@@ -2128,6 +2178,11 @@ class TrainStepper(
             deltas=deltas,
         )
         step_total_loss = step_loss.total()
+        warm_ice = self._config.warm_water_sea_ice
+        if self._training and warm_ice is not None and warm_ice.penalty_enabled:
+            penalty = warm_ice.penalty(gen_step)
+            metrics[f"warm_water_ice_penalty_step_{step}"] = penalty.detach()
+            step_total_loss = step_total_loss + warm_ice.penalty_weight * penalty
         metrics[f"loss_step_{step}"] = step_total_loss.detach()
         if optimize:
             per_ch = step_loss.get_channel_losses()
