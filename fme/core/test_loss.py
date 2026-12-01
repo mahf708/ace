@@ -12,7 +12,9 @@ from fme.core.loss import (
     CRPSLoss,
     EnergyScoreLoss,
     EnsembleComponentLoss,
+    EnsembleLoss,
     FiniteDifferenceCRPSLoss,
+    GlobalMeanCRPSLoss,
     GlobalMeanLoss,
     LossComponent,
     LossConfig,
@@ -1403,3 +1405,100 @@ def test_regularizer_channels_come_from_the_deltas():
     torch.testing.assert_close(
         regularizer(deltas).total(), _expected_penalty(deltas, ["b_0"])
     )
+
+
+def _ensemble_loss_inputs(n_lat=8, n_lon=16, n_channels=3, seed=0):
+    torch.manual_seed(seed)
+    device = get_device()
+    x = torch.rand(4, 2, n_channels, n_lat, n_lon, device=device)
+    y = torch.rand(4, 1, n_channels, n_lat, n_lon, device=device)
+    return x, y
+
+
+def test_global_mean_crps_loss_matches_crps_of_global_means():
+    n_lat, n_lon = 8, 16
+    area = torch.linspace(0.1, 1.0, n_lat, device=get_device())[:, None].expand(
+        n_lat, n_lon
+    )
+    ops = LatLonOperations(area)
+    x, y = _ensemble_loss_inputs(n_lat, n_lon)
+    out = GlobalMeanCRPSLoss(ops.area_weighted_mean, alpha=1.0)(x, y)
+    assert len(out) == 1 and out[0].loss.shape == (4, 3)
+    w = area / area.sum()
+    gx = (x * w).sum(dim=(-2, -1))  # (B, E, C)
+    gy = (y * w).sum(dim=(-2, -1))  # (B, 1, C)
+    expected = (gx - gy).abs().mean(dim=1) - 0.5 * (gx[:, 0] - gx[:, 1]).abs()
+    torch.testing.assert_close(out[0].loss, expected)
+
+
+def test_ensemble_loss_global_mean_crps_weight_adds_a_component():
+    n_lat, n_lon = 8, 16
+    ops = LatLonOperations(torch.ones((n_lat, n_lon), device=get_device()))
+    x, y = _ensemble_loss_inputs(n_lat, n_lon)
+    kwargs = {"crps_weight": 0.9, "energy_score_weight": 0.1}
+    base = LossConfig(type="EnsembleLoss", kwargs=kwargs).build(ops)(x, y)
+    with_gm = LossConfig(
+        type="EnsembleLoss", kwargs={**kwargs, "global_mean_crps_weight": 0.5}
+    ).build(ops)(x, y)
+    assert len(with_gm) == len(base) + 1
+    expected_extra = (
+        0.5 * GlobalMeanCRPSLoss(ops.area_weighted_mean, alpha=1.0)(x, y)[0].loss
+    )
+    torch.testing.assert_close(with_gm[-1].loss, expected_extra)
+    torch.testing.assert_close(
+        _components_total(with_gm),
+        _components_total(base) + expected_extra.mean(),
+    )
+
+
+def test_global_mean_crps_rewards_spread_when_global_means_are_under_dispersed():
+    """Two members with identical global means but the right pointwise spread:
+    the global-mean term prefers members whose global means bracket the target."""
+    n_lat, n_lon = 4, 8
+    ops = LatLonOperations(torch.ones((n_lat, n_lon), device=get_device()))
+    loss = GlobalMeanCRPSLoss(ops.area_weighted_mean, alpha=1.0)
+    y = torch.zeros(1, 1, 1, n_lat, n_lon, device=get_device())
+    y[..., 0, 0] = n_lat * n_lon * 1.0  # target global mean 1
+    collapsed = torch.zeros(1, 2, 1, n_lat, n_lon, device=get_device())
+    spread = collapsed.clone()
+    spread[:, 0] += 2.0  # member global means 2 and 0
+    assert loss(spread, y)[0].loss.item() < loss(collapsed, y)[0].loss.item()
+
+
+def test_global_mean_crps_gradient_reaches_every_cell():
+    n_lat, n_lon = 4, 8
+    ops = LatLonOperations(torch.ones((n_lat, n_lon), device=get_device()))
+    loss = EnsembleLoss(
+        crps_weight=1.0,
+        energy_score_weight=0.0,
+        sht=ops.get_real_sht(),
+        global_mean_crps_weight=1.0,
+        area_weighted_mean=ops.area_weighted_mean,
+    )
+    x, _ = _ensemble_loss_inputs(n_lat, n_lon, n_channels=1)
+    y = torch.full_like(x[:, :1], 2.0)  # above every member (x in [0, 1))
+    x.requires_grad_(True)
+    loss(x, y)[-1].loss.sum().backward()
+    # with two members the fair-CRPS gradient vanishes for the lower member (and
+    # for both when the target lies between them); the upper member's gradient
+    # is spread over every cell through the area-weighted mean
+    assert x.grad is not None and bool((x.grad.abs().sum(dim=1) != 0).all())
+
+
+def test_ensemble_loss_global_mean_crps_validation():
+    ops = LatLonOperations(torch.ones((4, 8), device=get_device()))
+    with pytest.raises(ValueError, match="non-negative"):
+        EnsembleLoss(
+            crps_weight=1.0,
+            energy_score_weight=0.0,
+            sht=ops.get_real_sht(),
+            global_mean_crps_weight=-1.0,
+            area_weighted_mean=ops.area_weighted_mean,
+        )
+    with pytest.raises(ValueError, match="area_weighted_mean"):
+        EnsembleLoss(
+            crps_weight=1.0,
+            energy_score_weight=0.0,
+            sht=ops.get_real_sht(),
+            global_mean_crps_weight=1.0,
+        )

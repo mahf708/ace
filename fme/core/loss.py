@@ -710,6 +710,42 @@ def _get_finite_difference_crps_loss(
     return level_crps
 
 
+class GlobalMeanCRPSLoss(torch.nn.Module):
+    """
+    CRPS of the area-weighted global mean of each channel.
+
+    A pointwise CRPS calibrates each grid cell's marginal distribution, but
+    says little about the spread of area means, which depends on the spatial
+    coherence of the member differences. This term scores the ensemble of
+    global means directly (fair CRPS by default), so an ensemble whose
+    global-mean spread is too small relative to its global-mean error is
+    penalized.
+
+    Returns a ``(B, C)`` tensor.
+    """
+
+    def __init__(
+        self,
+        area_weighted_mean: Callable[[torch.Tensor], torch.Tensor],
+        alpha: float,
+    ):
+        super().__init__()
+        self.global_mean = GlobalMean(area_weighted_mean)
+        self.alpha = alpha
+
+    def forward(self, x: torch.Tensor, y: torch.Tensor) -> list[LossComponent]:
+        """
+        Args:
+            x: ensemble of shape (n_batch, n_ensemble, n_channels, n_lat, n_lon).
+            y: target of shape (n_batch, 1, n_channels, n_lat, n_lon).
+        """
+        return [
+            StandardLoss(
+                get_crps(self.global_mean(x), self.global_mean(y), alpha=self.alpha)
+            )
+        ]
+
+
 class EnsembleLoss(torch.nn.Module):
     def __init__(
         self,
@@ -720,8 +756,44 @@ class EnsembleLoss(torch.nn.Module):
         finite_difference_crps_levels: int = 1,
         almost_fair_crps_alpha: float = 1.0,
         energy_score_whitening: SpectralWhitening | None = None,
+        global_mean_crps_weight: float = 0.0,
+        area_weighted_mean: Callable[[torch.Tensor], torch.Tensor] | None = None,
     ):
+        """
+        Args:
+            crps_weight: weight of the pointwise CRPS.
+            energy_score_weight: weight of the spectral energy score.
+            sht: real spherical harmonic transform used by the energy score.
+            finite_difference_crps_weight: weight of the CRPS of horizontal
+                finite differences.
+            finite_difference_crps_levels: number of coarsening levels of the
+                finite-difference CRPS.
+            almost_fair_crps_alpha: alpha of the almost-fair CRPS (1 = fair).
+            energy_score_whitening: optional spectral whitening of the energy
+                score.
+            global_mean_crps_weight: weight of the CRPS of each channel's
+                area-weighted global mean (an additive term; 0 disables it).
+            area_weighted_mean: area-weighted mean over the horizontal
+                dimensions, required when global_mean_crps_weight > 0.
+        """
         super().__init__()
+        if global_mean_crps_weight < 0:
+            raise ValueError(
+                "global_mean_crps_weight must be non-negative, "
+                f"got {global_mean_crps_weight}"
+            )
+        if global_mean_crps_weight > 0:
+            if area_weighted_mean is None:
+                raise ValueError(
+                    "area_weighted_mean is required when global_mean_crps_weight > 0"
+                )
+            self.global_mean_crps_loss: GlobalMeanCRPSLoss | None = GlobalMeanCRPSLoss(
+                area_weighted_mean=area_weighted_mean,
+                alpha=almost_fair_crps_alpha,
+            )
+        else:
+            self.global_mean_crps_loss = None
+        self.global_mean_crps_weight = global_mean_crps_weight
         if crps_weight < 0 or energy_score_weight < 0:
             raise ValueError(
                 "crps_weight and energy_score_weight must be non-negative, "
@@ -771,6 +843,9 @@ class EnsembleLoss(torch.nn.Module):
         if self.diff_crps_loss is not None:
             for c in self.diff_crps_loss(gen_norm, target_norm):
                 components.append(type(c)(c.loss * self.diff_crps_weight))
+        if self.global_mean_crps_loss is not None:
+            for c in self.global_mean_crps_loss(gen_norm, target_norm):
+                components.append(type(c)(c.loss * self.global_mean_crps_weight))
         return components
 
 
@@ -855,6 +930,7 @@ class LossConfig:
                 crps_weight=crps_weight,
                 energy_score_weight=energy_score_weight,
                 energy_score_whitening=whitening,
+                area_weighted_mean=gridded_operations.area_weighted_mean,
                 **kwargs,
             )
 
