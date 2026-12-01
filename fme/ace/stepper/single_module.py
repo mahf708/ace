@@ -1967,12 +1967,21 @@ class TrainStepper(
                     "data, which the blended target would differ from."
                 )
         validate_forcing_jitter(config.forcing_jitter, stepper._input_only_names)
+        self._warm_ice_lat: torch.Tensor | None = None
         if config.warm_water_sea_ice is not None:
             _validate_warm_water_sea_ice(
                 config.warm_water_sea_ice,
                 prognostic_names=stepper.prognostic_names,
                 out_names=stepper.out_names,
             )
+            if config.warm_water_sea_ice.perturb_min_abs_lat > 0:
+                coords = stepper.training_dataset_info.horizontal_coordinates.coords
+                if "lat" not in coords:
+                    raise ValueError(
+                        "warm_water_sea_ice.perturb_min_abs_lat needs latitude "
+                        f"coordinates, got {sorted(coords)}"
+                    )
+                self._warm_ice_lat = torch.as_tensor(coords["lat"], dtype=torch.float32)
         self._stepper = stepper
         self._config = config
         # jitter only while training; the trainer calls set_train before each
@@ -2093,7 +2102,8 @@ class TrainStepper(
         warm_ice = self._config.warm_water_sea_ice
         if self._training and warm_ice is not None and warm_ice.perturb_enabled:
             input_batch_data = dataclasses.replace(
-                input_batch_data, data=warm_ice.perturb(input_batch_data.data)
+                input_batch_data,
+                data=warm_ice.perturb(input_batch_data.data, lat=self._warm_ice_lat),
             )
         input_ensemble_data = input_batch_data.broadcast_ensemble(n_ensemble)
         forcing_ensemble_data = data.broadcast_ensemble(n_ensemble)

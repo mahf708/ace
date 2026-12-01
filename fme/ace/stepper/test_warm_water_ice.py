@@ -82,8 +82,8 @@ def test_perturb_adds_ice_only_in_eligible_cells_and_keeps_other_fields():
     torch.testing.assert_close(ice[..., 1], data["ocean_sea_ice_fraction"][..., 1])
     assert torch.isnan(ice[:, :, 0, 2]).all()
     warm = ice[:, :, 1:, 2:]
-    assert (warm >= config.perturb_ice_min).all()
-    assert (warm <= config.perturb_ice_max).all()
+    assert (warm >= 0).all() and (warm <= config.perturb_ice_max).all()
+    assert (warm > 0).float().mean() > 0.9
     vol = out["iceVolumeTotal"][:, :, 1:, 2:]
     assert (vol >= warm * config.perturb_thickness_min - 1e-6).all()
     assert (vol <= warm * config.perturb_thickness_max + 1e-6).all()
@@ -91,8 +91,29 @@ def test_perturb_adds_ice_only_in_eligible_cells_and_keeps_other_fields():
     assert out["sst"] is data["sst"]
 
 
-def test_perturb_probability_zero_and_block_fraction_respected():
-    data = _state(n_sample=64, n_lat=32, n_lon=64)
+def test_perturb_respects_max_excess_and_latitude():
+    config = WarmWaterSeaIceConfig(
+        perturb_probability=1.0,
+        perturb_block_fraction=1.0,
+        perturb_block=2,
+        perturb_min_excess=8.0,
+        perturb_max_excess=25.0,
+        perturb_min_abs_lat=35.0,
+    )
+    data = _state(n_lat=8, n_lon=16, sst=290.0)  # excess 18.7 K
+    data["sst"][:, :, :, :4] = 300.0  # excess 28.7 K: above the maximum
+    lat = torch.linspace(-70.0, 70.0, 8)
+    out = config.perturb(data, lat=lat)["ocean_sea_ice_fraction"]
+    assert (out[..., :4] == 0).all()
+    tropical = lat.abs() < 35.0
+    assert (out[:, :, tropical, :] == 0).all()
+    assert (out[:, :, ~tropical, 4:] > 0).float().mean() > 0.9
+    with pytest.raises(ValueError, match="latitudes"):
+        config.perturb(data)
+
+
+def test_perturb_probability_zero_and_coverage_small():
+    data = _state(n_sample=32, n_lat=64, n_lon=128)
     none = WarmWaterSeaIceConfig(perturb_probability=0.0).perturb(data)
     torch.testing.assert_close(
         none["ocean_sea_ice_fraction"], data["ocean_sea_ice_fraction"]
@@ -104,9 +125,9 @@ def test_perturb_probability_zero_and_block_fraction_respected():
     icy = some["ocean_sea_ice_fraction"] > 0
     per_sample = icy.flatten(1).float().mean(1)
     frac_samples = (per_sample > 0).float().mean().item()
-    assert 0.25 < frac_samples < 0.75
+    assert 0.2 < frac_samples < 0.8
     covered = per_sample[per_sample > 0].mean().item()
-    assert 0.03 < covered < 0.2
+    assert 0.003 < covered < 0.05
 
 
 @pytest.mark.parametrize(
@@ -118,6 +139,8 @@ def test_perturb_probability_zero_and_block_fraction_respected():
         {"perturb_ice_min": 0.9, "perturb_ice_max": 0.5},
         {"perturb_block": 0},
         {"margin": float("nan")},
+        {"perturb_min_excess": 8.0, "perturb_max_excess": 8.0},
+        {"perturb_min_abs_lat": 90.0},
     ],
 )
 def test_config_rejects_invalid(kwargs):

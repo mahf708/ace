@@ -4465,7 +4465,8 @@ def test_warm_water_ice_perturbs_initial_condition_only_in_training():
     stepper.set_train()
     stepper.train_on_batch(data, NullOptimization())
     ice0 = calls[0].input["ocean_sea_ice_fraction"]
-    assert (ice0 >= 0.1).all() and (ice0 <= 0.8).all()
+    assert (ice0 >= 0).all() and (ice0 <= 0.8).all()
+    assert (ice0 > 0).float().mean() > 0.5
     # members of a sample (adjacent after broadcast) share the perturbation
     torch.testing.assert_close(ice0[0::2], ice0[1::2])
     # the data (and so the loss target) is not modified
@@ -4474,6 +4475,24 @@ def test_warm_water_ice_perturbs_initial_condition_only_in_training():
     stepper.set_eval()
     stepper.train_on_batch(data, NullOptimization())
     assert (calls[0].input["ocean_sea_ice_fraction"] == 0).all()
+
+
+def test_warm_water_ice_perturbation_latitude_limit_uses_dataset_latitudes():
+    torch.manual_seed(0)
+    data = _warm_ice_data()
+    stepper = _warm_ice_train_stepper(
+        perturb_probability=1.0,
+        perturb_block_fraction=1.0,
+        perturb_block=1,
+        perturb_min_abs_lat=89.0,
+    )
+    assert stepper._warm_ice_lat is not None
+    calls = _record_step_args(stepper)
+    stepper.set_train()
+    stepper.train_on_batch(data, NullOptimization())
+    ice0 = calls[0].input["ocean_sea_ice_fraction"]
+    polar = stepper._warm_ice_lat.abs() >= 89.0
+    assert (ice0[:, ~polar.to(ice0.device)] == 0).all()
 
 
 def test_warm_water_ice_penalty_adds_to_training_loss_only():

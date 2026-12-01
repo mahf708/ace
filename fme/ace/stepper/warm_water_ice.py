@@ -42,12 +42,19 @@ class WarmWaterSeaIceConfig:
       targets are unchanged (the data's ice-free state), so the network learns
       to remove ice it was handed in warm water instead of keeping it, which
       is the out-of-distribution state a free-running coupled model can reach.
-      Patches are blocks of ``perturb_block`` x ``perturb_block`` cells, each
-      eligible block chosen with probability ``perturb_block_fraction``, with
-      one ice fraction per block drawn from U(perturb_ice_min, perturb_ice_max)
-      and, if ``thickness_name`` is set, a per-unit-area volume
-      ``ice * h``, h ~ U(perturb_thickness_min, perturb_thickness_max) (m).
-      All ensemble members of a sample share the perturbation.
+      Patches are smooth blobs: a uniform random field on a coarse grid
+      (spacing ``perturb_block`` cells) is bilinearly interpolated to the
+      grid, and a cell receives ice with shape ``s = clamp(3 (1 - u / t), 0, 1)``
+      where ``u`` is that field and ``t = perturb_block_fraction`` (so the
+      covered fraction is well below ``t``; s is 1 in the blob interior and
+      tapers to 0 at its edge). The ice is ``s * a`` with ``a`` a smooth field in
+      U(perturb_ice_min, perturb_ice_max), and, if ``thickness_name`` is
+      set, the per-unit-area volume is ``ice * h`` with ``h`` a smooth field
+      in U(perturb_thickness_min, perturb_thickness_max) (m). Eligible cells
+      are ice-free in the data, have an excess in
+      (perturb_min_excess, perturb_max_excess] and lie poleward of
+      ``perturb_min_abs_lat``. All ensemble members of a sample share the
+      perturbation.
 
     Neither mechanism applies in validation, inline inference or inference.
 
@@ -63,8 +70,13 @@ class WarmWaterSeaIceConfig:
             augmentation. 0 disables it.
         perturb_min_excess: Minimum data excess over freezing (K) of a cell
             that may receive spurious ice.
-        perturb_block: Patch size in grid cells.
-        perturb_block_fraction: Probability that a block receives ice.
+        perturb_max_excess: Maximum data excess over freezing (K) of a cell
+            that may receive spurious ice, or None for no maximum.
+        perturb_min_abs_lat: Minimum absolute latitude (degrees) of a cell
+            that may receive spurious ice; 0 allows all latitudes.
+        perturb_block: Spacing in grid cells of the coarse random fields.
+        perturb_block_fraction: Threshold ``t`` of the blob shape (see
+            above), in [0, 1].
         perturb_ice_min: Minimum spurious ice fraction.
         perturb_ice_max: Maximum spurious ice fraction.
         thickness_name: Name of the per-unit-area sea-ice volume variable
@@ -82,6 +94,8 @@ class WarmWaterSeaIceConfig:
     penalty_weight: float = 0.0
     perturb_probability: float = 0.0
     perturb_min_excess: float = 6.0
+    perturb_max_excess: float | None = None
+    perturb_min_abs_lat: float = 0.0
     perturb_block: int = 4
     perturb_block_fraction: float = 0.02
     perturb_ice_min: float = 0.1
@@ -119,6 +133,19 @@ class WarmWaterSeaIceConfig:
             raise ValueError(
                 "need 0 <= perturb_thickness_min <= perturb_thickness_max, got "
                 f"{self.perturb_thickness_min}, {self.perturb_thickness_max}"
+            )
+        if (
+            self.perturb_max_excess is not None
+            and not self.perturb_max_excess > self.perturb_min_excess
+        ):
+            raise ValueError(
+                "perturb_max_excess must exceed perturb_min_excess, got "
+                f"{self.perturb_max_excess} <= {self.perturb_min_excess}"
+            )
+        if not 0.0 <= self.perturb_min_abs_lat < 90.0:
+            raise ValueError(
+                "perturb_min_abs_lat must be in [0, 90), got "
+                f"{self.perturb_min_abs_lat}"
             )
         if self.perturb_block < 1:
             raise ValueError(f"perturb_block must be >= 1, got {self.perturb_block}")
@@ -158,12 +185,17 @@ class WarmWaterSeaIceConfig:
         return contribution.sum() / n_valid
 
     def perturb(
-        self, data: TensorMapping, generator: torch.Generator | None = None
+        self,
+        data: TensorMapping,
+        lat: torch.Tensor | None = None,
+        generator: torch.Generator | None = None,
     ) -> TensorDict:
-        """Add spurious ice patches to an initial condition.
+        """Add spurious ice blobs to an initial condition.
 
         Args:
             data: Initial condition tensors of shape ``[sample, time, lat, lon]``.
+            lat: Latitudes (degrees) of the grid rows, required when
+                ``perturb_min_abs_lat`` > 0.
             generator: Optional random generator (on the data's device).
 
         Returns:
@@ -177,39 +209,54 @@ class WarmWaterSeaIceConfig:
         excess = freezing_excess(
             data[self.sst_name], data[self.salinity_name], self.freezing_point_slope
         )
+        excess_filled = torch.nan_to_num(excess, nan=-1.0e9)
         eligible = (
             torch.isfinite(ice)
             & torch.isfinite(excess)
             & (torch.nan_to_num(ice, nan=1.0) <= 0.0)
-            & (torch.nan_to_num(excess, nan=-1.0e9) > self.perturb_min_excess)
+            & (excess_filled > self.perturb_min_excess)
         )
+        if self.perturb_max_excess is not None:
+            eligible = eligible & (excess_filled <= self.perturb_max_excess)
+        if self.perturb_min_abs_lat > 0:
+            if lat is None:
+                raise ValueError("perturb_min_abs_lat > 0 requires the latitudes")
+            poleward = lat.to(device).abs() >= self.perturb_min_abs_lat
+            eligible = eligible & poleward[:, None]
         b = self.perturb_block
-        n_blat, n_blon = -(-n_lat // b), -(-n_lon // b)
+        n_clat, n_clon = n_lat // b + 2, n_lon // b + 2
 
-        def coarse_uniform() -> torch.Tensor:
+        def smooth_uniform() -> torch.Tensor:
             u = torch.rand(
-                (n_sample, 1, n_blat, n_blon), device=device, generator=generator
+                (n_sample, 1, n_clat, n_clon), device=device, generator=generator
             )
-            u = u.repeat_interleave(b, dim=-2).repeat_interleave(b, dim=-1)
-            return u[..., :n_lat, :n_lon]
+            fine = torch.nn.functional.interpolate(
+                u,
+                size=((n_clat - 1) * b + 1, (n_clon - 1) * b + 1),
+                mode="bilinear",
+                align_corners=True,
+            )
+            return fine[..., :n_lat, :n_lon]
 
-        chosen = coarse_uniform() < self.perturb_block_fraction
+        t = self.perturb_block_fraction
+        shape = torch.clamp(3.0 * (1.0 - smooth_uniform() / t), 0.0, 1.0)
         apply = (
             torch.rand((n_sample, 1, 1, 1), device=device, generator=generator)
             < self.perturb_probability
         )
-        frac = (
+        amplitude = (
             self.perturb_ice_min
-            + (self.perturb_ice_max - self.perturb_ice_min) * coarse_uniform()
+            + (self.perturb_ice_max - self.perturb_ice_min) * smooth_uniform()
         )
-        mask = eligible & chosen & apply
+        frac = shape * amplitude
+        mask = eligible & apply & (shape > 0)
         out[self.sea_ice_fraction_name] = torch.where(mask, frac.to(ice.dtype), ice)
         if self.thickness_name is not None:
             vol = data[self.thickness_name]
             h = (
                 self.perturb_thickness_min
                 + (self.perturb_thickness_max - self.perturb_thickness_min)
-                * coarse_uniform()
+                * smooth_uniform()
             )
             out[self.thickness_name] = torch.where(mask, (frac * h).to(vol.dtype), vol)
         return out
