@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 from collections.abc import Callable, MutableMapping
 
 import torch
@@ -164,6 +165,70 @@ def implied_tendency_of_total_energy_ace2_path_due_to_advection(
 @register(VariableMetadata("m/s", "Windspeed at 10m above surface"))
 def windspeed_at_10m(data: AtmosphereData, timestep: datetime.timedelta):
     return data.windspeed_at_10m
+
+
+_EASTWARD_WIND_PREFIXES = ("eastward_wind_", "U_")
+_NORTHWARD_WIND_PREFIXES = ("northward_wind_", "V_")
+
+
+def _stack_layers(data: AtmosphereData, prefixes: tuple[str, ...]) -> torch.Tensor:
+    """Stack the layers named exactly <prefix><k>, k = 0..n-1, along a new last dim.
+
+    Only names of the form <prefix><integer> are used, so 2-D fields that share
+    the prefix's first letters (e.g. ``Uat10m``) are never picked up. Raises
+    KeyError when no prefix matches (the derived variable is then skipped).
+    """
+    for prefix in prefixes:
+        pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+        levels = {}
+        for name in data.data:
+            match = pattern.match(name)
+            if match is not None:
+                levels[int(match.group(1))] = name
+        if levels:
+            if sorted(levels) != list(range(len(levels))):
+                raise KeyError(f"non-contiguous {prefix} levels {sorted(levels)}")
+            return torch.stack(
+                [data.data[levels[k]] for k in range(len(levels))], dim=-1
+            )
+    raise KeyError(f"no levels for any of {prefixes}")
+
+
+def _moisture_flux_integral(
+    data: AtmosphereData, wind_prefixes: tuple[str, ...]
+) -> torch.Tensor:
+    wind = _stack_layers(data, wind_prefixes)
+    if data._vertical_coordinate is None:
+        raise KeyError("vertical coordinate required for a vertical integral")
+    return data._vertical_coordinate.vertical_integral(
+        data.specific_total_water * wind, data.surface_pressure
+    )
+
+
+@register(
+    VariableMetadata(
+        "kg/m/s",
+        "Eastward vertically integrated total water transport "
+        "(sum over layers of layer-mean water x layer-mean wind x dp / g)",
+    )
+)
+def eastward_integrated_water_transport(
+    data: AtmosphereData, timestep: datetime.timedelta
+) -> torch.Tensor:
+    return _moisture_flux_integral(data, _EASTWARD_WIND_PREFIXES)
+
+
+@register(
+    VariableMetadata(
+        "kg/m/s",
+        "Northward vertically integrated total water transport "
+        "(sum over layers of layer-mean water x layer-mean wind x dp / g)",
+    )
+)
+def northward_integrated_water_transport(
+    data: AtmosphereData, timestep: datetime.timedelta
+) -> torch.Tensor:
+    return _moisture_flux_integral(data, _NORTHWARD_WIND_PREFIXES)
 
 
 def _compute_derived_variable(
