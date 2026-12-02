@@ -262,8 +262,14 @@ class LearnedFluxForcingConfig:
 
     ``x = (field - reference) / scale`` for ``transform: linear`` and
     ``x = log((field + log_offset) / (reference + log_offset))`` for
-    ``transform: log``. The coefficients (W/m**2, or the output's units, per
-    unit of ``x``) are trainable, start at zero so a warm start is unchanged,
+    ``transform: log``. For ``transform: table``, ``x`` is a piecewise-linear
+    function of ``log(field)`` through the points ``(log(table_x[k]),
+    table_y[k])``, extended linearly beyond the end points with the slopes of
+    the end segments; e.g. an effective radiative forcing (W/m**2) tabulated
+    against the CO2 concentration of a forcing pathway, so the term is driven
+    by that forcing rather than by the logarithm of CO2 alone. The
+    coefficients (W/m**2, or the output's units, per unit of ``x``) are
+    trainable, start at zero so a warm start is unchanged,
     and are optimized, checkpointed and averaged by the EMA with the network.
     Because the forcing is applied before the energy-budget correction, the
     budget sees the perturbed fluxes, and so does a coupled ocean.
@@ -275,7 +281,7 @@ class LearnedFluxForcingConfig:
         name: The forcing variable, e.g. an aerosol optical depth or burden.
         output_names: The predicted variables it perturbs, e.g. surface and
             top-of-atmosphere shortwave fluxes.
-        transform: ``linear`` or ``log``.
+        transform: ``linear``, ``log`` or ``table``.
         reference: The forcing value at which ``x`` is zero.
         scale: Forcing units per unit of ``x`` (``linear`` only). Must be
             positive.
@@ -284,15 +290,20 @@ class LearnedFluxForcingConfig:
         coefficient_scale: Change of a coefficient per unit change of its raw
             parameter; with Adam, a coefficient moves by up to about the
             learning rate times this per step. Must be positive.
+        table_x: ``table`` only: strictly increasing positive forcing values
+            (at least two).
+        table_y: ``table`` only: ``x`` at each ``table_x``.
     """
 
     name: str
     output_names: list[str]
-    transform: Literal["linear", "log"] = "linear"
+    transform: Literal["linear", "log", "table"] = "linear"
     reference: float = 0.0
     scale: float = 1.0
     log_offset: float = 0.0
     coefficient_scale: float = 1.0
+    table_x: list[float] | None = None
+    table_y: list[float] | None = None
 
     def __post_init__(self):
         if len(self.output_names) == 0:
@@ -308,13 +319,47 @@ class LearnedFluxForcingConfig:
                 "the log transform requires reference + log_offset > 0, got "
                 f"{self.reference} + {self.log_offset}"
             )
+        if self.transform == "table":
+            if self.table_x is None or self.table_y is None:
+                raise ValueError("the table transform requires table_x and table_y")
+            if len(self.table_x) != len(self.table_y) or len(self.table_x) < 2:
+                raise ValueError(
+                    "table_x and table_y must have the same length, at least 2"
+                )
+            if not all(math.isfinite(v) for v in self.table_x + self.table_y):
+                raise ValueError("table_x and table_y must be finite")
+            if self.table_x[0] <= 0 or any(
+                b <= a for a, b in zip(self.table_x[:-1], self.table_x[1:])
+            ):
+                raise ValueError("table_x must be positive and strictly increasing")
+        elif self.table_x is not None or self.table_y is not None:
+            raise ValueError("table_x and table_y are only used by transform table")
 
     def transformed(self, field: torch.Tensor) -> torch.Tensor:
+        if self.transform == "table":
+            assert self.table_x is not None and self.table_y is not None
+            return _interp_log_table(field, self.table_x, self.table_y)
         if self.transform == "log":
             return torch.log(
                 (field + self.log_offset) / (self.reference + self.log_offset)
             )
         return (field - self.reference) / self.scale
+
+
+def _interp_log_table(
+    field: torch.Tensor, table_x: list[float], table_y: list[float]
+) -> torch.Tensor:
+    """Piecewise-linear interpolation of ``table_y`` in ``log(table_x)``,
+    extended linearly beyond the end points.
+    """
+    lx = torch.log(torch.tensor(table_x, dtype=field.dtype, device=field.device))
+    y = torch.tensor(table_y, dtype=field.dtype, device=field.device)
+    lf = torch.log(field.clamp(min=table_x[0] * 1e-6))
+    # segment index in [0, n - 2]; values beyond the ends use the end segments
+    i = torch.searchsorted(lx, lf.contiguous()) - 1
+    i = i.clamp(min=0, max=len(table_x) - 2)
+    x0, x1, y0, y1 = lx[i], lx[i + 1], y[i], y[i + 1]
+    return y0 + (y1 - y0) * (lf - x0) / (x1 - x0)
 
 
 class LearnedFluxForcingParameters(nn.Module):

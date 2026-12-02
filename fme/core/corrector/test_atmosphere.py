@@ -1604,3 +1604,83 @@ def test_aerosol_linear_and_log_terms_of_one_field_log_separately():
         "aerosol/SO4/scattering/c",
         "aerosol/SO4/scattering/log/c",
     }
+
+
+def _flux_forced_budget(coefficients: tuple[float, float]):
+    """Log-CO2 flux forcing on the top-of-atmosphere and surface downward
+    longwave, then the energy budget: per-sample implied unaccounted heating
+    (column energy change minus the net flux into the atmosphere computed
+    from the corrected, i.e. perturbed, fluxes) and the corrected fluxes."""
+    co2 = [CO2_REF, 2 * CO2_REF, 0.5 * CO2_REF]
+    input_data, gen_data, forcing_data, vertical_coord, ops = _co2_heating_case(co2)
+    term = LearnedFluxForcingConfig(
+        "global_mean_co2",
+        ["ULWRFtoa", "DLWRFsfc"],
+        transform="log",
+        reference=CO2_REF,
+    )
+    corrector = AtmosphereCorrectorConfig(
+        learned_flux_forcing=[term],
+        total_energy_budget_correction=EnergyBudgetConfig("constant_temperature", 0.09),
+    )._build(ops, vertical_coord, TIMESTEP)
+    (module,) = corrector.torch_modules
+    raw = dict(module.named_parameters())["flux_forcing.coefficients_raw.0"]
+    raw.data = torch.tensor(coefficients, dtype=torch.float64)
+    corrected = corrector(input_data, gen_data, forcing_data, None).corrected
+    gen = AtmosphereData(gen_data | corrected | forcing_data, vertical_coord)
+    input = AtmosphereData(input_data, vertical_coord)
+    energy_tendency = (
+        ops.area_weighted_mean(gen.total_energy_ace2_path)
+        - ops.area_weighted_mean(input.total_energy_ace2_path)
+    ) / TIMESTEP.total_seconds()
+    residual = energy_tendency - ops.area_weighted_mean(
+        gen.net_energy_flux_into_atmosphere
+    )
+    return residual, corrected, gen_data, forcing_data
+
+
+def test_log_co2_flux_forcing_keeps_the_energy_budget_closed():
+    """A CO2 forcing applied to the predicted longwave fluxes before the
+    energy budget adds no energy source: the column energy change equals the
+    net flux into the atmosphere of the perturbed fluxes plus the constant
+    heating, at every CO2 (unlike a corrector heating, which adds b ln(C/C0))."""
+    residual, corrected, gen_data, forcing_data = _flux_forced_budget((-4.0, 3.0))
+    torch.testing.assert_close(
+        residual, torch.full_like(residual, 0.09), atol=1e-6, rtol=0
+    )
+    x = torch.log(forcing_data["global_mean_co2"] / CO2_REF)
+    torch.testing.assert_close(corrected["ULWRFtoa"], gen_data["ULWRFtoa"] - 4.0 * x)
+    torch.testing.assert_close(corrected["DLWRFsfc"], gen_data["DLWRFsfc"] + 3.0 * x)
+    # the same closure without the forcing
+    zero, *_ = _flux_forced_budget((0.0, 0.0))
+    torch.testing.assert_close(zero, residual)
+
+
+def test_learned_flux_forcing_table_transform():
+    term = LearnedFluxForcingConfig(
+        "c",
+        ["a"],
+        transform="table",
+        table_x=[1.0, 2.0, 4.0],
+        table_y=[0.0, 1.0, 1.5],
+    )
+    field = torch.tensor([1.0, 2.0, 4.0, 2.0**0.5, 8.0, 0.5], dtype=torch.float64)
+    expected = torch.tensor([0.0, 1.0, 1.5, 0.5, 2.0, -1.0], dtype=torch.float64)
+    torch.testing.assert_close(term.transformed(field), expected)
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"transform": "table"}, "requires table_x"),
+        ({"transform": "table", "table_x": [1.0], "table_y": [0.0]}, "at least 2"),
+        (
+            {"transform": "table", "table_x": [2.0, 1.0], "table_y": [0.0, 1.0]},
+            "strictly increasing",
+        ),
+        ({"table_x": [1.0, 2.0], "table_y": [0.0, 1.0]}, "only used"),
+    ],
+)
+def test_learned_flux_forcing_table_config_is_validated(kwargs: dict, match: str):
+    with pytest.raises(ValueError, match=match):
+        LearnedFluxForcingConfig(**{"name": "c", "output_names": ["a"], **kwargs})
