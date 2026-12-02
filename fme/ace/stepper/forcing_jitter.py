@@ -28,10 +28,17 @@ class ForcingJitterConfig:
             be an input-only variable of the stepper.
         sigma: Standard deviation of ``eps``, the log of the multiplicative
             factor. Must be positive and finite.
+        mean_corrected: If True, the factor is ``exp(eps - sigma**2 / 2)``,
+            whose mean is exactly 1, so the jittered input is unbiased in
+            the forcing's own units (``exp(eps)`` alone has mean
+            ``exp(sigma**2 / 2)``, e.g. +3.2 % at sigma 0.25). Leave it False
+            when the network sees a logarithm of the forcing, where ``eps``
+            is already zero-mean.
     """
 
     sigma: float
     name: str = "global_mean_co2"
+    mean_corrected: bool = False
 
     def __post_init__(self):
         if not (math.isfinite(self.sigma) and self.sigma > 0):
@@ -77,5 +84,7 @@ def draw_forcing_scale(
     for config in configs:
         eps = config.sigma * torch.randn(n_samples * n_ranks, device=get_device())
         eps = eps[start : start + n_samples]
+        if config.mean_corrected:
+            eps = eps - 0.5 * config.sigma**2
         result[config.name] = torch.repeat_interleave(torch.exp(eps), n_ensemble, dim=0)
     return result
