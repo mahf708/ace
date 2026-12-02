@@ -29,6 +29,11 @@ from fme.core.step.global_mean_removal import (
     NoGlobalMeanRemoval,
     extra_channel_source_field,
 )
+from fme.core.step.network_input_transform import (
+    NetworkInputTransformConfig,
+    apply_network_input_transforms,
+    validate_network_input_transforms,
+)
 from fme.core.step.output import StepOutput
 from fme.core.step.secondary_decoder import (
     NoSecondaryDecoder,
@@ -130,6 +135,12 @@ class SingleModuleStepConfig(StepConfigABC):
             or the trailing steps under
             ``evaluate_all_steps``) run unmasked, as does inference
             (eval mode).
+        network_input_transforms: Transforms of input-only variables as the
+            network sees them (e.g. a logarithm of a CO2 concentration, or a
+            constant to remove it from the network input), applied in
+            training, validation and inference. The corrector, ocean and
+            loss see the untransformed values. See
+            ``NetworkInputTransformConfig``.
     """
 
     builder: ModuleSelector
@@ -148,8 +159,14 @@ class SingleModuleStepConfig(StepConfigABC):
     include_channel_mask_inputs: bool = False
     global_mean_removal: GlobalMeanRemovalConfigUnion | None = None
     input_dropout: VariableMaskingConfig | None = None
+    network_input_transforms: list[NetworkInputTransformConfig] = dataclasses.field(
+        default_factory=list
+    )
 
     def __post_init__(self):
+        validate_network_input_transforms(
+            self.network_input_transforms, self.in_names, self.out_names
+        )
         self.crps_training = None  # unused, kept for backwards compatibility
         residual_prediction = self.residual_prediction
         if isinstance(residual_prediction, bool):
@@ -562,6 +579,13 @@ class SingleModuleStep(StepABC):
         input_dropout_mask = self._draw_input_dropout_mask()
 
         def network_call(input_norm: TensorDict) -> TensorDict:
+            if len(self._config.network_input_transforms) > 0:
+                input_norm = apply_network_input_transforms(
+                    self._config.network_input_transforms,
+                    input_norm,
+                    self.normalizer.means,
+                    self.normalizer.stds,
+                )
             if args.data_mask is not None:
                 input_norm = _apply_input_mask(input_norm, args.data_mask)
             if input_dropout_mask is not None:

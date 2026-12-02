@@ -28,6 +28,7 @@ from fme.core.step.global_mean_removal import (
     extra_channel_source_field,
 )
 from fme.core.step.multi_call import MultiCallConfig, MultiCallStep, MultiCallStepConfig
+from fme.core.step.network_input_transform import NetworkInputTransformConfig
 from fme.core.step.output import StepOutput
 from fme.core.step.secondary_decoder import SecondaryDecoderConfig
 from fme.core.step.secondary_module import SecondaryModuleStepConfig
@@ -2510,3 +2511,54 @@ def test_multi_call_loss_scaling_follows_wrapped_residual_names():
     # each variant matches its base variable's convention
     assert stds["a_double"] == pytest.approx(res_stds["a"])
     assert stds["b_double"] == pytest.approx(field_stds["b"])
+
+
+def _network_input_transform_step(transforms: list[NetworkInputTransformConfig]):
+    normalization = get_network_and_loss_normalization_config(
+        names=["forcing_shared", "forcing_rad", "diagnostic_main"]
+    )
+    selector = StepSelector(
+        type="single_module",
+        config=dataclasses.asdict(
+            SingleModuleStepConfig(
+                builder=ModuleSelector(
+                    type="SphericalFourierNeuralOperatorNet",
+                    config={"scale_factor": 1, "embed_dim": 4, "num_layers": 2},
+                ),
+                in_names=["forcing_shared", "forcing_rad"],
+                out_names=["diagnostic_main"],
+                normalization=normalization,
+                network_input_transforms=transforms,
+            ),
+        ),
+    )
+    torch.manual_seed(0)
+    return get_step(selector, DEFAULT_IMG_SHAPE)
+
+
+def _diagnostic_for(step: StepABC, forcing_rad_value: float) -> torch.Tensor:
+    torch.manual_seed(1)
+    input_data = get_tensor_dict(["forcing_shared"], DEFAULT_IMG_SHAPE, 2)
+    input_data["forcing_rad"] = torch.full_like(
+        input_data["forcing_shared"], forcing_rad_value
+    )
+    args = StepArgs(input=input_data, next_step_input_data={}, labels=None)
+    return step.step(args).output["diagnostic_main"]
+
+
+def test_constant_network_input_transform_removes_the_input():
+    removed = _network_input_transform_step(
+        [NetworkInputTransformConfig("forcing_rad", "constant")]
+    )
+    torch.testing.assert_close(
+        _diagnostic_for(removed, 0.2), _diagnostic_for(removed, 3.0)
+    )
+    kept = _network_input_transform_step([])
+    assert not torch.allclose(_diagnostic_for(kept, 0.2), _diagnostic_for(kept, 3.0))
+
+
+def test_network_input_transform_name_is_validated():
+    with pytest.raises(ValueError, match="not in in_names"):
+        _network_input_transform_step(
+            [NetworkInputTransformConfig("missing", "constant")]
+        )
