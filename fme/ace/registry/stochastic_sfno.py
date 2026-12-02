@@ -285,6 +285,10 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             network uses it. 1.0 (default) leaves the noise unchanged. For an
             existing checkpoint, set it at inference through
             ``StepperOverrideConfig.noise_scale``.
+        big_skip_excluded_channels: Input channel indices (positions in the
+            step's in_names) removed from the big skip connection: their
+            skip copy is set to zero, the normalized mean, so they reach the
+            decoder only through the encoder and the blocks.
     """
 
     filter_type: Literal["linear", "makani-linear"] = "linear"
@@ -319,6 +323,7 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
     spectral_ratio: float = 1.0
     clip_latent_global_means: bool = False
     noise_scale: float = 1.0
+    big_skip_excluded_channels: list[int] = dataclasses.field(default_factory=list)
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -397,6 +402,7 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             filter_preserves_global_mean=self.filter_preserves_global_mean,
             spectral_ratio=self.spectral_ratio,
             clip_latent_global_means=self.clip_latent_global_means,
+            big_skip_excluded_channels=list(self.big_skip_excluded_channels),
         )
         sfno_net = get_lat_lon_sfnonet(
             params=sfno_config,

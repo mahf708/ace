@@ -105,6 +105,11 @@ class SFNONetConfig:
             inside it). The envelope is reset at the start of each training
             epoch (lazily, on the next training-mode forward) via
             ``request_latent_global_mean_envelope_reset``.
+        big_skip_excluded_channels: Input channel indices whose big-skip copy
+            is replaced by zero before it reaches the decoder (zero is the
+            normalized mean of a standard-normalized input), so these inputs
+            reach the decoder only through the encoder and blocks. Requires
+            big_skip.
     """
 
     embed_dim: int = 256
@@ -135,8 +140,18 @@ class SFNONetConfig:
     filter_preserves_global_mean: bool = False
     spectral_ratio: float = 1.0
     clip_latent_global_means: bool = False
+    big_skip_excluded_channels: list[int] = dataclasses.field(default_factory=list)
 
     def __post_init__(self):
+        if len(self.big_skip_excluded_channels) > 0 and not self.big_skip:
+            raise ValueError("big_skip_excluded_channels requires big_skip")
+        if len(set(self.big_skip_excluded_channels)) != len(
+            self.big_skip_excluded_channels
+        ) or any(c < 0 for c in self.big_skip_excluded_channels):
+            raise ValueError(
+                "big_skip_excluded_channels must be unique non-negative indices, "
+                f"got {self.big_skip_excluded_channels}"
+            )
         validate_spectral_ratio(
             self.spectral_ratio,
             self.embed_dim,
@@ -729,6 +744,20 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
             )
         else:
             self.norm_big_skip = NoLayerNorm()
+        excluded = list(params.big_skip_excluded_channels)
+        if any(c >= in_chans for c in excluded):
+            raise ValueError(
+                f"big_skip_excluded_channels {excluded} out of range for "
+                f"{in_chans} input channels"
+            )
+        self._big_skip_mask: torch.Tensor | None
+        if len(excluded) > 0:
+            mask = torch.ones(1, in_chans, 1, 1)
+            mask[:, excluded] = 0.0
+            # not persistent: checkpoints keep their keys, with or without it
+            self.register_buffer("_big_skip_mask", mask, persistent=False)
+        else:
+            self._big_skip_mask = None
 
         self._clip_latent_global_means = params.clip_latent_global_means
         if self._clip_latent_global_means:
@@ -775,6 +804,8 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
         if self.big_skip:
             residual = self.residual_filter_up(self.residual_filter_down(x))
             residual = self.norm_big_skip(residual, context=context)
+            if self._big_skip_mask is not None:
+                residual = residual * self._big_skip_mask
 
         if self.checkpointing >= 1:
             x = checkpoint(self.encoder, x, use_reentrant=False)

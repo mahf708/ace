@@ -12,6 +12,7 @@ from fme.ace.registry.stochastic_sfno import (
 )
 from fme.core.device import get_device
 from fme.core.models.conditional_sfno.layers import Context
+from fme.core.testing import get_dataset_info
 
 
 @pytest.mark.parametrize("nlat, nlon", [(8, 16), (64, 128)])
@@ -131,3 +132,58 @@ def test_set_noise_scale_updates_nested_models():
 def test_builder_rejects_negative_noise_scale():
     with pytest.raises(ValueError, match="noise_scale"):
         NoiseConditionedSFNOBuilder(noise_scale=-1.0)
+
+
+def _small_noise_conditioned_sfno(big_skip_excluded_channels: list[int]):
+    torch.manual_seed(0)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8,
+        noise_embed_dim=4,
+        num_layers=1,
+        big_skip_excluded_channels=big_skip_excluded_channels,
+    )
+    return builder.build(
+        n_in_channels=3,
+        n_out_channels=2,
+        dataset_info=get_dataset_info(img_shape=(8, 16)),
+    )
+
+
+def _call_with_seed(model: torch.nn.Module, x: torch.Tensor) -> torch.Tensor:
+    torch.manual_seed(1)
+    return model(x)
+
+
+def test_big_skip_excluded_channels_equals_zero_decoder_skip_weights():
+    """Excluding an input channel from the big skip is the same as zeroing
+    its column of the decoder's first convolution, and keeps the
+    checkpoint keys, so a warm start loads either way."""
+    excluded = _small_noise_conditioned_sfno([1])
+    assert set(excluded.state_dict()) == set(
+        _small_noise_conditioned_sfno([]).state_dict()
+    )
+    x = torch.randn(2, 3, 8, 16)
+    out_excluded = _call_with_seed(excluded, x)
+    sfno = excluded.conditional_model
+    sfno._big_skip_mask = None  # the same weights with the full skip
+    assert not torch.allclose(out_excluded, _call_with_seed(excluded, x))
+    with torch.no_grad():
+        sfno.decoder[0].weight[:, 8 + 1] = 0.0  # embed_dim + channel
+    torch.testing.assert_close(out_excluded, _call_with_seed(excluded, x))
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"big_skip_excluded_channels": [0, 0]}, "unique"),
+        ({"big_skip_excluded_channels": [-1]}, "non-negative"),
+        ({"big_skip_excluded_channels": [0], "big_skip": False}, "requires big_skip"),
+    ],
+)
+def test_big_skip_excluded_channels_is_validated(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        NoiseConditionedSFNOBuilder(**kwargs).build(
+            n_in_channels=3,
+            n_out_channels=2,
+            dataset_info=get_dataset_info(img_shape=(8, 16)),
+        )
