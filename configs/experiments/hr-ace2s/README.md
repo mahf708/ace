@@ -35,6 +35,33 @@ load in serial and unsharded runs.
   40 GB cards. The config's 8 ICs allow 4 or 8 replicas; 16 need 16 ICs.
 - One run cannot span two Slurm jobs, so all nodes come from one allocation.
 
+## Coupled historical run (EAM tape h6)
+
+`scripts/make_hist_config.py` writes the same training setup for a coupled
+historical HR case, e.g. `v3.HR.hist-1950_0035`. Put its
+`CASE.eam.h6.YYYY-MM.nc` files in one directory, then:
+
+1. Validate the case with `/lcrc/group/e3sm/ac.ngmahfouz/fme-hr-validation`.
+   The generator refuses EAM failures, gaps and months that were not scanned.
+2. Compute stats on the training months only:
+   `python scripts/compute_stats.py partial --data-dir DIR --pattern 'CASE.eam.h6.*.nc' --start YYYYMM --stop YYYYMM --stride 5 --out-dir STATS`,
+   then `combine` with the same `--data-dir` and `--out-dir`. A stride coprime
+   to 12, such as 5, samples every calendar month.
+3. `python scripts/make_hist_config.py --data-dir DIR --case CASE --stats-dir STATS --validation OUT --out config-train-hr-hist.yaml`
+4. Submit with `CONFIG=$PWD/config-train-hr-hist.yaml RUN=<name> sbatch ...`.
+
+The last three complete years are held out (one validation, two test), and the
+first month is skipped. `--co2` adds CO2 as an input. It is off by default,
+since over 10-20 transient years CO2 only encodes the date.
+
+### Smoke test on LCRC Swing
+
+`swing/` holds the PBS jobs of the first test on `v3.HR.hist-1950_0035`, with
+that case's paths filled in: `stage.pbs` copies the archived EAM files of
+1950-1955 to scratch, `prep.pbs` computes the stats and writes the config, and
+`train.pbs` trains on one 4x1 group (4 A100-40GB). `shorten.py` cuts the config
+to two epochs of two months: it tests the pipeline, not the skill.
+
 ## Requirements
 
 - A venv with fme's dependencies: `<repo>/.venv`, or set `FME_VENV`.

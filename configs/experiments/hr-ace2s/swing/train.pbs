@@ -1,0 +1,17 @@
+#!/bin/bash
+# One 4x1 spatial group on 4 A100-40GB of one Swing node (one data-parallel replica).
+# qsub -v CONFIG=...,EXPDIR=... swing/train.pbs ; resubmit to resume from the last checkpoint.
+#PBS -A E3SM
+#PBS -q backfill
+#PBS -N hist-train
+#PBS -l select=1:ngpus=4:ncpus=64:mem=240gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/
+set -eu
+export ACE_REPO=/lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist FME_VENV=/home/ac.ngmahfouz/ace/.venv; source /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist/configs/experiments/hr-ace2s/scripts/env.sh
+export FME_DISTRIBUTED_BACKEND=model FME_DISTRIBUTED_H=4 FME_DISTRIBUTED_W=1 FME_DIST_TIMEOUT_MINUTES=60
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True OMP_NUM_THREADS=8
+cd /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | sort | uniq -c
+nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader -l 60 > $EXPDIR-gpu.log & 
+torchrun --standalone --nproc-per-node 4 -m fme.ace.train "$CONFIG" --override experiment_dir="$EXPDIR" train_loader.batch_size=1 validation.loader.batch_size=1 checkpoint_every_n_batches=100
