@@ -15,6 +15,10 @@ from torch import nn
 from fme.ace.data_loading.batch_data import BatchData, PairedData, PrognosticState
 from fme.ace.registry.stochastic_sfno import set_noise_scale
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
+from fme.ace.stepper.channel_weights import (
+    DynamicChannelWeights,
+    DynamicChannelWeightsConfig,
+)
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig
 from fme.ace.stepper.forcing_jitter import (
     ForcingJitterConfig,
@@ -1742,6 +1746,10 @@ class TrainStepperConfig:
         forcing_jitter: Multiplicative jitters of forcings' network inputs,
             drawn per training sample and held over its rollout window (see
             ``ForcingJitterConfig``). Not applied in validation or inference.
+        dynamic_channel_weights: If given, weight each channel of the training
+            loss by the inverse of its recent error (see
+            ``DynamicChannelWeightsConfig``). The training loss is then not
+            comparable with that of runs without it; the validation loss is.
         prescribe_sst_in_loss_target: Whether to blend the sea surface
             temperature into the loss target's surface temperature as each
             step blends it into its output, from the target time's SST and
@@ -1773,8 +1781,13 @@ class TrainStepperConfig:
     corrector_loss: CorrectorLossConfig | None = None
     prescribe_sst_in_loss_target: bool = False
     forcing_jitter: list[ForcingJitterConfig] = dataclasses.field(default_factory=list)
+    dynamic_channel_weights: DynamicChannelWeightsConfig | None = None
 
     def __post_init__(self):
+        if self.dynamic_channel_weights is not None and self.loss.weights:
+            raise ValueError(
+                "dynamic_channel_weights cannot be combined with loss.weights."
+            )
         names = [c.name for c in self.forcing_jitter]
         if len(set(names)) != len(names):
             raise ValueError(f"forcing_jitter names must be unique, got {names}")
@@ -1865,6 +1878,9 @@ class TrainStepperConfig:
         )
 
 
+_CHANNEL_WEIGHTS_KEY = "dynamic_channel_weights"
+
+
 def _finalize_per_channel_losses(
     weighted_sums: dict[str, torch.Tensor],
     total_counts: dict[str, int],
@@ -1946,6 +1962,12 @@ class TrainStepper(
             self._stepper.build_loss(config.loss),
             self._stepper.build_corrector_loss(config.corrector_loss),
         )
+        self._channel_weights: DynamicChannelWeights | None = None
+        if config.dynamic_channel_weights is not None:
+            self._channel_weights = config.dynamic_channel_weights.build(
+                self._stepper.loss_names
+            )
+        self._first_step_losses: dict[str, torch.Tensor] | None = None
 
     def train_on_batch(
         self,
@@ -2006,6 +2028,10 @@ class TrainStepper(
             optimization.accumulate_loss(regularizer_loss)
         metrics["loss"] = optimization.get_accumulated_loss().detach()
         optimization.step_weights()
+        if self._training and self._channel_weights is not None:
+            assert self._first_step_losses is not None
+            self._channel_weights.update(self._first_step_losses)
+            self._first_step_losses = None
         for name, value in self._stepper.learned_corrector_values().items():
             metrics[f"corrector/{name}"] = value
 
@@ -2132,6 +2158,20 @@ class TrainStepper(
         )
         step_total_loss = step_loss.total()
         metrics[f"loss_step_{step}"] = step_total_loss.detach()
+        if self._training and self._channel_weights is not None:
+            if data_mask is not None:
+                raise NotImplementedError(
+                    "dynamic_channel_weights does not support a data mask."
+                )
+            losses = {k: v.loss for k, v in step_loss.get_channel_losses().items()}
+            if step == 0:
+                self._first_step_losses = {k: v.detach() for k, v in losses.items()}
+            # replace the main term's plain channel mean, keeping any penalty
+            step_total_loss = (
+                step_total_loss
+                - step_loss.main.total()
+                + self._channel_weights.weighted_mean(losses)
+            )
         if optimize:
             per_ch = step_loss.get_channel_losses()
             for k, v in per_ch.items():
@@ -2153,9 +2193,14 @@ class TrainStepper(
         self._stepper.update_training_history(training_job)
 
     def get_state(self) -> dict[str, Any]:
-        return self._stepper.get_state()
+        state = self._stepper.get_state()
+        if self._channel_weights is not None:
+            state = {**state, _CHANNEL_WEIGHTS_KEY: self._channel_weights.get_state()}
+        return state
 
     def load_state(self, state: dict[str, Any]) -> None:
+        if self._channel_weights is not None and _CHANNEL_WEIGHTS_KEY in state:
+            self._channel_weights.load_state(state[_CHANNEL_WEIGHTS_KEY])
         self._stepper.load_state(state)
 
     def get_base_weights(self):

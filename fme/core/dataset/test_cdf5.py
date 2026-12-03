@@ -5,11 +5,19 @@ import pickle
 import netCDF4
 import numpy as np
 import pytest
+import torch
 import xarray as xr
 from xarray.coding.times import CFDatetimeCoder
 
 from fme.core.dataset import cdf5
 from fme.core.dataset.cdf5 import CDF5BackendEntrypoint, get_xarray_engine
+from fme.core.dataset.schedule import IntSchedule
+from fme.core.dataset.testing import (
+    TILE_TEST_TIME_DEPENDENT_NAMES,
+    TILE_TEST_TIME_INVARIANT_NAMES,
+    write_tile_test_files,
+)
+from fme.core.dataset.xarray import XarrayDataConfig
 
 N_LAT, N_LON, N_LEVEL, N_CHARS = 3, 5, 2, 4
 CDF5 = "NETCDF3_64BIT_DATA"
@@ -258,3 +266,26 @@ def test_forked_child_reads_with_its_own_descriptor(tmp_path):
         # the parent's descriptor still works after the child exits
         np.testing.assert_array_equal(ds["PS"].isel(time=[1, 3]).values, expected)
     file.close()
+
+
+def test_read_threads_match_serial(tmp_path):
+    path = write_tile_test_files(tmp_path / "data", "NETCDF3_64BIT_DATA")
+    names = [*TILE_TEST_TIME_DEPENDENT_NAMES, *TILE_TEST_TIME_INVARIANT_NAMES]
+    samples = []
+    for read_threads in (1, 4):
+        config = XarrayDataConfig(
+            data_path=str(path), engine="cdf5", read_threads=read_threads
+        )
+        dataset, _ = config.build(names, IntSchedule.from_constant(3))
+        samples.append([dataset[i][0] for i in range(len(dataset))])
+    for serial, threaded in zip(*samples, strict=True):
+        assert set(serial) == set(threaded) == set(names)
+        for name in names:
+            torch.testing.assert_close(
+                threaded[name], serial[name], rtol=0, atol=0, equal_nan=True
+            )
+
+
+def test_read_threads_require_cdf5(tmp_path):
+    with pytest.raises(ValueError, match="cdf5"):
+        XarrayDataConfig(data_path=str(tmp_path), engine="netcdf4", read_threads=2)

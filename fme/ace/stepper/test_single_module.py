@@ -29,6 +29,7 @@ from fme.ace.inference.test_evaluator import (
     validate_stepper_ocean,
 )
 from fme.ace.registry.sfno import SphericalFourierNeuralOperatorBuilder
+from fme.ace.stepper.channel_weights import DynamicChannelWeightsConfig
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig, ForcingDeriver
 from fme.ace.stepper.forcing_jitter import ForcingJitterConfig
 from fme.ace.stepper.insolation.config import InsolationConfig, NameConfig, ValueConfig
@@ -4427,3 +4428,73 @@ def test_forcing_jitter_names_unique():
         TrainStepperConfig(
             forcing_jitter=[ForcingJitterConfig(sigma=0.1), ForcingJitterConfig(0.2)]
         )
+
+
+def test_dynamic_channel_weights_in_training():
+    """They change the training loss only, and are saved with the stepper."""
+
+    class Bias(torch.nn.Module):
+        """The identity, off by 1 in the first channel and by 0.1 in the second."""
+
+        def __init__(self):
+            super().__init__()
+            self.bias = torch.nn.Parameter(torch.tensor([1.0, 0.1]))
+
+        def forward(self, x):
+            return x + self.bias[:, None, None]
+
+    names = ["a", "b"]
+    config = StepperConfig(
+        step=StepSelector(
+            type="single_module",
+            config=dataclasses.asdict(
+                SingleModuleStepConfig(
+                    builder=ModuleSelector(type="prebuilt", config={"module": Bias()}),
+                    in_names=names,
+                    out_names=names,
+                    normalization=trivial_network_and_loss_normalization(set(names)),
+                )
+            ),
+        )
+    )
+
+    def build() -> TrainStepper:
+        train_config = TrainStepperConfig(
+            loss=StepLossConfig(type="MSE"),
+            dynamic_channel_weights=DynamicChannelWeightsConfig(window=2),
+        )
+        return train_config.get_train_stepper(config, dataset_info=get_dataset_info())
+
+    stepper = build()
+    data = get_data(names, n_samples=2, n_time=2).data
+    # persistence, so the errors are the biases: losses 1 and 0.01
+    data = BatchData.new_on_device(
+        data={k: v[:, :1].expand(-1, 2, -1, -1).clone() for k, v in data.data.items()},
+        time=data.time,
+        labels=data.labels,
+        epoch=data.epoch,
+    )
+
+    def loss() -> float:
+        return float(stepper.train_on_batch(data, NullOptimization()).metrics["loss"])
+
+    stepper.set_eval()
+    assert loss() == pytest.approx((1.0 + 0.01) / 2, rel=1e-4)
+    stepper.set_train()
+    assert loss() == pytest.approx((1.0 + 0.01) / 2, rel=1e-4)  # weights start at 1
+    # 1 / loss is 1 and 100, limited to a ratio of 20: weights 1 and (1 + 20) / 2
+    assert loss() == pytest.approx((1.0 + 0.01 * 10.5) / 2, rel=1e-3)
+    stepper.set_eval()
+    assert loss() == pytest.approx((1.0 + 0.01) / 2, rel=1e-4)
+
+    state = stepper.get_state()
+    resumed = build()
+    resumed.load_state(state)
+    assert resumed._channel_weights is not None
+    assert stepper._channel_weights is not None
+    for name in names:
+        torch.testing.assert_close(
+            resumed._channel_weights.weights[name],
+            stepper._channel_weights.weights[name],
+        )
+    Stepper.from_state(state)  # inference ignores the weights

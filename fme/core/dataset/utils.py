@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import contextlib
 import dataclasses
 import datetime
@@ -189,15 +190,25 @@ def _load_all_variables_zarr_async(
 
 
 def _load_all_variables(
-    ds: xr.Dataset, variables: Sequence[str], time_slice: slice = SLICE_NONE
+    ds: xr.Dataset,
+    variables: Sequence[str],
+    time_slice: slice = SLICE_NONE,
+    n_threads: int = 1,
 ) -> xr.Dataset:
     """Load data from a variables into memory.
 
     This function leverages xarray's lazy loading to load only the time slice
-    (or chunk[s] for the time slice) of the variables we need.
+    (or chunk[s] for the time slice) of the variables we need. With
+    ``n_threads > 1`` the variables are read concurrently, which needs a
+    thread-safe backend.
     """
     if "time" in ds.dims:
         ds = ds.isel(time=time_slice)
+    if n_threads > 1 and len(variables) > 1:
+        # a pool per call: one kept across a fork of the data loader would hang
+        with concurrent.futures.ThreadPoolExecutor(n_threads) as pool:
+            loaded = pool.map(lambda name: ds[name].variable.load(), variables)
+            return xr.Dataset(dict(zip(variables, loaded)))
     return ds[variables].compute()
 
 
@@ -245,9 +256,10 @@ def load_series_data(
     final_dims: list[str],
     final_shape: list[int],
     fill_nans: FillNaNsConfig | None = None,
+    n_threads: int = 1,
 ):
     time_slice = slice(idx, idx + n_steps)
-    loaded = _load_all_variables(ds, names, time_slice)
+    loaded = _load_all_variables(ds, names, time_slice, n_threads)
     # Fill NaNs after subsetting time slice to avoid triggering loading all
     # data, since we do not use dask.
     if fill_nans is not None:
