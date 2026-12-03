@@ -1,0 +1,13 @@
+#!/bin/bash
+# Copy closed, archived EAM FME files to scratch (read-only on the source). Resumable.
+#PBS -A E3SM
+#PBS -q backfill
+#PBS -N hist-stage
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/
+set -eu
+S=/lcrc/group/e3sm2/ac.jwolfe/E3SMv3_dev/v3.HR.hist-1950_0035/archive/atm/hist
+cd $S; ls v3.HR.hist-1950_0035.eam.h6.195[0-5]-??.nc | xargs -P 2 -I{} rsync -t --whole-file {} /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6/
+n=0; for f in v3.HR.hist-1950_0035.eam.h6.195[0-5]-??.nc; do [ "$(stat -c %s $f)" = "$(stat -c %s /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6/$f)" ]; n=$((n+1)); done; echo "$n files match in size"; [ $n = 72 ]

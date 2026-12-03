@@ -1,0 +1,17 @@
+#!/bin/bash
+# Stats on the training months, then the validated config and a short version of it.
+#PBS -A E3SM
+#PBS -q backfill
+#PBS -N hist-prep
+#PBS -l select=1:ncpus=16:mem=100gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+#PBS -o /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/
+set -eu
+export PYTHONPATH=/lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist OMP_NUM_THREADS=2; P=/home/ac.ngmahfouz/ace/.venv/bin/python; cd /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist/configs/experiments/hr-ace2s
+ST=/lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/stats-195002-195212-stride5
+$P scripts/compute_stats.py partial --data-dir /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6 --pattern 'v3.HR.hist-1950_0035.eam.h6.*.nc' --start 195002 --stop 195301 --stride 5 --procs 7 --out-dir $ST
+$P scripts/compute_stats.py combine --data-dir /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6 --out-dir $ST
+$P scripts/make_hist_config.py --data-dir /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6 --case v3.HR.hist-1950_0035 --stats-dir $ST --validation /lcrc/group/e3sm/ac.ngmahfouz/fme-hr-validation/out/v3.HR.hist-1950_0035-stride5 --out /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/config-full.yaml
+$P swing/shorten.py /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/config-full.yaml /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/config-smoke.yaml
+$P -m fme.ace.validate_config --config_type train /lcrc/globalscratch/ac.ngmahfouz/hr-runs/hist-smoke/config-smoke.yaml
