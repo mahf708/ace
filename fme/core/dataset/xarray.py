@@ -566,6 +566,10 @@ class XarrayDataConfig(DatasetConfigABC):
             data. Defaults to False. Set True for data that flags missing
             points with a fill value (e.g. 1e20 over land), so they load as
             NaN rather than as the fill value, optionally with ``fill_nans``.
+        read_threads: Number of variables to read at once within a sample, for
+            the cdf5 engine. On a parallel filesystem one field at a time is
+            limited by latency; unlike more data workers, threads need no extra
+            shared memory.
         isel: Optional xarray isel arguments to be passed to the dataset. Will
             raise ValueError if time is included here, since the subset argument
             is used specifically for selecting times. Horizontal dimensions are
@@ -603,6 +607,7 @@ class XarrayDataConfig(DatasetConfigABC):
     overwrite: OverwriteConfig = dataclasses.field(default_factory=OverwriteConfig)
     fill_nans: FillNaNsConfig | None = None
     mask_and_scale: bool = False
+    read_threads: int = 1
     combine: Mapping[str, Mapping[str, float]] = dataclasses.field(default_factory=dict)
     isel: Mapping[str, Slice | int] = dataclasses.field(default_factory=dict)
     labels: list[str] | None = None
@@ -682,6 +687,13 @@ class XarrayDataConfig(DatasetConfigABC):
                 "so these entries would silently do nothing. Apply the scaling "
                 "to the combine sources instead."
             )
+        if self.read_threads < 1:
+            raise ValueError(f"read_threads must be >= 1, got {self.read_threads}")
+        if self.read_threads > 1 and self.engine != "cdf5":
+            raise ValueError(
+                "XarrayDataConfig.read_threads > 1 requires engine='cdf5': the "
+                "netCDF4 library is not thread-safe, and zarr reads concurrently."
+            )
         if self.engine == "cdf5" and _get_protocol(self.data_path):
             raise ValueError(
                 "XarrayDataConfig.engine='cdf5' reads local files only, but "
@@ -759,6 +771,7 @@ class XarrayDataset(DatasetABC):
         self.path = config.data_path
         self.file_pattern = config.file_pattern
         self.engine = config.engine
+        self._read_threads = config.read_threads
         self.dtype = config.torch_dtype
         self.spatial_dimensions = config.spatial_dimensions
         self.fill_nans = config.fill_nans
@@ -1317,6 +1330,7 @@ class XarrayDataset(DatasetABC):
                     final_dims=self.dims,
                     final_shape=shape,
                     fill_nans=self.fill_nans,
+                    n_threads=self._read_threads,
                 )
                 ds.close()
                 del ds

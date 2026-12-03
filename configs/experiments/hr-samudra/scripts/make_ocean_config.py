@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 """Write the HR Samudra config from `segments.json` (see prepare_ocean.py).
 
-The model, loss, forcings, masking and corrector are the LR historical ocean
-baseline's (E11 of e3sm_hist_v20260812); the differences are the grid, the data
-and one sample per GPU. Splits: the last complete year and the one before are
+The model, masking and corrector are the LR historical ocean baseline's (E11 of
+e3sm_hist_v20260812) at 0.25 deg, with one sample per GPU. The ocean is forced with
+the atmosphere's own 5-day-mean fluxes if prepare_fluxes.py was run, which is what
+the coupler delivers, and else with the fluxes MPAS received. Splits: the last
+complete year and the one before are
 held out for testing, the year before them is validation, and the rest train.
 
     python make_ocean_config.py PREPARED_DIR STATS_DIR OUT.yaml [--epochs 150]
@@ -29,6 +31,32 @@ FORCING = (
 ).split()
 
 
+MPAS_FLUXES = {  # what MPAS receives, under the atmosphere's names and signs
+    "rename": {
+        "windStressZonal": "TAUX",
+        "windStressMeridional": "TAUY",
+        "shortWaveHeatFlux": "FSNS",
+        "longWaveHeatFluxDown": "FLDS",
+        "longWaveHeatFluxUp": "FLUS",
+        "latentHeatFlux": "LHFLX",
+        "sensibleHeatFlux": "SHFLX",
+        "snowFlux": "frozen_precipitation_rate",
+    },
+    "overwrite": {
+        "multiply_scalar": {
+            k: -1.0 for k in ("TAUX", "TAUY", "FLUS", "LHFLX", "SHFLX")
+        },
+        "add_scalar": {"sst": 273.15},
+    },
+    "combine": {
+        "surface_precipitation_rate": {
+            "rainFlux": 1.0,
+            "frozen_precipitation_rate": 1.0,
+        }
+    },
+}
+
+
 def stream(directory: str, pattern: str, window: dict | None, **extra) -> dict:
     out = {"data_path": directory, "file_pattern": pattern, **extra}
     if window is not None:
@@ -36,10 +64,17 @@ def stream(directory: str, pattern: str, window: dict | None, **extra) -> dict:
     return out
 
 
-def merged(segment: dict, case: str, window: dict | None) -> list[dict]:
+def merged(
+    segment: dict, case: str, window: dict | None, eam_fluxes: bool
+) -> list[dict]:
     d = segment["dir"]
-    cdf5 = {"engine": "cdf5", "mask_and_scale": True}
-    return [
+    # several fields at once: one at a time is limited by the filesystem's latency
+    cdf5 = {"engine": "cdf5", "mask_and_scale": True, "read_threads": 8}
+    if eam_fluxes:
+        fluxes = {"overwrite": {"add_scalar": {"sst": 273.15}}}
+    else:
+        fluxes = MPAS_FLUXES
+    streams = [
         stream(
             f"{d}/depth",
             f"{case}.mpaso.hist.am.fmeDepthCoarsening.*.nc",
@@ -51,28 +86,7 @@ def merged(segment: dict, case: str, window: dict | None) -> list[dict]:
             f"{case}.mpaso.hist.am.fmeDerivedFields.*.nc",
             window,
             **cdf5,
-            rename={
-                "windStressZonal": "TAUX",
-                "windStressMeridional": "TAUY",
-                "shortWaveHeatFlux": "FSNS",
-                "longWaveHeatFluxDown": "FLDS",
-                "longWaveHeatFluxUp": "FLUS",
-                "latentHeatFlux": "LHFLX",
-                "sensibleHeatFlux": "SHFLX",
-                "snowFlux": "frozen_precipitation_rate",
-            },
-            overwrite={
-                "multiply_scalar": {
-                    k: -1.0 for k in ("TAUX", "TAUY", "FLUS", "LHFLX", "SHFLX")
-                },
-                "add_scalar": {"sst": 273.15},
-            },
-            combine={
-                "surface_precipitation_rate": {
-                    "rainFlux": 1.0,
-                    "frozen_precipitation_rate": 1.0,
-                }
-            },
+            **fluxes,
         ),
         stream(
             f"{d}/ice",
@@ -83,6 +97,10 @@ def merged(segment: dict, case: str, window: dict | None) -> list[dict]:
         ),
         stream(f"{d}/aux", "landfrac5d.*.nc", window),
     ]
+    if eam_fluxes:
+        flux = {"engine": "cdf5", "read_threads": 8}
+        streams.append(stream(f"{d}/flux", "flux5d.*.nc", window, **flux))
+    return streams
 
 
 def rollout_starts(
@@ -116,10 +134,17 @@ def main():
     p.add_argument("stats", type=pathlib.Path)
     p.add_argument("out", type=pathlib.Path)
     p.add_argument("--epochs", type=int, default=150)
+    p.add_argument(
+        "--samudra2",
+        action="store_true",
+        help="dynamic channel weights, bfloat16, a seam-free upsampling and the "
+        "optimizer of Samudra 2 (arXiv:2606.02610)",
+    )
     p.add_argument("--batch-size", type=int, default=4, help="one sample per GPU")
     args = p.parse_args()
     meta = json.loads((args.prepared / "segments.json").read_text())
     case, segments = meta["case"], meta["segments"]
+    eam = meta.get("forcing") == "eam"
     last = segments[-1]
     # the year ending in the last segment is complete if it reaches 27 December
     year = int(last["stop"][:4]) - (last["stop"][5:10] < "12-27")
@@ -135,8 +160,10 @@ def main():
     for s in segments:
         if s["start"] < train_stop:
             stop = min(s["stop"], train_stop)
-            parts.append(merged(s, case, {"start_time": s["start"], "stop_time": stop}))
-    train = [{"concat": [part[i] for part in parts]} for i in range(4)]
+            parts.append(
+                merged(s, case, {"start_time": s["start"], "stop_time": stop}, eam)
+            )
+    train = [{"concat": [part[i] for part in parts]} for i in range(len(parts[0]))]
     starts = rollout_starts(last["start"], train_stop, n=max(args.batch_size, 2))
     config = {
         "experiment_dir": "OVERRIDE_ME",
@@ -144,7 +171,8 @@ def main():
         "save_per_epoch_diagnostics": False,
         "seed": 1,
         "validate_using_ema": True,
-        "ema": {"decay": 0.999},
+        # ramped: at a fixed 0.999 a short run's average is still the random start
+        "ema": {"decay": 0.999, "faster_decay_at_start": True},
         "max_epochs": args.epochs,
         "checkpoint_save_epochs": {"step": 10},
         "ema_checkpoint_save_epochs": {"step": 10},
@@ -157,7 +185,7 @@ def main():
                 "forward_steps_in_memory": 1,
                 "loader": {
                     "start_indices": {"times": starts},
-                    "dataset": {"merge": merged(last, case, None)},
+                    "dataset": {"merge": merged(last, case, None, eam)},
                     "num_data_workers": 1,
                 },
             }
@@ -181,7 +209,7 @@ def main():
                 "batch_size": args.batch_size,
                 "num_data_workers": 2,
                 "prefetch_factor": 1,
-                "dataset": {"merge": merged(last, case, val_window)},
+                "dataset": {"merge": merged(last, case, val_window, eam)},
             },
             "aggregator": {
                 "snapshot": {"enabled": False},
@@ -250,10 +278,29 @@ def main():
             },
         },
     }
+    if args.samudra2:
+        builder = config["stepper"]["step"]["config"]["builder"]["config"]
+        builder["zonally_periodic_upsample"] = True
+        config["stepper_training"]["dynamic_channel_weights"] = {
+            "window": 25,
+            "max_ratio": 20.0,
+        }
+        config["optimization"].update(
+            enable_automatic_mixed_precision=True,
+            lr=0.0006,
+            optimizer_type="Adam",
+            kwargs={"fused": True},
+            max_grad_norm=1.0,
+            scheduler={
+                "type": "CosineAnnealingLR",
+                "kwargs": {"T_max": args.epochs},
+            },
+        )
     header = (
         f"# Generated by scripts/make_ocean_config.py from {args.prepared}.\n"
         f"# {case}: train {segments[0]['start'][:10]} .. {train_stop[:10]} in "
-        f"{len(parts)} gap-free segment(s), validation {val}, test {val + 1}-{year}.\n"
+        f"{len(parts)} gap-free segment(s), "
+        f"{'EAM' if eam else 'MPAS'} fluxes, validation {val}, test {val + 1}-{year}.\n"
     )
     args.out.write_text(header + yaml.safe_dump(copy.deepcopy(config), sort_keys=False))
     print(header, "inference starts:", starts)
