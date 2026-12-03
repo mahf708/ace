@@ -14,9 +14,10 @@ expansion factor of Samudra 2.
    trained on those: they differ under sea ice and at coasts, and this branch's
    coupler has no correction for it.
 3. `scripts/make_ocean_config.py PREPARED STATS OUT.yaml` writes the config. It
-   holds out the last three complete years: one validation, two test. `--samudra2`
-   adds the dynamic channel weights, bfloat16, seam-free upsampling and optimizer of
-   Samudra 2 (arXiv:2606.02610).
+   holds out the last three complete years: one validation, two test. It
+   uses the recipe of Samudra 2 (arXiv:2606.02610): dynamic channel weights, bfloat16,
+   seam-free upsampling, Adam at 6e-4 with a cosine decay and clipping. `--lr-recipe`
+   keeps the LR baseline's loss and optimizer.
 4. `scripts/ocean_stats.py OUT.yaml STATS` computes the normalization through
    the training loader. Training years only.
 5. `torchrun --nproc-per-node 4 -m fme.ace.train OUT.yaml --override experiment_dir=DIR`
@@ -31,3 +32,13 @@ a trained emulator, and it used the MPAS fluxes.
 
 Loading: one field at a time, a sample takes about 12 s on LCRC scratch, so the config
 reads 8 fields at once (`read_threads`).
+
+Comparison on LCRC Swing (2026-12-03): 10 epochs on 1953-07 to 1956, one seed, forecasts
+from within the training years.
+
+| | LR recipe | Samudra 2 recipe |
+|---|---|---|
+| validation loss (1957, unweighted) | 1.51 | 0.61 |
+| one-year forecast error | 0.56 | 0.26 |
+| minutes per epoch, 4 A100-40GB | 17 | 11.5 |
+| peak GPU memory | 40.4 GB | 29.2 GB |
