@@ -135,10 +135,10 @@ def main():
     p.add_argument("out", type=pathlib.Path)
     p.add_argument("--epochs", type=int, default=150)
     p.add_argument(
-        "--samudra2",
+        "--lr-recipe",
         action="store_true",
-        help="dynamic channel weights, bfloat16, a seam-free upsampling and the "
-        "optimizer of Samudra 2 (arXiv:2606.02610)",
+        help="train with the LR baseline's MSE loss, precision and optimizer instead "
+        "of those of Samudra 2 (arXiv:2606.02610), for comparison only",
     )
     p.add_argument("--batch-size", type=int, default=4, help="one sample per GPU")
     args = p.parse_args()
@@ -278,7 +278,7 @@ def main():
             },
         },
     }
-    if args.samudra2:
+    if not args.lr_recipe:
         builder = config["stepper"]["step"]["config"]["builder"]["config"]
         builder["zonally_periodic_upsample"] = True
         config["stepper_training"]["dynamic_channel_weights"] = {
