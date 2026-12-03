@@ -1,0 +1,23 @@
+#!/bin/bash
+# Pipeline test of the HR Samudra ocean on 4 A100-40GB of one Swing node: three epochs
+# on a few years, with one month left out on purpose to exercise the gap handling.
+#PBS -A E3SM
+#PBS -q backfill
+#PBS -N samudra-test
+#PBS -l select=1:ngpus=4:ncpus=64:mem=300gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+#PBS -o /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/test.out
+set -eu
+export PYTHONPATH=/lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist OMP_NUM_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; export PATH=/home/ac.ngmahfouz/ace/.venv/bin:$PATH; cd /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist
+python /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist/configs/experiments/hr-samudra/scripts/prepare_ocean.py --case v3.HR.hist-1950_0035 --depth /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/depth-gap --derived /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/derived --ice /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/ice --eam-file /lcrc/globalscratch/ac.ngmahfouz/hr-data/v3.HR.hist-1950_0035/eam.h6/v3.HR.hist-1950_0035.eam.h6.1950-02.nc --out /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/prep
+python /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist/configs/experiments/hr-samudra/scripts/make_ocean_config.py /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/prep /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/stats /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config.yaml --epochs 3
+[ -f /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/stats/scaling-full-field.nc ] || python /lcrc/globalscratch/ac.ngmahfouz/ace-hr-hist/configs/experiments/hr-samudra/scripts/ocean_stats.py /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config.yaml /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/stats --stride 4 --workers 12
+python -m fme.ace.validate_config --config_type train /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config.yaml
+df -h /dev/shm | tail -1; nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader -l 30 > /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/run-gpu.log &
+python - <<'Y'
+import yaml
+c=yaml.safe_load(open('/lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config.yaml')); c['inference'][0]['epochs']={'start':2,'step':1}; yaml.safe_dump(c,open('/lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config-test.yaml','w'),sort_keys=False)
+Y
+torchrun --standalone --nproc-per-node 4 -m fme.ace.train /lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/config-test.yaml --override experiment_dir=/lcrc/globalscratch/ac.ngmahfouz/hr-runs/samudra-test/run
+echo TESTDONE
