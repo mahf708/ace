@@ -35,6 +35,8 @@ from ._gloo_patch import patch_gloo_alltoall
 from .base import DistributedBackend
 from .external.pnd_manager import DistributedManager
 from .non_distributed import DummyWrapper
+from .parameter_sharding import ParameterShard, named_parameter_shards
+from .sht import InverseRealSHT, RealSHT
 from .torch_distributed import _gather_irregular, _rank_metadata_from_env
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,93 @@ def _check_world_size_divisible(world_size: int, spatial_size: int) -> None:
             f"world_size must be divisible by h_size * w_size, "
             f"got world_size={world_size} and h*w={spatial_size}"
         )
+
+
+def _all_reduce_any_device(
+    tensor: torch.Tensor,
+    op: torch.distributed.ReduceOp.RedOpType = torch.distributed.ReduceOp.SUM,
+    group: torch.distributed.ProcessGroup | None = None,
+) -> torch.Tensor:
+    """In-place all-reduce that also accepts CPU tensors under NCCL.
+
+    Some aggregators (e.g. video) keep their accumulators on the CPU. Under
+    the spatial backend the world always has more than one rank, so their
+    data-group reductions reach NCCL even with a single data replica, and NCCL
+    rejects CPU tensors ("No backend type associated with device type cpu").
+    """
+    if (
+        tensor.device.type == "cpu"
+        and torch.distributed.get_backend(group) == torch.distributed.Backend.NCCL
+    ):
+        on_device = tensor.to(torch.device("cuda", torch.cuda.current_device()))
+        torch.distributed.all_reduce(on_device, op=op, group=group)
+        tensor.copy_(on_device)
+        return tensor
+    torch.distributed.all_reduce(tensor, op=op, group=group)
+    return tensor
+
+
+def _sum_spatial_mean_data_hook(data_size: int):
+    """DDP comm hook: all-reduce SUM over the world, divided by ``data_size``.
+
+    DDP's default hook divides by the size of its process group (the whole
+    world here), which would average over tiles as well; tiles hold disjoint
+    pieces of the same sample, so their gradients must be summed instead.
+    """
+
+    # no annotation on `bucket`: under `from __future__ import annotations` it
+    # is a string, which DDP's signature check rejects
+    def hook(state, bucket):
+        buffer = bucket.buffer()
+        buffer.div_(data_size)
+        fut = torch.distributed.all_reduce(buffer, async_op=True).get_future()
+        return fut.then(lambda f: f.value()[0])
+
+    return hook
+
+
+def _ddp_ignore_names(names: set[str]) -> list[str]:
+    """Parameter names for DDP to ignore. Part of DDP spells the root
+    module's own parameters with a leading dot, part without.
+    """
+    return sorted(names | {f".{name}" for name in names if "." not in name})
+
+
+def _register_reduce_hooks(
+    params: list[nn.Parameter], group: torch.distributed.ProcessGroup, divisor: int
+) -> None:
+    """Sum the gradients of ``params`` over ``group``, divided by
+    ``divisor``, in every backward.
+
+    For spatially sharded parameters (DDP over the world cannot handle them:
+    their shapes and values differ between spatial ranks): ``group`` holds
+    the ranks with the same slice, its data-parallel replicas and any spatial
+    ranks the slice is replicated over, and ``divisor`` is the data-parallel
+    size. Each all-reduce starts as soon as the parameter's gradient is
+    accumulated, overlapping the rest of the backward pass, and the backward
+    pass waits for all of them before it returns, as DDP's does. Like the DDP
+    sync, it assumes one backward pass per optimizer step.
+    """
+    pending: list[Any] = []
+
+    def wait_for_all():
+        for work in pending:
+            work.wait()
+        pending.clear()
+
+    def hook(param: torch.Tensor) -> None:
+        assert param.grad is not None
+        if divisor != 1:
+            param.grad.div_(divisor)
+        pending.append(
+            torch.distributed.all_reduce(param.grad, group=group, async_op=True)
+        )
+        # queued by every hook, not only the first of a backward: one that
+        # raised drops its callbacks and leaves `pending` non-empty
+        torch.autograd.Variable._execution_engine.queue_callback(wait_for_all)
+
+    for param in params:
+        param.register_post_accumulate_grad_hook(hook)
 
 
 class _AutogradAllReduce(torch.autograd.Function):
@@ -78,6 +167,32 @@ class _AutogradAllReduce(torch.autograd.Function):
         return grad_output, None
 
 
+class _AutogradAllReduceShared(torch.autograd.Function):
+    """All-reduce (sum) whose backward is also an all-reduce (sum).
+
+    For a reduction used *inside* the graph (e.g. a global mean the corrector
+    applies back to each tile): every rank's downstream graph holds only its
+    tile's share of the objective, so the gradient w.r.t. the replicated
+    reduced value must be summed over the spatial group before flowing back
+    into each rank's local inputs. The identity backward of
+    ``_AutogradAllReduce`` is only right when the downstream graph is
+    replicated, i.e. for the final loss reduction.
+    """
+
+    @staticmethod
+    def forward(ctx, input, group):
+        ctx.group = group
+        output = input.clone()
+        torch.distributed.all_reduce(output, group=group)
+        return output
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        grad = grad_output.contiguous().clone()
+        torch.distributed.all_reduce(grad, group=ctx.group)
+        return grad, None
+
+
 class ModelTorchDistributed(DistributedBackend):
     """Distributed backend with spatial model parallelism.
 
@@ -101,6 +216,7 @@ class ModelTorchDistributed(DistributedBackend):
         verbose: bool = False,
     ):
         spatial_size = h_size * w_size
+        self._cached_spatial_group_coords: list[tuple[int, int]] | None = None
         if in_dataloader_worker():
             self._rank, self._world_size = _rank_metadata_from_env()
             _check_world_size_divisible(self._world_size, spatial_size)
@@ -275,21 +391,21 @@ class ModelTorchDistributed(DistributedBackend):
         return batch_size // self.total_data_parallel_ranks
 
     def reduce_mean(self, tensor: torch.Tensor) -> torch.Tensor | None:
-        torch.distributed.all_reduce(tensor, group=self._data_group)
+        _all_reduce_any_device(tensor, group=self._data_group)
         return tensor / self.total_data_parallel_ranks
 
     def reduce_sum(self, tensor: torch.Tensor) -> torch.Tensor | None:
-        torch.distributed.all_reduce(tensor, group=self._data_group)
+        _all_reduce_any_device(tensor, group=self._data_group)
         return tensor
 
     def reduce_min(self, tensor: torch.Tensor) -> torch.Tensor | None:
-        torch.distributed.all_reduce(
+        _all_reduce_any_device(
             tensor, op=torch.distributed.ReduceOp.MIN, group=self._data_group
         )
         return tensor
 
     def reduce_max(self, tensor: torch.Tensor) -> torch.Tensor | None:
-        torch.distributed.all_reduce(
+        _all_reduce_any_device(
             tensor, op=torch.distributed.ReduceOp.MAX, group=self._data_group
         )
         return tensor
@@ -393,62 +509,164 @@ class ModelTorchDistributed(DistributedBackend):
         return None
 
     def wrap_module(self, module: torch.nn.Module) -> torch.nn.Module:
-        """Wrap with DDP over the **data** process group.
+        """Wrap ``module`` so that backward synchronizes its gradients.
 
-        Spatial model parallelism is handled by:
-        - Forward: communication inside model layers (distributed SHT/iSHT)
-        - Backward: gradient hooks registered here that all-reduce across
-          spatial ranks, so every rank sees the global-mean gradient.
+        Without spatial parallelism this is DDP over the data process group.
+
+        With it, the ranks of a spatial group hold tiles of the same samples
+        (the forward pass communicates inside the distributed SHT/iSHT), so a
+        replicated parameter's gradient is the sum over tiles and the mean
+        over data-parallel replicas: one bucketed DDP all-reduce over the
+        whole world, overlapped with backward, whose comm hook divides by the
+        data size. Spatially sharded parameters (see ``parameter_sharding``)
+        differ between tiles; DDP ignores them and hooks sync them instead.
 
         ``broadcast_buffers=False`` is required because the SHT/iSHT layers
         store precomputed Legendre polynomial buffers.  DDP's default
         buffer broadcast modifies these in-place between forward calls,
         which breaks autograd's tensor-version tracking.
         """
-        if any(p.requires_grad for p in module.parameters()):
-            if using_gpu():
-                output_device = [self._device_id]
-            else:
-                output_device = None
-            wrapped = DistributedDataParallel(
+        if not any(p.requires_grad for p in module.parameters()):
+            return DummyWrapper(module)
+        output_device = [self._device_id] if using_gpu() else None
+        if self._h_size == 1 and self._w_size == 1:
+            return DistributedDataParallel(
                 SyncBatchNorm.convert_sync_batchnorm(module),
                 device_ids=self._device_ids,
                 output_device=output_device,
                 process_group=self._data_group,
                 broadcast_buffers=False,
             )
-            self._register_spatial_grad_hooks(wrapped)
-            return wrapped
-        return DummyWrapper(module)
+        shards = named_parameter_shards(module)
+        if shards:
+            # DDP over the world would check that they have the same shape on
+            # every rank, overwrite them with rank 0's slice and sum their
+            # gradients over tiles
+            DistributedDataParallel._set_params_and_buffers_to_ignore_for_model(
+                module, _ddp_ignore_names(set(shards))
+            )
+            self._register_shard_grad_hooks(module, shards)
+            if not any(
+                p.requires_grad
+                for name, p in module.named_parameters()
+                if name not in shards
+            ):
+                return DummyWrapper(module)
+        wrapped = DistributedDataParallel(
+            SyncBatchNorm.convert_sync_batchnorm(module),
+            device_ids=self._device_ids,
+            output_device=output_device,
+            process_group=None,
+            broadcast_buffers=False,
+            # grads alias the comm buckets instead of being a second
+            # full-size copy (8.4 GB/GPU for the 2.1 B 0.25 deg SFNO)
+            gradient_as_bucket_view=True,
+        )
+        wrapped.register_comm_hook(
+            state=None, hook=_sum_spatial_mean_data_hook(self._data_size)
+        )
+        return wrapped
 
-    def _register_spatial_grad_hooks(self, module: torch.nn.Module) -> None:
-        """All-reduce gradients across spatial ranks after each backward.
-
-        Each spatial rank only sees its local slice of the input, so its
-        gradient is a partial sum.  This hook sums those partials so
-        that every rank applies the same weight update.
-
-        The hook fires via ``register_hook`` on each parameter, which is
-        invoked with the per-backward gradient tensor before it is
-        accumulated into ``.grad`` and before DDP's data-parallel
-        all-reduce. The two reductions commute (orthogonal groups), so
-        ordering does not matter.
+    def _register_shard_grad_hooks(
+        self, module: nn.Module, shards: dict[str, ParameterShard]
+    ) -> None:
+        """Gradient sync of spatially sharded parameters: a sum over the
+        spatial axes that do not split a parameter (its slice's replicas),
+        and the mean over data-parallel replicas.
         """
-        if self._h_size <= 1 and self._w_size <= 1:
-            return
-        spatial_group = self._spatial_group
+        params: dict[tuple[str, ...], list[nn.Parameter]] = {}
+        for name, param in module.named_parameters():
+            if name not in shards or not param.requires_grad:
+                continue
+            split_h, split_w = shards[name].split
+            axes = tuple(
+                axis
+                for axis, size, split in (
+                    ("h", self._h_size, split_h),
+                    ("w", self._w_size, split_w),
+                )
+                if size > 1 and not split
+            )
+            params.setdefault(axes, []).append(param)
+        for axes, group_params in params.items():
+            if axes or self._data_size > 1:
+                _register_reduce_hooks(
+                    group_params,
+                    self._mesh_group(("data",) + axes),
+                    divisor=self._data_size,
+                )
 
-        def _hook(grad: torch.Tensor) -> torch.Tensor:
-            if grad is None:
-                return grad
+    def _mesh_group(self, axes: tuple[str, ...]) -> torch.distributed.ProcessGroup:
+        """The process group of the ranks that differ only along ``axes``."""
+        if len(axes) == 1:
+            return {"data": self._data_group, "h": self._h_group, "w": self._w_group}[
+                axes[0]
+            ]
+        return self._dm.get_mesh_group(self._mesh[axes])
 
-            reduced = grad.contiguous().clone()
-            torch.distributed.all_reduce(reduced, group=spatial_group)
-            return reduced
+    def spatial_process_group(self) -> torch.distributed.ProcessGroup | None:
+        """The (h, w) process group, or None without spatial parallelism."""
+        if self._h_size > 1 or self._w_size > 1:
+            return self._spatial_group
+        return None
 
-        for p in module.parameters():
-            if p.requires_grad:
-                p.register_hook(_hook)
+    def spatial_rank(self) -> tuple[int, int]:
+        """This rank's (h, w) coordinates within its spatial group."""
+        return (self._h_rank, self._w_rank)
+
+    def spatial_size(self) -> tuple[int, int]:
+        return (self._h_size, self._w_size)
+
+    def _spatial_group_coords(self) -> list[tuple[int, int]]:
+        """The (h, w) coordinates of each rank of the spatial group, indexed
+        by its rank in the group. Collective (once) over the spatial group.
+        """
+        coords = self._cached_spatial_group_coords
+        if coords is None:
+            gathered: list[Any] = [None] * (self._h_size * self._w_size)
+            torch.distributed.all_gather_object(
+                gathered, (self._h_rank, self._w_rank), group=self._spatial_group
+            )
+            coords = [tuple(c) for c in gathered]
+            if coords[0] != (0, 0):
+                raise RuntimeError(
+                    "expected the spatial group's rank 0 to hold tile (0, 0), "
+                    f"got {coords[0]}"
+                )
+            self._cached_spatial_group_coords = coords
+        return coords
+
+    def gather_spatial_to_root(
+        self, tensor: torch.Tensor, img_shape: tuple[int, int]
+    ) -> torch.Tensor | None:
+        if self._h_size == 1 and self._w_size == 1:
+            return tensor
+        from torch_harmonics.distributed import compute_split_shapes
+
+        h_shapes = compute_split_shapes(img_shape[0], self._h_size)
+        w_shapes = compute_split_shapes(img_shape[1], self._w_size)
+        # torch.distributed.gather needs equal shapes: pad every tile to the
+        # largest one, and crop again on the root
+        lead = tuple(tensor.shape[:-2])
+        padded = tensor.new_zeros((*lead, max(h_shapes), max(w_shapes)))
+        padded[..., : tensor.shape[-2], : tensor.shape[-1]] = tensor
+        coords = self._spatial_group_coords()
+        is_root = torch.distributed.get_rank(group=self._spatial_group) == 0
+        gather_list = [torch.empty_like(padded) for _ in coords] if is_root else None
+        torch.distributed.gather(
+            padded,
+            gather_list,
+            dst=torch.distributed.get_global_rank(self._spatial_group, 0),
+            group=self._spatial_group,
+        )
+        if gather_list is None:
+            return None
+        out = tensor.new_empty((*lead, *img_shape))
+        for (h_rank, w_rank), part in zip(coords, gather_list):
+            h0, h = sum(h_shapes[:h_rank]), h_shapes[h_rank]
+            w0, w = sum(w_shapes[:w_rank]), w_shapes[w_rank]
+            out[..., h0 : h0 + h, w0 : w0 + w] = part[..., :h, :w]
+        return out
 
     def barrier(self):
         """Global barrier across all ranks."""
@@ -482,14 +700,19 @@ class ModelTorchDistributed(DistributedBackend):
         weights: torch.Tensor,
         dim: tuple[int, ...],
         keepdim: bool = False,
+        in_graph: bool = False,
     ) -> torch.Tensor:
         local_weighted_sum = metrics.weighted_sum(
             data, weights, dim=dim, keepdim=keepdim
         )
         local_weight_sum = weights.expand(data.shape).sum(dim=dim, keepdim=keepdim)
-        return self.spatial_reduce_sum(local_weighted_sum) / self.spatial_reduce_sum(
-            local_weight_sum
-        )
+        if in_graph and (self._h_size > 1 or self._w_size > 1):
+            numerator = _AutogradAllReduceShared.apply(
+                local_weighted_sum, self._spatial_group
+            )
+        else:
+            numerator = self.spatial_reduce_sum(local_weighted_sum)
+        return numerator / self.spatial_reduce_sum(local_weight_sum)
 
     def zonal_mean(self, data: torch.Tensor) -> torch.Tensor:
         # If we have 1 rank along the longitude dimension, quickly return the local mean
@@ -504,14 +727,10 @@ class ModelTorchDistributed(DistributedBackend):
         return local_sum / local_count
 
     def get_sht(self, nlat, nlon, lmax=None, mmax=None, grid="legendre-gauss"):
-        return thd.DistributedRealSHT(
-            nlat, nlon, lmax=lmax, mmax=mmax, grid=grid
-        ).float()
+        return RealSHT(nlat, nlon, lmax=lmax, mmax=mmax, grid=grid)
 
     def get_isht(self, nlat, nlon, lmax=None, mmax=None, grid="legendre-gauss"):
-        return thd.DistributedInverseRealSHT(
-            nlat, nlon, lmax=lmax, mmax=mmax, grid=grid
-        ).float()
+        return InverseRealSHT(nlat, nlon, lmax=lmax, mmax=mmax, grid=grid)
 
     def get_disco_conv_s2(self, *args, **kwargs) -> nn.Module:
         return thd.DistributedDiscreteContinuousConvS2(*args, **kwargs)

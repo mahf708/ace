@@ -6,7 +6,11 @@ import torch.utils.data
 from fme.ace.data_loading.batch_data import BatchData
 from fme.ace.data_loading.dataloader import get_data_loader
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
-from fme.core.dataset.dataset import DatasetABC, DatasetItem
+from fme.core.dataset.dataset import (
+    DatasetABC,
+    DatasetItem,
+    restrict_to_local_spatial_tile,
+)
 from fme.core.dataset.merged import MergeNoConcatDatasetConfig
 from fme.core.dataset.subset import SubsetDataset
 from fme.core.dataset.time_augment import TimeAugmentDatasetConfig
@@ -91,6 +95,14 @@ def get_gridded_data(
         n_timesteps_preloaded,
         allow_missing_variables=requirements.allow_missing_variables,
     )
+    modifier = config.augmentation.build_modifier()
+    if modifier.spatially_local:
+        restrict_to_local_spatial_tile(dataset)
+    elif Distributed.get_instance().has_spatial_parallelism:
+        logger.info(
+            "Loading global fields on every spatial rank: the batch modifier "
+            "needs the whole grid."
+        )
 
     if config.time_buffer > 0:
         # include requirements.n_timesteps - 1 steps of overlap so that no samples are
@@ -145,7 +157,7 @@ def get_gridded_data(
     return GriddedData(
         loader=dataloader,
         properties=properties,
-        modifier=config.augmentation.build_modifier(),
+        modifier=modifier,
     )
 
 
@@ -199,6 +211,7 @@ def get_inference_data(
         surface_temperature_name=surface_temperature_name,
         ocean_fraction_name=ocean_fraction_name,
         label_override=label_override,
+        load_spatial_tile=True,
     )
     properties = dataset.properties
 

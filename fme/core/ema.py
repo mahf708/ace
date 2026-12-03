@@ -33,10 +33,16 @@ import logging
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, Protocol
 
+import numpy as np
 import torch
 from torch import nn
 
 from fme.core.device import get_device
+from fme.core.distributed.parameter_sharding import (
+    ParameterShard,
+    gather_shard,
+    named_parameter_shards,
+)
 
 
 class HasNamedParameters(Protocol):
@@ -45,6 +51,13 @@ class HasNamedParameters(Protocol):
     ) -> Iterator[tuple[str, nn.Parameter]]: ...
 
     def parameters(self) -> Iterator[nn.Parameter]: ...
+
+
+def _named_shards(model: HasNamedParameters) -> dict[str, ParameterShard]:
+    # spatially sharded parameters are only found on modules
+    if isinstance(model, nn.Module):
+        return named_parameter_shards(model)
+    return {}
 
 
 EMA_CHECKPOINT_KEY = "ema"
@@ -116,10 +129,16 @@ class EMATracker:
 
         self._module_name_to_ema_name = {}
         self.decay = torch.tensor(decay, dtype=torch.float32).to(get_device())
+        # on the host, so that updates need no device sync
+        self._decay = np.float32(decay)
         self._faster_decay_at_start = faster_decay_at_start
-        self.num_updates = torch.tensor(0, dtype=torch.int).to(get_device())
+        self._num_updates = 0
 
         self._ema_params: dict[str, torch.Tensor] = {}
+        # spatially sharded parameters: their averages are sharded likewise,
+        # and states hold the full tensors (see parameter_sharding)
+        shards = _named_shards(model)
+        self._shards: dict[str, ParameterShard] = {}
 
         for name, p in model.named_parameters():
             if p.requires_grad:
@@ -127,9 +146,19 @@ class EMATracker:
                 ema_name = name.replace(".", "")
                 self._module_name_to_ema_name.update({name: ema_name})
                 self._ema_params[ema_name] = p.clone().detach().data
+                if name in shards:
+                    self._shards[ema_name] = shards[name]
 
-        self._stored_params: list[nn.Parameter] = []
+        self._stored_params: list[torch.Tensor] = []
         self._in_context = False
+
+    @property
+    def num_updates(self) -> torch.Tensor:
+        return torch.tensor(self._num_updates, dtype=torch.int, device=get_device())
+
+    @num_updates.setter
+    def num_updates(self, value: torch.Tensor | int) -> None:
+        self._num_updates = int(value)
 
     def __call__(self, model: HasNamedParameters):
         """
@@ -142,42 +171,62 @@ class EMATracker:
                 specified identically to the one passed when this object was
                 instantiated.
         """
-        decay = self.decay
-
-        self.num_updates += 1
+        self._num_updates += 1
+        decay = self._decay
         if self._faster_decay_at_start:
-            decay = min(self.decay, (1 + self.num_updates) / (10 + self.num_updates))
-
+            # in float32, as when the decay was computed on the device
+            n = self._num_updates
+            decay = np.minimum(decay, np.float32(1 + n) / np.float32(10 + n))
+        averages = []
+        parameters = []
         with torch.no_grad():
-            module_parameters = dict(model.named_parameters())
-
-            for key in module_parameters:
-                if module_parameters[key].requires_grad:
+            for key, param in model.named_parameters():
+                if param.requires_grad:
                     ema_name = self._module_name_to_ema_name[key]
-                    self._ema_params[ema_name] = self._ema_params[ema_name].type_as(
-                        module_parameters[key]
-                    )
-                    self._ema_params[ema_name].sub_(
-                        (1.0 - decay)
-                        * (self._ema_params[ema_name] - module_parameters[key])
-                    )
+                    average = self._ema_params[ema_name]
+                    if average.dtype != param.dtype or average.device != param.device:
+                        average = average.type_as(param)
+                        self._ema_params[ema_name] = average
+                    averages.append(average)
+                    parameters.append(param.detach())
                 elif key in self._module_name_to_ema_name:
                     raise ValueError(
                         f"Expected model parameter {key} to require gradient, "
                         "but it does not"
                     )
+            if averages:
+                # average + (1 - decay) * (param - average), without temporaries
+                torch._foreach_lerp_(averages, parameters, 1.0 - float(decay))
 
     @contextlib.contextmanager
     def applied_params(self, model: HasNamedParameters) -> Iterator[None]:
+        """Within this context, the model's tracked parameters are the averages.
+
+        Nothing is copied: the parameters point at the averages' tensors, so
+        writing to them writes to the averages, and get their own tensors back
+        on exit.
+        """
         if self._in_context:
             raise RuntimeError("Cannot nest EMA contexts")
-        self.store(parameters=model.parameters())
         self._in_context = True
-        self.copy_to(model)
+        live: list[tuple[nn.Parameter, torch.Tensor]] = []
         try:
+            for name, param in model.named_parameters():
+                if not param.requires_grad:
+                    assert name not in self._module_name_to_ema_name
+                    continue
+                average = self._ema_params[self._module_name_to_ema_name[name]]
+                if average.shape != param.shape:
+                    raise ValueError(
+                        f"EMA of {name} has shape {tuple(average.shape)}, "
+                        f"expected {tuple(param.shape)}"
+                    )
+                live.append((param, param.data))
+                param.data = average.to(dtype=param.dtype, device=param.device)
             yield
         finally:
-            self.restore(parameters=model.parameters())
+            for param, data in live:
+                param.data = data
             self._in_context = False
 
     def copy_to(self, model: HasNamedParameters) -> None:
@@ -221,27 +270,48 @@ class EMATracker:
         # double up during the next ``store``).
         self._stored_params = []
 
-    def get_state(self, include_params: bool = True):
+    def get_state(self, include_params: bool = True, copy: bool = True):
         """
         Get the state of the EMA tracker.
 
         Args:
             include_params: Whether to include the EMA weights.
+            copy: Whether to copy the EMA weights. Without a copy, the state
+                shares memory with the tracker and is only valid until the
+                next update, e.g. to be saved right away.
 
         Returns:
             The state of the EMA tracker.
         """
         state = {
             "decay": self.decay.clone(),
-            "num_updates": self.num_updates.clone(),
+            "num_updates": self.num_updates,
             "faster_decay_at_start": self._faster_decay_at_start,
             "module_name_to_ema_name": dict(self._module_name_to_ema_name),
         }
         if include_params:
             state[self._PARAMS_KEY] = {
-                name: param.clone().detach() for name, param in self._ema_params.items()
+                name: self._param_state(name, param, copy)
+                for name, param in self._ema_params.items()
             }
         return state
+
+    def _param_state(self, name: str, param: torch.Tensor, copy: bool) -> torch.Tensor:
+        if name in self._shards:
+            # the full average, when gathering for a checkpoint
+            gathered = gather_shard(param.detach(), self._shards[name])
+            if gathered.data_ptr() != param.data_ptr():
+                return gathered
+        return param.detach().clone() if copy else param.detach()
+
+    def _localize(self, ema_params: Mapping[str, torch.Tensor]) -> dict:
+        """This rank's slices of the full averages of sharded parameters."""
+        return {
+            name: (
+                self._shards[name].localize(param) if name in self._shards else param
+            )
+            for name, param in ema_params.items()
+        }
 
     def load_ema_state_for_finetuning(self, state: dict):
         """Load EMA running state from a checkpoint for fine-tuning.
@@ -268,11 +338,11 @@ class EMATracker:
                 "contain the full EMA state needed for fine-tuning."
             )
         device = get_device()
-        self.num_updates = state["num_updates"].to(device, copy=True)
+        self.num_updates = state["num_updates"]
         self._module_name_to_ema_name = state["module_name_to_ema_name"]
         self._ema_params = {
             name: param.to(device, copy=True)
-            for name, param in state[self._PARAMS_KEY].items()
+            for name, param in self._localize(state[self._PARAMS_KEY]).items()
         }
 
     @classmethod
@@ -290,12 +360,12 @@ class EMATracker:
         """
         device = get_device()
         ema = cls(model, float(state["decay"]), state["faster_decay_at_start"])
-        ema.num_updates = state["num_updates"].to(device, copy=True)
+        ema.num_updates = state["num_updates"]
         ema._module_name_to_ema_name = state["module_name_to_ema_name"]
         if cls._PARAMS_KEY in state:
             ema._ema_params = {
                 name: param.to(device, copy=True)
-                for name, param in state[cls._PARAMS_KEY].items()
+                for name, param in ema._localize(state[cls._PARAMS_KEY]).items()
             }
         else:
             logging.warning("EMA params not found in state and will not be restored.")
@@ -322,6 +392,7 @@ class EMATracker:
         if cls._PARAMS_KEY not in state:
             return False
         parameters = dict(model.named_parameters())
+        shards = _named_shards(model)
         ema_params = state[cls._PARAMS_KEY]
         with torch.no_grad():
             for name, ema_name in state["module_name_to_ema_name"].items():
@@ -329,7 +400,10 @@ class EMATracker:
                     raise ValueError(
                         f"EMA-tracked parameter {name} is not a parameter of the model."
                     )
-                parameters[name].copy_(ema_params[ema_name])
+                value = ema_params[ema_name]
+                if name in shards:
+                    value = shards[name].localize(value)
+                parameters[name].copy_(value)
         return True
 
 

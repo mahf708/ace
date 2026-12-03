@@ -12,7 +12,7 @@ from fme.ace.data_loading.batch_data import BatchData
 from fme.ace.data_loading.perturbation import SSTPerturbation
 from fme.ace.requirements import DataRequirements
 from fme.core.coordinates import LatLonCoordinates
-from fme.core.dataset.dataset import DatasetABC
+from fme.core.dataset.dataset import DatasetABC, restrict_to_local_spatial_tile
 from fme.core.dataset.merged import (
     MergedXarrayDataset,
     MergeNoConcatDatasetConfig,
@@ -241,6 +241,7 @@ class InferenceDataset(torch.utils.data.Dataset[BatchData]):
         surface_temperature_name: str | None = None,
         ocean_fraction_name: str | None = None,
         label_encoding: LabelEncoding | None = None,
+        load_spatial_tile: bool = False,
     ):
         """
         Parameters:
@@ -253,6 +254,10 @@ class InferenceDataset(torch.utils.data.Dataset[BatchData]):
             surface_temperature_name: Name of the surface temperature variable.
             ocean_fraction_name: Name of the ocean fraction variable.
             label_encoding: Label encoding to use for the labels.
+            load_spatial_tile: Under spatial parallelism, load only this
+                rank's tile of the horizontal grid instead of the global
+                fields. Batches then hold the local tile, which
+                ``InferenceGriddedData`` passes through instead of slicing.
         """
         if label_encoding is None and config.available_labels is not None:
             label_encoding = LabelEncoding(labels=sorted(list(config.available_labels)))
@@ -286,6 +291,7 @@ class InferenceDataset(torch.utils.data.Dataset[BatchData]):
             properties = dataset.properties
         self._properties = properties
         self._dataset = dataset
+        tile = restrict_to_local_spatial_tile(dataset) if load_spatial_tile else None
         self._forward_steps_in_memory = (
             requirements.n_timesteps_schedule.get_value(0) - 1
         )  # during inference, schedules are ignored
@@ -306,6 +312,11 @@ class InferenceDataset(torch.utils.data.Dataset[BatchData]):
         )
         if isinstance(self._properties.horizontal_coordinates, LatLonCoordinates):
             self._lats, self._lons = self._properties.horizontal_coordinates.meshgrid
+            if tile is not None:
+                # SST perturbations are pointwise, so they apply to a tile
+                # given the tile's coordinates
+                self._lats = self._lats[tile]
+                self._lons = self._lons[tile]
         else:
             if self._perturbations is not None:
                 raise ValueError(
@@ -326,7 +337,7 @@ class InferenceDataset(torch.utils.data.Dataset[BatchData]):
             self._persistence_data = (
                 first_sample.subset_names(config.persistence_names)
                 .select_time_slice(slice(0, 1))
-                ._with_copied_data()
+                .with_owned_data()
             )
 
     def _get_batch_data(self, index) -> BatchData:

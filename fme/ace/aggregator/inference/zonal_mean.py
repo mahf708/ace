@@ -12,7 +12,7 @@ from fme.core.distributed import Distributed
 from fme.core.typing_ import TensorDict, TensorMapping
 from fme.core.wandb import Image
 
-from ..plotting import plot_paneled_data
+from ..plotting import images_enabled, plot_paneled_data
 from .build_context import MetricBuildContext, MetricNotSupportedError, maybe_filter
 from .data import InferenceBatchData, MetricBuildResult, SubAggregator
 
@@ -250,7 +250,9 @@ class ZonalMeanAggregator:
         field but avoids buffering the full longitudinal data.
         """
         new_buffer: TensorDict = {}
-        for name, tensor in data.items():
+        # sorted: under spatial parallelism the zonal mean is a collective
+        for name in sorted(data):
+            tensor = data[name]
             if name not in accumulator:
                 continue
             zonal_mean = self._zonal_mean(tensor)
@@ -272,15 +274,22 @@ class ZonalMeanAggregator:
         data: dict[str, _RawData] = {}
         sorted_names = sorted(list(self._gen_data.keys()))
         for name in sorted_names:
+            # under spatial parallelism each rank holds its latitude band
             gen = (
-                self._dist.reduce_mean(self._gen_data[name] / self._n_batches)
-                .mean(sample_dim)
+                self._dist.gather_spatial_lat(
+                    self._dist.reduce_mean(self._gen_data[name] / self._n_batches).mean(
+                        sample_dim
+                    )
+                )
                 .cpu()
                 .numpy()
             )
             target = (
-                self._dist.reduce_mean(self._target_data[name] / self._n_batches)
-                .mean(sample_dim)
+                self._dist.gather_spatial_lat(
+                    self._dist.reduce_mean(
+                        self._target_data[name] / self._n_batches
+                    ).mean(sample_dim)
+                )
                 .cpu()
                 .numpy()
             )
@@ -306,8 +315,13 @@ class ZonalMeanAggregator:
         return data
 
     def get_logs(self, label: str) -> dict[str, Image]:
-        logs = {}
+        """The images on the root; an empty dict elsewhere."""
+        if not images_enabled():
+            return {}
         data = self._get_data()
+        if not self._dist.is_root():
+            return {}
+        logs = {}
         for key, datum in data.items():
             logs[f"{label}/{key}"] = datum.get_image()
         return logs

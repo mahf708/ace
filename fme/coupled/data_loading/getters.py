@@ -158,6 +158,11 @@ def _build_gridded_data(
     built upstream.
     """
     dist = Distributed.get_instance()
+    # the sampler below splits samples over all ranks, so the tiles of a sample
+    # would come from different samples
+    dist.require_no_spatial_parallelism(
+        "Coupled data loading is not supported with spatial parallelism."
+    )
     if dist.is_distributed():
         sampler = DistributedSampler(dataset, shuffle=train)
     else:
@@ -316,6 +321,10 @@ def get_inference_data(
     dataset_info: CoupledDatasetInfo | None = None,
     _force_forkserver: bool = False,
 ) -> InferenceGriddedData:
+    Distributed.get_instance().require_no_spatial_parallelism(
+        "Coupled inference is not supported with spatial parallelism: its initial "
+        "conditions are split over all ranks, including the tiles of a sample."
+    )
     initial_time = None
     if isinstance(initial_condition, CoupledPrognosticState):
         initial_time = (

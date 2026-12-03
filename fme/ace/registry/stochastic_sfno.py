@@ -8,12 +8,14 @@ import torch
 from fme.ace.registry.registry import ModuleConfig, ModuleSelector
 from fme.core.dataset_info import DatasetInfo
 from fme.core.distributed.distributed import Distributed
+from fme.core.distributed.parameter_sharding import shard_parameter, spatial_shard
 from fme.core.models.conditional_sfno.s2convolutions import validate_spectral_ratio
 from fme.core.models.conditional_sfno.sfnonet import (
     Context,
     ContextConfig,
     SFNONetConfig,
     get_lat_lon_sfnonet,
+    validate_uncheckpointed_filter_blocks,
 )
 from fme.core.rand import randn
 
@@ -74,6 +76,8 @@ class NoiseConditionedModel(torch.nn.Module):
             Values other than 1.0 put the noise outside the distribution the
             conditioning layers were trained on; intended for inference-time
             sensitivity tests.
+        shard_spatial_parameters: Under spatial parallelism, store only this
+            rank's tile of the positional embeddings.
     """
 
     def __init__(
@@ -88,6 +92,7 @@ class NoiseConditionedModel(torch.nn.Module):
         lmax: int = 0,
         mmax: int = 0,
         noise_scale: float = 1.0,
+        shard_spatial_parameters: bool = False,
     ):
         super().__init__()
         self.conditional_model = conditional_model
@@ -132,6 +137,17 @@ class NoiseConditionedModel(torch.nn.Module):
         else:
             self.pos_embed = None
 
+        # whether pos_embed/label_pos_embed hold only this rank's tile
+        self._pos_embed_is_local = False
+        if shard_spatial_parameters:
+            for name in ("pos_embed", "label_pos_embed"):
+                param = getattr(self, name)
+                if param is None:
+                    continue
+                shard = spatial_shard(param.shape, split_shape=img_shape, dims=(-2, -1))
+                shard_parameter(self, name, shard)
+                self._pos_embed_is_local = shard is not None
+
     def forward(
         self, x: torch.Tensor, labels: torch.Tensor | None = None
     ) -> torch.Tensor:
@@ -156,7 +172,12 @@ class NoiseConditionedModel(torch.nn.Module):
         if labels is not None and self.label_embedding is not None:
             labels = self.label_embedding(labels)
 
-        h_slice, w_slice = Distributed.get_instance().get_local_slices(self.img_shape)
+        if self._pos_embed_is_local:
+            h_slice, w_slice = slice(None), slice(None)
+        else:
+            h_slice, w_slice = Distributed.get_instance().get_local_slices(
+                self.img_shape
+            )
 
         if self.pos_embed is not None:
             pos_local = self.pos_embed[..., h_slice, w_slice]
@@ -285,6 +306,37 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             network uses it. 1.0 (default) leaves the noise unchanged. For an
             existing checkpoint, set it at inference through
             ``StepperOverrideConfig.noise_scale``.
+        hard_thresholding_fraction: Fraction of the grid's spherical-harmonic
+            modes the spectral filters keep (lmax = nlat * fraction). The
+            per-mode weights scale with lmax, so at 0.25 deg (lmax 720) 0.5
+            halves the spectral parameters; the grid itself, and every
+            pointwise layer, stay at full resolution. It also band-limits
+            isotropic noise (noise_type='isotropic'), which is drawn through
+            the same inverse transform: the noise has no degrees l >= lmax.
+        shard_spatial_parameters: Under spatial parallelism
+            (``FME_DISTRIBUTED_BACKEND=model``), store on each rank only the
+            parameter slices it uses, instead of a full replica: its range of
+            spherical-harmonic degrees l of every spectral filter weight
+            (polar split only; an azimuth split leaves l whole) and its tile
+            of the positional embeddings. Those gradients are then complete
+            on their rank, so they skip the sum over tiles. Initialization,
+            training and checkpoints (always full tensors) are those of the
+            unsharded model. No effect without spatial parallelism. Not
+            supported with ``enable_automatic_mixed_precision`` or
+            ``lr_tuning``.
+        tf32_channel_mixing: Run the spectral filters' per-mode channel
+            mixing (a complex matmul over channels at each (l, m)) on TF32
+            tensor cores instead of fp32. Its rounding is relative to each
+            mode, like the TF32 1x1 convolutions. The spherical harmonic
+            transforms stay in fp32, where TF32 rounding would bury the weak
+            small scales. Only for filter_type='linear'; no effect on CPU.
+        uncheckpointed_filter_blocks: With checkpointing >= 3, the number of
+            blocks, counting from the first, whose spectral filter is not
+            recomputed in backward. Each such filter runs its transforms and
+            their all-to-alls once, and keeps about three activations (its
+            input, spectral coefficients and output; fewer below full
+            harmonics) until backward. Use it where memory is spare, e.g.
+            more tiles per sample. 0 (default) recomputes every filter.
     """
 
     filter_type: Literal["linear", "makani-linear"] = "linear"
@@ -319,6 +371,10 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
     spectral_ratio: float = 1.0
     clip_latent_global_means: bool = False
     noise_scale: float = 1.0
+    hard_thresholding_fraction: float = 1.0
+    shard_spatial_parameters: bool = False
+    tf32_channel_mixing: bool = False
+    uncheckpointed_filter_blocks: int = 0
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -346,6 +402,16 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
         return result
 
     def __post_init__(self):
+        if not 0.0 < self.hard_thresholding_fraction <= 1.0:
+            raise ValueError(
+                "hard_thresholding_fraction must be in (0, 1], got "
+                f"{self.hard_thresholding_fraction}"
+            )
+        if self.tf32_channel_mixing and self.filter_type != "linear":
+            raise ValueError("tf32_channel_mixing requires filter_type='linear'")
+        validate_uncheckpointed_filter_blocks(
+            self.uncheckpointed_filter_blocks, self.num_layers, self.checkpointing
+        )
         if self.context_pos_embed_dim > 0 and self.pos_embed:
             raise ValueError(
                 "context_pos_embed_dim and pos_embed should not both be set"
@@ -366,6 +432,15 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
         n_out_channels: int,
         dataset_info: DatasetInfo,
     ):
+        dist = Distributed.get_instance()
+        if self.shard_spatial_parameters and dist.has_spatial_parallelism:
+            # Sharded parameters are not broadcast from rank 0 when the model
+            # is wrapped for data parallelism, as replicated ones are, so
+            # every rank must draw the same full initialization to keep its
+            # slice of it: start all ranks from the root's random state.
+            torch.set_rng_state(
+                dist.scatter_object(torch.get_rng_state() if dist.is_root() else None)
+            )
         n_labels = len(dataset_info.all_labels)
         if self.label_embed_dim > 0:
             effective_label_dim = self.label_embed_dim
@@ -397,6 +472,10 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             filter_preserves_global_mean=self.filter_preserves_global_mean,
             spectral_ratio=self.spectral_ratio,
             clip_latent_global_means=self.clip_latent_global_means,
+            hard_thresholding_fraction=self.hard_thresholding_fraction,
+            shard_spatial_parameters=self.shard_spatial_parameters,
+            tf32_channel_mixing=self.tf32_channel_mixing,
+            uncheckpointed_filter_blocks=self.uncheckpointed_filter_blocks,
         )
         sfno_net = get_lat_lon_sfnonet(
             params=sfno_config,
@@ -430,4 +509,5 @@ class NoiseConditionedSFNOBuilder(ModuleConfig):
             lmax=lmax,
             mmax=mmax,
             noise_scale=self.noise_scale,
+            shard_spatial_parameters=self.shard_spatial_parameters,
         )

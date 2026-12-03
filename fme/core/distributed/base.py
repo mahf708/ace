@@ -210,7 +210,11 @@ class DistributedBackend(ABC):
         mmax: int | None = None,
         grid: str = "legendre-gauss",
     ) -> nn.Module:
-        """Create a forward SHT (possibly distributed)."""
+        """Create a forward SHT (possibly distributed).
+
+        Transforms may share their Legendre table with other transforms of
+        the same grid, so it must not be modified in place.
+        """
         ...
 
     @abstractmethod
@@ -246,6 +250,38 @@ class DistributedBackend(ABC):
         """
         ...
 
+    def spatial_process_group(self) -> torch.distributed.ProcessGroup | None:
+        """The process group of this rank's spatial (h, w) co-ranks, or None
+        when there is no spatial parallelism.
+
+        Ranks in one spatial group hold replicas of the same parameters and,
+        after the gradient all-reduce, identical gradients, so per-parameter
+        work such as an optimizer step can be divided among them.
+        """
+        return None
+
+    def spatial_rank(self) -> tuple[int, int]:
+        """This rank's (h, w) coordinates within its spatial group; (0, 0)
+        without spatial parallelism.
+        """
+        return (0, 0)
+
+    def spatial_size(self) -> tuple[int, int]:
+        """The number of (h, w) tiles each field is split into; (1, 1)
+        without spatial parallelism.
+        """
+        return (1, 1)
+
+    def gather_spatial_to_root(
+        self, tensor: torch.Tensor, img_shape: tuple[int, int]
+    ) -> torch.Tensor | None:
+        """Assemble the global field from every spatial co-rank's tile (the
+        last two dimensions) on the spatial-group root, the rank at spatial
+        coordinates (0, 0). Returns None on the other ranks. Without spatial
+        parallelism the tile is the global field and is returned as is.
+        """
+        return tensor
+
     @abstractmethod
     def weighted_mean(
         self,
@@ -253,8 +289,16 @@ class DistributedBackend(ABC):
         weights: torch.Tensor,
         dim: tuple[int, ...],
         keepdim: bool = False,
+        in_graph: bool = False,
     ) -> torch.Tensor:
-        """Compute a weighted mean, correctly handling spatial parallelism."""
+        """Compute a weighted mean, correctly handling spatial parallelism.
+
+        Set ``in_graph`` when the mean is used inside the differentiated
+        graph and broadcast back onto every tile (e.g. a corrector's global
+        mean), rather than being the final loss reduction: then the gradient
+        w.r.t. the replicated mean must be summed over the spatial group.
+        Non-spatial backends ignore it.
+        """
         ...
 
     @abstractmethod

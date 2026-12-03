@@ -15,8 +15,36 @@ from fme.core.gridded_ops import GriddedOperations
 from fme.core.metrics import spherical_power_spectrum
 from fme.core.typing_ import TensorMapping
 
+from ..plotting import images_enabled
 from .build_context import MetricBuildContext, MetricNotSupportedError, maybe_filter
 from .data import InferenceBatchData, MetricBuildResult, SubAggregator
+
+
+def _spherical_power_spectrum(
+    field: torch.Tensor, sht: torch.nn.Module
+) -> torch.Tensor:
+    """``spherical_power_spectrum``, also of a spatially tiled field.
+
+    Under spatial parallelism ``sht`` is the distributed SHT of the tiles. It
+    returns this rank's block of the (l, m) coefficients, split like the
+    (lat, lon) tiles, and transposes its channel dimension (-3) across the
+    ranks, so the leading dimensions are flattened into channels, padded to
+    give every rank some. Each rank sums the power over its block of m, and
+    the (l, m-block) sums are assembled and summed over the blocks.
+    """
+    dist = Distributed.get_instance()
+    if not dist.has_spatial_parallelism:
+        return spherical_power_spectrum(field, sht)
+    h_size, w_size = dist.spatial_size
+    lead = field.shape[:-2]
+    flat = field.reshape(-1, *field.shape[-2:])
+    n = flat.shape[0]
+    n_pad = -n % (h_size * w_size)
+    if n_pad > 0:
+        flat = torch.cat([flat, flat.new_zeros((n_pad, *flat.shape[1:]))])
+    power_l_block = (abs(sht.forward(flat)) ** 2).sum(dim=-1, keepdim=True)
+    power_l = dist.gather_spatial_tile(power_l_block).sum(dim=-1)
+    return power_l[:n].reshape(*lead, -1)
 
 
 class SphericalPowerSpectrumAggregator:
@@ -28,11 +56,19 @@ class SphericalPowerSpectrumAggregator:
         nan_fill_fn: Callable[[torch.Tensor, str], torch.Tensor] = lambda x, _: x,
         report_plot: bool = True,
         variable_metadata: Mapping[str, VariableMetadata] | None = None,
+        sht: torch.nn.Module | None = None,
     ):
-        Distributed.get_instance().require_no_spatial_parallelism(
-            "SphericalPowerSpectrumAggregator does not support spatial parallelism."
-        )
-        self._real_sht = gridded_operations.get_real_sht()
+        """
+        Args:
+            gridded_operations: Builds the SHT if ``sht`` is not given.
+            nan_fill_fn: Per-variable NaN filler applied before the SHT.
+            report_plot: Whether to plot the spectra.
+            variable_metadata: Metadata for the dataset attributes.
+            sht: The real SHT of the grid, to share one between aggregators.
+        """
+        if sht is None:
+            sht = gridded_operations.get_real_sht()
+        self._real_sht = sht
         self._power_spectrum: dict[str, torch.Tensor] = {}
         self._counts: dict[str, int] = defaultdict(int)
         self._nan_fill_fn = nan_fill_fn
@@ -47,11 +83,12 @@ class SphericalPowerSpectrumAggregator:
 
     @torch.no_grad()
     def record_data(self, prediction: TensorMapping):
-        for name in prediction:
+        # sorted: under spatial parallelism the spectrum is a collective
+        for name in sorted(prediction):
             batch_size = prediction[name].shape[0]
             time_size = prediction[name].shape[1]
             tensor = self._nan_fill_fn(prediction[name], name)
-            power_spectrum = spherical_power_spectrum(tensor, self._real_sht)
+            power_spectrum = _spherical_power_spectrum(tensor, self._real_sht)
             mean_power_spectrum = torch.mean(power_spectrum, dim=(0, 1))
             new_count = batch_size * time_size
             if name not in self._power_spectrum:
@@ -80,8 +117,11 @@ class SphericalPowerSpectrumAggregator:
     @torch.no_grad()
     def get_logs(self, label: str) -> dict[str, plt.Figure]:
         logs: dict[str, plt.Figure] = {}
-        if self._report_plot:
-            for name, spectrum in self.get_mean().items():
+        if self._report_plot and images_enabled():
+            means = self.get_mean()
+            if not Distributed.get_instance().is_root():
+                return logs
+            for name, spectrum in means.items():
                 fig = _plot_spectrum_pair(spectrum.cpu(), target=None)
                 logs[f"{label}/{name}"] = fig
                 plt.close(fig)
@@ -142,17 +182,20 @@ class PairedSphericalPowerSpectrumAggregator:
         report_directional_bias: bool = True,
         plot_variables: list[str] | None = None,
     ):
+        sht = gridded_operations.get_real_sht()
         self._gen_aggregator = SphericalPowerSpectrumAggregator(
             gridded_operations,
             nan_fill_fn,
             report_plot=False,
             variable_metadata=variable_metadata,
+            sht=sht,
         )
         self._target_aggregator = SphericalPowerSpectrumAggregator(
             gridded_operations,
             nan_fill_fn,
             report_plot=False,
             variable_metadata=variable_metadata,
+            sht=sht,
         )
         self._report_plot = report_plot
         self._report_directional_bias = report_directional_bias
@@ -180,7 +223,11 @@ class PairedSphericalPowerSpectrumAggregator:
         logs: dict[str, plt.Figure | float] = {}
         gen_spectrum = self._gen_aggregator.get_mean()
         target_spectrum = self._target_aggregator.get_mean()
-        if self._report_plot:
+        if (
+            self._report_plot
+            and images_enabled()
+            and Distributed.get_instance().is_root()
+        ):
             for name in gen_spectrum:
                 if (
                     self._plot_variables is not None

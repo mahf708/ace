@@ -9,6 +9,7 @@ import pytest
 import torch
 
 from fme.core.device import get_device
+from fme.core.distributed import Distributed
 from fme.core.ema import EMAConfig, EMATracker, load_ema_params_if_available
 from fme.core.generics.aggregator import (
     AggregatorABC,
@@ -316,6 +317,7 @@ def get_trainer(
     checkpoint_save_epochs: Slice | None = None,
     segment_epochs: int | None = None,
     max_epochs: int = 8,
+    ema_checkpoint_save_epochs: Slice | None = None,
     checkpoint_dir: str | None = None,
     stepper_state: dict[str, Any] | None = None,
     train_losses: np.ndarray | None = None,
@@ -414,7 +416,7 @@ def get_trainer(
         experiment_dir=tmp_path,
         checkpoint_dir=checkpoint_dir,
         checkpoint_save_epochs=checkpoint_save_epochs,
-        ema_checkpoint_save_epochs=None,
+        ema_checkpoint_save_epochs=ema_checkpoint_save_epochs,
         checkpoint_every_n_batches=checkpoint_every_n_batches,
         segment_epochs=segment_epochs,
         max_epochs=max_epochs,
@@ -1983,3 +1985,264 @@ class TestBuildInferenceCallback:
             callback(epoch=1)
             callback(epoch=2)
         assert factory.call_count == 2
+
+
+@pytest.mark.parametrize("validate_using_ema", [True, False])
+def test_epoch_end_saves_read_each_state_once(tmp_path: str, validate_using_ema: bool):
+    """The epoch-end files hold two distinct states (restart format, and the
+    validation weights without optimization state): each is read, which
+    gathers sharded tensors, and written once, and the other files are links
+    to it."""
+    max_epochs = 2
+    config, trainer = get_trainer(
+        tmp_path,
+        max_epochs=max_epochs,
+        n_train_batches=3,
+        validate_using_ema=validate_using_ema,
+        checkpoint_save_epochs=Slice(),
+        ema_checkpoint_save_epochs=Slice(),
+        save_best_inference_epoch_checkpoints=True,
+        validation_losses=np.array([2.0, 1.0]),
+        inference_losses=np.array([2.0, 1.0]),
+        stepper_module_values=np.array([1.0, 2.0]),
+    )
+    original_get_state = trainer.stepper.get_state
+    n_reads = 0
+
+    def get_state():
+        nonlocal n_reads
+        n_reads += 1
+        return original_get_state()
+
+    with unittest.mock.patch.object(trainer.stepper, "get_state", get_state):
+        trainer.train()
+    # per epoch: the end-of-training restart save, then the epoch-end states
+    # (the EMA epoch checkpoint is a third one without EMA validation)
+    n_epoch_end_states = 2 if validate_using_ema else 3
+    assert n_reads == (1 + n_epoch_end_states) * max_epochs
+    paths = CheckpointPaths(config.checkpoint_dir)
+    assert os.path.samefile(
+        paths.latest_checkpoint_path, paths.epoch_checkpoint_path(max_epochs)
+    )
+    validation_files = [
+        paths.best_checkpoint_path,
+        paths.best_inference_checkpoint_path,
+        paths.best_inference_epoch_checkpoint_path(max_epochs),
+    ]
+    if validate_using_ema:
+        validation_files.append(paths.ema_epoch_checkpoint_path(max_epochs))
+    for path in validation_files[1:]:
+        assert os.path.samefile(validation_files[0], path)
+    best = torch.load(validation_files[0], map_location="cpu", weights_only=False)
+    latest = torch.load(
+        paths.latest_checkpoint_path, map_location="cpu", weights_only=False
+    )
+    assert "optimization" not in best
+    assert "optimization" in latest
+    if validate_using_ema:
+        torch.testing.assert_close(
+            best["stepper"]["modules"]["0.weight"],
+            latest["ema"]["ema_params"]["0weight"],
+        )
+    else:
+        torch.testing.assert_close(
+            best["stepper"]["modules"]["0.weight"],
+            latest["stepper"]["modules"]["0.weight"],
+        )
+    # an earlier epoch's files are kept when the latest ones are replaced
+    epoch_1 = torch.load(
+        paths.epoch_checkpoint_path(1), map_location="cpu", weights_only=False
+    )
+    assert epoch_1["epoch"] == 1
+
+
+def _run_trainer_recording_consolidations(
+    tmp_path: str, is_root: bool
+) -> tuple[int, int]:
+    """Train with mid-epoch and epoch checkpoints, returning how many times
+    this rank entered ``optimization.consolidated_state`` and how many times
+    it read the optimization state to save it (asserting that every read
+    happens inside the context)."""
+    _, trainer = get_trainer(
+        tmp_path,
+        max_epochs=3,
+        n_train_batches=5,
+        checkpoint_every_n_batches=2,
+        checkpoint_save_epochs=Slice(start=1, step=2),
+    )
+    optimization = trainer.optimization
+    original_get_state = optimization.get_state
+    inside = False
+    n_entered = 0
+    n_reads = 0
+
+    @contextlib.contextmanager
+    def consolidated_state():
+        nonlocal inside, n_entered
+        n_entered += 1
+        inside = True
+        try:
+            yield
+        finally:
+            inside = False
+
+    def get_state():
+        nonlocal n_reads
+        assert inside, "optimization state read outside consolidated_state"
+        n_reads += 1
+        return original_get_state()
+
+    with (
+        unittest.mock.patch.object(
+            optimization, "consolidated_state", consolidated_state
+        ),
+        unittest.mock.patch.object(optimization, "get_state", get_state),
+        unittest.mock.patch.object(
+            type(Distributed.get_instance()), "is_root", return_value=is_root
+        ),
+    ):
+        trainer.train()
+    return n_entered, n_reads
+
+
+def test_checkpoint_saves_consolidate_optimizer_state_on_every_rank(tmp_path: str):
+    """Gathering sharded optimizer state is a collective, so every rank must
+    enter `consolidated_state` exactly as often as the root does, and the root
+    must only read the state for a checkpoint inside it."""
+    n_root, n_root_reads = _run_trainer_recording_consolidations(
+        os.path.join(tmp_path, "root"), is_root=True
+    )
+    n_other, n_other_reads = _run_trainer_recording_consolidations(
+        os.path.join(tmp_path, "other"), is_root=False
+    )
+    # batches 2, 4, 6, 8, 10, 12, 14 (mid-epoch restart saves), batches 5 and
+    # 15 (end of training on an epoch not ending in one), and 3 epoch ends
+    assert n_root == 7 + 2 + 3
+    assert n_other == n_root
+    # the epoch checkpoints link to the restart checkpoint saved with them
+    assert n_root_reads == n_root
+    assert n_other_reads == 0
+
+
+def _shard_stepper_weight(stepper: TrainStepper) -> None:
+    """Make the stepper's (1, 1) weight the first row of a (2, 1) parameter,
+    as a spatially sharded parameter (here without spatial parallelism, so
+    the gathered tensor holds zeros in the other row).
+    """
+    from fme.core.distributed.parameter_sharding import ParameterShard, shard_parameter
+
+    module = stepper.modules[0]
+    module.weight = torch.nn.Parameter(torch.zeros(2, 1, device=get_device()))
+    shard_parameter(
+        module,
+        "weight",
+        ParameterShard(
+            global_shape=(2, 1),
+            index=(slice(0, 1), slice(0, 1)),
+            split=(True, True),
+            owner=True,
+        ),
+    )
+
+
+@contextlib.contextmanager
+def _sharded_stepper_weight():
+    original_init = TrainStepper.__init__
+
+    def init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        _shard_stepper_weight(self)
+
+    with unittest.mock.patch.object(TrainStepper, "__init__", init):
+        yield
+
+
+def test_sharded_parameters_reject_lr_tuning(tmp_path: str):
+    with _sharded_stepper_weight(), pytest.raises(ValueError, match="lr_tuning"):
+        get_trainer(
+            tmp_path,
+            lr_tuning=LRTuningConfig(
+                epochs=Slice(), lr_factor=0.5, num_batches=2, improvement_threshold=0.1
+            ),
+        )
+
+
+def _train_sharded(tmp_path: str, is_root: bool) -> tuple[Trainer, int]:
+    """Train with mid-epoch and epoch checkpoints, as rank 0 or as another
+    rank, which takes part in assembling the sharded state but writes
+    nothing. Returns the trainer and how many times this rank read the
+    stepper state inside the collective gather.
+    """
+    from fme.core.distributed.parameter_sharding import parameter_shards_gathered
+
+    with _sharded_stepper_weight():
+        _, trainer = get_trainer(
+            tmp_path,
+            max_epochs=2,
+            n_train_batches=4,
+            checkpoint_every_n_batches=2,
+            checkpoint_save_epochs=Slice(start=1),
+        )
+    original_get_state = trainer.stepper.get_state
+    n_reads = 0
+
+    def get_state():
+        nonlocal n_reads
+        assert parameter_shards_gathered(), "stepper state read outside the gather"
+        n_reads += 1
+        return original_get_state()
+
+    distributed = type(Distributed.get_instance())
+    with (
+        unittest.mock.patch.object(distributed, "is_root", return_value=is_root),
+        # every rank receives the root's choice of best checkpoints to save
+        unittest.mock.patch.object(
+            distributed,
+            "scatter_object",
+            lambda self, obj: obj if obj is not None else (True, True),
+        ),
+        unittest.mock.patch.object(trainer.stepper, "get_state", get_state),
+        mock_wandb(),
+    ):
+        trainer.train()
+    return trainer, n_reads
+
+
+def test_sharded_parameters_checkpoints_are_full_and_written_by_root(tmp_path: str):
+    trainer, _ = _train_sharded(os.path.join(tmp_path, "root"), is_root=True)
+    paths = trainer.paths
+    for path in (
+        paths.latest_checkpoint_path,
+        paths.best_checkpoint_path,
+        paths.epoch_checkpoint_path(1),
+    ):
+        checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+        assert checkpoint["stepper"]["modules"]["0.weight"].shape == (2, 1)
+    checkpoint = torch.load(
+        paths.latest_checkpoint_path, map_location="cpu", weights_only=False
+    )
+    assert checkpoint["ema"]["ema_params"]["0weight"].shape == (2, 1)
+    optimizer_state = checkpoint["optimization"]["optimizer_state_dict"]["state"]
+    assert optimizer_state[0]["exp_avg"].shape == (2, 1)
+    # reading the state outside the collective save is refused
+    with pytest.raises(RuntimeError, match="_save_checkpoints_on_root"):
+        trainer.save_checkpoint(os.path.join(tmp_path, "other.tar"))
+    # the full checkpoint resumes into this rank's slice
+    with _sharded_stepper_weight():
+        _, resumed = get_trainer(
+            os.path.join(tmp_path, "root"),
+            max_epochs=2,
+            n_train_batches=4,
+            checkpoint_every_n_batches=2,
+        )
+    assert resumed.stepper.modules[0].weight.shape == (1, 1)
+    torch.testing.assert_close(
+        resumed.stepper.modules[0].weight, trainer.stepper.modules[0].weight
+    )
+
+
+def test_sharded_parameters_non_root_takes_part_but_writes_nothing(tmp_path: str):
+    _, n_root_reads = _train_sharded(os.path.join(tmp_path, "root"), is_root=True)
+    trainer, n_reads = _train_sharded(os.path.join(tmp_path, "other"), is_root=False)
+    assert n_reads == n_root_reads > 0
+    assert os.listdir(trainer.paths.checkpoint_dir) == []

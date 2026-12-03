@@ -50,12 +50,17 @@ class GriddedOperations(abc.ABC):
         name: str | None = None,
     ) -> torch.Tensor: ...
 
+    # The *_dict methods visit the variables in sorted order: under spatial
+    # parallelism each area-weighted reduction is a collective over the tiles,
+    # and the order of a dict of data can differ between ranks (e.g. when it
+    # comes from iterating a set of names, which is hashed differently in each
+    # process), which would combine one variable's tile with another's.
     @final
     def area_weighted_sum_dict(
         self, data: TensorMapping, keepdim: bool = False
     ) -> TensorDict:
         result = {}
-        for name in data:
+        for name in sorted(data):
             result[name] = self.area_weighted_sum(
                 data=data[name],
                 keepdim=keepdim,
@@ -69,14 +74,20 @@ class GriddedOperations(abc.ABC):
         data: torch.Tensor,
         keepdim: bool = False,
         name: str | None = None,
-    ) -> torch.Tensor: ...
+        in_graph: bool = False,
+    ) -> torch.Tensor:
+        """Area-weighted mean over the horizontal dims.
+
+        ``in_graph``: see ``DistributedBackend.weighted_mean``.
+        """
+        ...
 
     @final
     def area_weighted_mean_dict(
         self, data: TensorMapping, keepdim: bool = False
     ) -> TensorDict:
         result = {}
-        for name in data:
+        for name in sorted(data):
             result[name] = self.area_weighted_mean(
                 data=data[name],
                 keepdim=keepdim,
@@ -97,7 +108,7 @@ class GriddedOperations(abc.ABC):
         self, truth: TensorMapping, predicted: TensorMapping
     ) -> TensorDict:
         result = {}
-        for name in truth:
+        for name in sorted(truth):
             result[name] = self.area_weighted_mean_bias(
                 truth=truth[name],
                 predicted=predicted[name],
@@ -118,7 +129,7 @@ class GriddedOperations(abc.ABC):
         self, truth: TensorMapping, predicted: TensorMapping
     ) -> TensorDict:
         result = {}
-        for name in truth:
+        for name in sorted(truth):
             result[name] = self.area_weighted_rmse(
                 truth=truth[name],
                 predicted=predicted[name],
@@ -145,7 +156,7 @@ class GriddedOperations(abc.ABC):
         keepdim: bool = False,
     ) -> TensorDict:
         result = {}
-        for name in data:
+        for name in sorted(data):
             result[name] = self.area_weighted_std(
                 data=data[name],
                 keepdim=keepdim,
@@ -166,7 +177,7 @@ class GriddedOperations(abc.ABC):
         self, truth: TensorMapping, predicted: TensorMapping
     ) -> TensorDict:
         result = {}
-        for name in truth:
+        for name in sorted(truth):
             result[name] = self.area_weighted_gradient_magnitude_percent_diff(
                 truth=truth[name],
                 predicted=predicted[name],
@@ -191,7 +202,7 @@ class GriddedOperations(abc.ABC):
         keepdim: bool = False,
     ) -> TensorDict:
         result = {}
-        for name in data:
+        for name in sorted(data):
             result[name] = self.regional_area_weighted_mean(
                 data=data[name],
                 regional_weights=regional_weights,
@@ -352,10 +363,15 @@ class LatLonOperations(GriddedOperations):
         data: torch.Tensor,
         keepdim: bool = False,
         name: str | None = None,
+        in_graph: bool = False,
     ) -> torch.Tensor:
         area_weights = self._get_area_weights(data, name)
         return Distributed.get_instance().weighted_mean(
-            data, area_weights, dim=self.HORIZONTAL_DIMS, keepdim=keepdim
+            data,
+            area_weights,
+            dim=self.HORIZONTAL_DIMS,
+            keepdim=keepdim,
+            in_graph=in_graph,
         )
 
     def regional_area_weighted_mean(
@@ -491,6 +507,7 @@ class HEALPixOperations(GriddedOperations):
         data: torch.Tensor,
         keepdim: bool = False,
         name: str | None = None,
+        in_graph: bool = False,
     ) -> torch.Tensor:
         # For HEALPix, area weights are uniform, so mean is sufficient
         return data.mean(dim=self.HORIZONTAL_DIMS, keepdim=keepdim)

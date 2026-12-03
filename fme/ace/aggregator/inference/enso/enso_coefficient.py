@@ -9,7 +9,13 @@ import numpy as np
 import torch
 import xarray as xr
 
-from fme.ace.aggregator.plotting import get_cmap_limits, plot_imshow, plot_paneled_data
+from fme.ace.aggregator.plotting import (
+    gather_map_to_root,
+    get_cmap_limits,
+    images_enabled,
+    plot_imshow,
+    plot_paneled_data,
+)
 from fme.core.coordinates import LatLonCoordinates
 from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.device import get_device
@@ -209,12 +215,33 @@ class EnsoCoefficientEvaluatorAggregator:
 
     @torch.no_grad()
     def get_logs(self, label: str) -> dict[str, Any]:
+        """Returns the logs on the root process, and an empty dict elsewhere."""
         target_coefficients, gen_coefficients = self._get_coefficients()
         if target_coefficients is None or gen_coefficients is None:
-            return {}  # only the root process returns logs
+            return {}  # no sample on any process overlapped the index
+        dist = Distributed.get_instance()
         wandb = WandB.get_instance()
+        plot = images_enabled()
         images, metrics = {}, {}
         for name in gen_coefficients.keys():
+            # collectives on every rank: the RMSE reduces over the spatial
+            # tiles, and the maps are assembled from them
+            rmse = float(
+                self._ops.area_weighted_rmse(
+                    predicted=gen_coefficients[name],
+                    truth=target_coefficients[name],
+                    name=name,
+                )
+                .cpu()
+                .numpy()
+            )
+            metrics[f"rmse/{name}"] = rmse
+            if not plot:
+                continue
+            target_map = gather_map_to_root(target_coefficients[name])
+            gen_map = gather_map_to_root(gen_coefficients[name])
+            if target_map is None or gen_map is None:
+                continue
             if name in self._variable_metadata:
                 caption_name = self._variable_metadata[name].display_long_name(name)
                 caption_units = self._variable_metadata[name].display_units(
@@ -226,35 +253,20 @@ class EnsoCoefficientEvaluatorAggregator:
             caption = self._image_captions["target_gen_coefficient_maps"].format(
                 name=caption_name, units=caption_units
             )
-            panels = [
-                [
-                    target_coefficients[name].cpu().numpy(),
-                    gen_coefficients[name].cpu().numpy(),
-                ]
-            ]
+            panels = [[target_map, gen_map]]
             coefficient_map = plot_paneled_data(
                 data=panels, diverging=True, caption=caption
             )
             images.update({f"coefficient_maps/{name}": coefficient_map})
-            rmse = float(
-                self._ops.area_weighted_rmse(
-                    predicted=gen_coefficients[name],
-                    truth=target_coefficients[name],
-                    name=name,
-                )
-                .cpu()
-                .numpy()
-            )
-            metrics.update({f"rmse/{name}": rmse})
-            diff = gen_coefficients[name] - target_coefficients[name]
+            diff = gen_map - target_map
             caption = self._image_captions["coefficient_difference_map"].format(
                 name=caption_name, units=caption_units
             )
-            vmin, vmax = get_cmap_limits(diff.cpu().numpy(), diverging=True)
+            vmin, vmax = get_cmap_limits(diff, diverging=True)
             caption += (
                 f" vmin={vmin:.4g}, vmax={vmax:.4g}; global-mean RMSE={rmse:.4g}."
             )
-            fig = plot_imshow(diff.cpu().numpy(), vmin, vmax, cmap="RdBu_r")
+            fig = plot_imshow(diff, vmin, vmax, cmap="RdBu_r")
             coefficient_difference_map = wandb.Image(fig, caption=caption)
             plt.close(fig)
             images.update(
@@ -262,6 +274,8 @@ class EnsoCoefficientEvaluatorAggregator:
                     f"coefficient_difference_map/{name}": coefficient_difference_map,
                 }
             )
+        if not dist.is_root():
+            return {}
         logs: dict[str, Any] = {}
         if len(label) > 0:
             label = label + "/"
@@ -270,25 +284,29 @@ class EnsoCoefficientEvaluatorAggregator:
         return logs
 
     def get_dataset(self) -> xr.Dataset:
-        """Get the coefficients as an xarray Dataset."""
+        """Get the coefficients as an xarray Dataset, on the root process (an
+        empty one elsewhere).
+        """
         target_coefficients, gen_coefficients = self._get_coefficients()
         if target_coefficients is None or gen_coefficients is None:
             return xr.Dataset()
+        target_maps = {
+            name: gather_map_to_root(value)
+            for name, value in target_coefficients.items()
+        }
+        gen_maps = {
+            name: gather_map_to_root(value) for name, value in gen_coefficients.items()
+        }
+        if not Distributed.get_instance().is_root():
+            return xr.Dataset()
         target_coefficients_ds = xr.Dataset(
             {
-                name: (
-                    ["lat", "lon"],
-                    target_coefficients[name].cpu().numpy(),
-                    self._get_var_attrs(name),
-                )
-                for name in target_coefficients.keys()
+                name: (["lat", "lon"], value, self._get_var_attrs(name))
+                for name, value in target_maps.items()
             }
         ).expand_dims({"source": ["target"]})
         gen_coefficients_ds = xr.Dataset(
-            {
-                name: (["lat", "lon"], gen_coefficients[name].cpu().numpy())
-                for name in gen_coefficients.keys()
-            }
+            {name: (["lat", "lon"], value) for name, value in gen_maps.items()}
         ).expand_dims({"source": ["prediction"]})
         return xr.concat([target_coefficients_ds, gen_coefficients_ds], dim="source")
 
@@ -421,8 +439,8 @@ def reduce_sample_coefficients(
         spatial_shapes: Spatial shape of each variable, known on every process.
 
     Returns:
-        Mean coefficients on the root process, or None if this is not the root
-        process or if no sample on any process had coefficients.
+        Mean coefficients (under spatial parallelism, of this rank's tile) on
+        every process, or None if no sample on any process had coefficients.
     """
     # sort for determinism: every process must stack its variables in the same
     # order for the collectives below to line up across processes
@@ -447,8 +465,6 @@ def reduce_sample_coefficients(
     if dist.is_distributed():
         summed = dist.reduce_sum(summed)
         counts = dist.reduce_sum(counts)
-    if not dist.is_root():
-        return None
     reduced = {
         name: summed[i] / counts[i]
         for i, name in enumerate(names)

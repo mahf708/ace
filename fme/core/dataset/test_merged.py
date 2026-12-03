@@ -324,7 +324,7 @@ def test_time_padded_merged_empty_raises():
 
 def test_infer_available_variables_closes_the_file(tmp_path, monkeypatch):
     xr.Dataset({"foo": (("lat", "lon"), np.zeros((2, 3)))}).to_netcdf(
-        tmp_path / "data.nc"
+        tmp_path / "data.nc", format="NETCDF3_64BIT"
     )
     opened = []  # keeps the datasets alive, so only an explicit close frees the fd
     open_dataset = xr.open_dataset
@@ -335,7 +335,7 @@ def test_infer_available_variables_closes_the_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(merged.xr, "open_dataset", open_and_keep)
     n_fds = len(os.listdir("/proc/self/fd"))
-    config = XarrayDataConfig(data_path=str(tmp_path), engine="netcdf4")
+    config = XarrayDataConfig(data_path=str(tmp_path), engine="cdf5")
     assert merged._infer_available_variables(config) == {"foo"}
     assert len(opened) == 1
     assert len(os.listdir("/proc/self/fd")) == n_fds

@@ -299,18 +299,16 @@ def test_load_ema_params_if_available_mismatched_model():
         load_ema_params_if_available({"ema": state}, other, "ckpt.tar")
 
 
-def test_applied_params_releases_stored_copy():
-    """The copy of the live parameters taken for the EMA swap must not outlive
-    the swap: it is a full parameter-sized buffer that otherwise stays on the
-    GPU for the rest of training after the first validation."""
-    model = nn.Linear(4, 4).to(get_device())
-    ema = EMATracker(model, decay=0.9)
-    original = [p.detach().clone() for p in model.parameters()]
+def test_applied_params_copies_no_parameters():
+    """The swap is a full parameter-sized buffer if it copies: the model must
+    use the averages' tensors within it and get its own tensors back."""
+    model, ema = _model_and_ema_that_differ()
+    live = {name: p.data_ptr() for name, p in model.named_parameters()}
     with ema.applied_params(model):
-        assert len(ema._stored_params) == len(original)
-    assert ema._stored_params == []
-    for p, o in zip(model.parameters(), original):
-        torch.testing.assert_close(p, o)
+        for name, p in model.named_parameters():
+            assert p.data_ptr() == ema._ema_params[name.replace(".", "")].data_ptr()
+    for name, p in model.named_parameters():
+        assert p.data_ptr() == live[name]
 
 
 def _model_and_ema_that_differ() -> tuple[nn.Module, EMATracker]:
@@ -344,3 +342,80 @@ def test_nested_applied_params_raises_and_keeps_live_parameters():
                 pass
     for name, p in model.named_parameters():
         assert torch.equal(p, live[name])
+
+
+@pytest.mark.parametrize("faster_decay_at_start", [True, False])
+def test_ema_update_matches_reference_formula(faster_decay_at_start: bool):
+    torch.manual_seed(0)
+    model = nn.Sequential(nn.Linear(8, 16), nn.Linear(16, 3)).to(get_device())
+    ema = EMATracker(model, decay=0.999, faster_decay_at_start=faster_decay_at_start)
+    decay = torch.tensor(0.999, dtype=torch.float32)
+    reference = {n: p.detach().clone() for n, p in model.named_parameters()}
+    for n_updates in range(1, 31):
+        with torch.no_grad():
+            for p in model.parameters():
+                p.add_(torch.randn_like(p))
+        ema(model)
+        step_decay = decay
+        if faster_decay_at_start:
+            n = torch.tensor(n_updates, dtype=torch.int)
+            step_decay = min(decay, (1 + n) / (10 + n))
+        for name, p in model.named_parameters():
+            reference[name] -= (1.0 - step_decay).to(p.device) * (
+                reference[name] - p.detach()
+            )
+    assert int(ema.get_state()["num_updates"]) == 30
+    for name, value in reference.items():
+        torch.testing.assert_close(
+            ema._ema_params[name.replace(".", "")], value, rtol=1e-6, atol=1e-6
+        )
+
+
+def test_num_updates_state_round_trips():
+    model = ExampleModel()
+    ema = EMATracker(model, decay=0.9)
+    for _ in range(3):
+        ema(model)
+    state = ema.get_state()
+    assert state["num_updates"].dtype == torch.int
+    assert state["num_updates"].device == get_device()
+    restored = EMATracker.from_state(state, model)
+    assert int(restored.get_state()["num_updates"]) == 3
+
+
+def test_ema_update_without_trainable_parameters():
+    model = ExampleModel()
+    model.weight.requires_grad_(False)
+    ema = EMATracker(model, decay=0.9)
+    ema(model)
+    assert int(ema.get_state()["num_updates"]) == 1
+
+
+def test_get_state_without_copy_shares_the_averages():
+    """A rank that only takes part in a checkpoint gather discards the
+    state, so it must not copy the averages to build it."""
+    from fme.core.distributed.parameter_sharding import (
+        ParameterShard,
+        gathered_parameter_shards,
+        shard_parameter,
+    )
+
+    model = nn.Linear(1, 2).to(get_device())
+    shard_parameter(
+        model,
+        "weight",
+        ParameterShard(
+            global_shape=(2, 1),
+            index=(slice(0, 1), slice(0, 1)),
+            split=(True, True),
+            owner=True,
+        ),
+    )
+    ema = EMATracker(model, decay=0.9)
+    with gathered_parameter_shards(dst=1):  # this (single) rank is not dst
+        state = ema.get_state(copy=False)
+    for name, average in ema._ema_params.items():
+        assert state["ema_params"][name].data_ptr() == average.data_ptr()
+    copied = ema.get_state()
+    for name, average in ema._ema_params.items():
+        assert copied["ema_params"][name].data_ptr() != average.data_ptr()

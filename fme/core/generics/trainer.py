@@ -54,6 +54,7 @@ import dataclasses
 import gc
 import logging
 import os
+import shutil
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -64,6 +65,11 @@ import torch
 import fme
 from fme.core.cli import remove_stale_tmp_checkpoints
 from fme.core.distributed import Distributed
+from fme.core.distributed.parameter_sharding import (
+    gathered_parameter_shards,
+    has_parameter_shards,
+    parameter_shards_gathered,
+)
 from fme.core.distributed.shutdown import add_post_abort_callback, write_stderr
 from fme.core.ema import EMA_CHECKPOINT_KEY, EMATracker
 from fme.core.generics.aggregator import (
@@ -291,6 +297,16 @@ class Trainer:
 
         self.stepper = stepper
         self.stepper.update_training_history(TrainingJob.from_env())
+        # With spatially sharded parameters, reading the stepper's or the
+        # EMA's state for a checkpoint is a collective (it assembles the full
+        # tensors), so every rank runs the checkpoint saves and only the root
+        # writes them.
+        self._collective_checkpoints = has_parameter_shards(stepper.modules)
+        if self._collective_checkpoints and params.lr_tuning is not None:
+            raise ValueError(
+                "lr_tuning is not supported with spatially sharded parameters "
+                "(shard_spatial_parameters)."
+            )
 
         self._build_optimization = build_optimization
         self._build_ema = build_ema
@@ -314,6 +330,9 @@ class Trainer:
 
         self._do_gc_collect = do_gc_collect
         self._in_ema_context = False
+        # within _save_checkpoints_on_root: the file first written with each
+        # state, keyed by (EMA weights applied, include_optimization)
+        self._saved_checkpoints: dict[tuple[bool, bool], str] | None = None
         self._started_training = False
         self._validation_callback: ValidationCallback = validation_callback
         self._inference_callback: InferenceCallback = inference_callback
@@ -359,6 +378,7 @@ class Trainer:
             # rank 0 holds the full model state, so the save needs no other
             # rank's cooperation; a spatially-parallel stepper's state is
             # sharded, and assembling it would need the aborted communicators
+            # (so would sharded optimizer state, which needs spatial ranks)
             add_post_abort_callback(save_restart_checkpoints_on_terminate)
 
     def switch_off_grad(self, model: torch.nn.Module):
@@ -368,6 +388,33 @@ class Trainer:
     def _should_save_checkpoints(self) -> bool:
         dist = Distributed.get_instance()
         return self.params.save_checkpoint and dist.is_root()
+
+    def _save_checkpoints_on_root(self, save: Callable[[], None]) -> None:
+        """Run ``save``, which writes checkpoints, on the root rank only.
+
+        Every rank must call this at the same point: when the optimizer state
+        is sharded, gathering it for the root is a collective (see
+        ``OptimizationABC.consolidated_state``). One gather serves all the
+        checkpoints ``save`` writes, as no step happens in between: each
+        distinct state is read and written once, and the other checkpoints
+        of that state are hard links to the first file.
+
+        With spatially sharded parameters every rank runs ``save``, as each
+        read of the stepper or EMA state assembles the full tensors for the
+        root; ``save_checkpoint`` writes on the root only.
+        """
+        if not self.params.save_checkpoint:
+            return
+        self._saved_checkpoints = {}
+        try:
+            with self.optimization.consolidated_state():
+                if self._collective_checkpoints:
+                    with gathered_parameter_shards(dst=0):
+                        save()
+                elif self._should_save_checkpoints():
+                    save()
+        finally:
+            self._saved_checkpoints = None
 
     def _copy_stepper(self) -> TrainStepperABC:
         """Create a copy of the stepper via its state serialization API."""
@@ -519,9 +566,11 @@ class Trainer:
             wandb = WandB.get_instance()
             wandb.log(all_logs, step=self.num_batches_seen)
 
-            if self._should_save_checkpoints():
+            def save_epoch_checkpoints():
                 logging.info(f"Saving checkpoints for epoch {self._epochs_trained}")
                 self.save_all_checkpoints(valid_loss, inference_error)
+
+            self._save_checkpoints_on_root(save_epoch_checkpoints)
 
     def _log_first_batch_metrics(self):
         wandb = WandB.get_instance()
@@ -610,11 +659,11 @@ class Trainer:
                 logging.info(f"Step {self.num_batches_seen}: {metrics_to_log}")
                 n_samples_seen_since_logging = 0
             if (
-                self._should_save_checkpoints()
+                self.params.save_checkpoint
                 and self.params.checkpoint_every_n_batches > 0
                 and self.num_batches_seen % self.params.checkpoint_every_n_batches == 0
             ):
-                self._save_restart_checkpoints()
+                self._save_checkpoints_on_root(self._save_restart_checkpoints)
                 self._last_saved_num_batches_seen = self.num_batches_seen
         # evaluate after training on an independent shuffle of the data
         self.train_data.alternate_shuffle()
@@ -632,10 +681,11 @@ class Trainer:
                     )
                 aggregator.record_batch(stepped)
         if (
-            self._should_save_checkpoints()
+            self.params.save_checkpoint
             and self.num_batches_seen > self._last_saved_num_batches_seen
         ):
-            self._save_restart_checkpoints()  # before incrementing epoch so we will validate after resuming  # noqa: E501
+            # before incrementing epoch so we will validate after resuming
+            self._save_checkpoints_on_root(self._save_restart_checkpoints)
         # we will save restart checkpoints again after validation/inference
         # are recorded to wandb
         self._epochs_trained += 1
@@ -693,8 +743,34 @@ class Trainer:
         checkpoint_path: str,
         include_optimization: bool = False,
     ):
-        if not Distributed.get_instance().is_root():
+        """Write a checkpoint. Root only; with ``include_optimization``, every
+        rank must be inside ``self.optimization.consolidated_state()`` (see
+        ``_save_checkpoints_on_root``). With spatially sharded parameters,
+        every rank calls it inside ``_save_checkpoints_on_root`` and the root
+        writes.
+        """
+        is_root = Distributed.get_instance().is_root()
+        if self._collective_checkpoints:
+            if not parameter_shards_gathered():
+                raise RuntimeError(
+                    "With spatially sharded parameters, checkpoints are only "
+                    "saved inside _save_checkpoints_on_root, on every rank."
+                )
+        elif not is_root:
             raise RuntimeError("Only the root process should save checkpoints")
+        state_key = (self._in_ema_context, include_optimization)
+        if self._saved_checkpoints is not None:
+            saved_path = self._saved_checkpoints.get(state_key)
+            if saved_path is not None:
+                if is_root:
+                    _link_checkpoint(saved_path, checkpoint_path)
+                return
+            self._saved_checkpoints[state_key] = checkpoint_path
+        # on every rank, if they assemble sharded tensors
+        stepper_state = self.stepper.get_state()
+        ema_state = self._ema.get_state(include_params=include_optimization, copy=False)
+        if not is_root:
+            return
         # save to a temporary file in case we get pre-empted during save
         temporary_location = os.path.join(
             os.path.dirname(checkpoint_path), f".{uuid.uuid4()}.tmp"
@@ -706,10 +782,8 @@ class Trainer:
                 "epoch": self._epochs_trained,
                 "best_validation_loss": self._best_validation_loss,
                 "best_inference_error": self._best_inference_error,
-                "stepper": self.stepper.get_state(),
-                EMA_CHECKPOINT_KEY: self._ema.get_state(
-                    include_params=include_optimization
-                ),
+                "stepper": stepper_state,
+                EMA_CHECKPOINT_KEY: ema_state,
             }
             if include_optimization:
                 data["optimization"] = self.optimization.get_state()
@@ -772,6 +846,14 @@ class Trainer:
         save_best_checkpoint, save_best_inference_checkpoint = (
             self._update_best_metrics(valid_loss, inference_error)
         )
+        if self._collective_checkpoints:
+            # every rank runs this and must save the same checkpoints
+            dist = Distributed.get_instance()
+            save_best_checkpoint, save_best_inference_checkpoint = dist.scatter_object(
+                (save_best_checkpoint, save_best_inference_checkpoint)
+                if dist.is_root()
+                else None
+            )
         with best_checkpoint_context():
             if save_best_inference_checkpoint:
                 logging.info(
@@ -992,6 +1074,24 @@ def _restore_checkpoint(trainer: Trainer, checkpoint_path):
     trainer._ema = EMATracker.from_state(
         checkpoint[EMA_CHECKPOINT_KEY], trainer.stepper.modules
     )
+
+
+def _link_checkpoint(source: str, checkpoint_path: str) -> None:
+    """Replace ``checkpoint_path`` by a hard link to ``source`` (a copy where
+    links are not supported).
+    """
+    temporary_location = os.path.join(
+        os.path.dirname(checkpoint_path), f".{uuid.uuid4()}.tmp"
+    )
+    try:
+        try:
+            os.link(source, temporary_location)
+        except OSError:
+            shutil.copyfile(source, temporary_location)
+        os.replace(temporary_location, checkpoint_path)
+    finally:
+        if os.path.exists(temporary_location):
+            os.remove(temporary_location)
 
 
 def count_parameters(modules: torch.nn.ModuleList) -> int:

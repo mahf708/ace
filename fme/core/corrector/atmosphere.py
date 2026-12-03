@@ -1,5 +1,6 @@
 import dataclasses
 import datetime
+import functools
 import logging
 import math
 from collections.abc import Callable, Mapping
@@ -23,6 +24,7 @@ from fme.core.corrector.registry import (
 from fme.core.corrector.state import CorrectorState
 from fme.core.corrector.utils import ForcePositive
 from fme.core.dataset_info import DatasetInfo
+from fme.core.distributed import Distributed
 from fme.core.gridded_ops import GriddedOperations
 from fme.core.registry.corrector import CorrectorSelector
 from fme.core.typing_ import TensorDict, TensorMapping
@@ -1001,7 +1003,9 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
         timestep: datetime.timedelta,
         latitudes: torch.Tensor | None = None,
     ) -> "AtmosphereCorrector":
-        area_weighted_mean = gridded_operations.area_weighted_mean
+        area_weighted_mean = functools.partial(
+            gridded_operations.area_weighted_mean, in_graph=True
+        )
         timestep_seconds = timestep.total_seconds()
         corrections: list[Correction] = []
         learnable = nn.ModuleDict()
@@ -1074,6 +1078,13 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
                     co2_heating,
                     co2_parameters,
                 )
+            )
+        if len(learnable) > 0:
+            # their latitudes and reference maps are global, and their gradients
+            # are not checked to be summed over the tiles
+            Distributed.get_instance().require_no_spatial_parallelism(
+                "Corrections with trainable parameters are not supported with "
+                f"spatial parallelism, but these are configured: {list(learnable)}."
             )
         return AtmosphereCorrector(corrections, learnable)
 

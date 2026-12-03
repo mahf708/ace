@@ -140,6 +140,10 @@ def _collate_with_masking(
     return batch_data, data_mask
 
 
+def _views_larger_buffer(tensor: torch.Tensor) -> bool:
+    return tensor.untyped_storage().nbytes() > tensor.numel() * tensor.element_size()
+
+
 class PrognosticState:
     """
     Thin typing wrapper around BatchData to indicate that the data is a prognostic
@@ -387,11 +391,49 @@ class BatchData:
             )
 
     def scatter_spatial(self, global_img_shape: tuple[int, int]) -> "BatchData":
-        """Slice data tensors to the local spatial chunk."""
+        """Slice data tensors to the local spatial chunk.
+
+        Tensors the loader already delivered as this rank's tile are kept as
+        they are (see ``Distributed.scatter_spatial``).
+        """
         self._raise_if_step_diagnostics("scatter_spatial")
         dist = Distributed.get_instance()
         return self.__class__(
             data=dist.scatter_spatial(dict(self.data), global_img_shape),
+            time=self.time,
+            horizontal_dims=self.horizontal_dims,
+            epoch=self.epoch,
+            labels=self.labels,
+            n_ensemble=self.n_ensemble,
+            data_mask=self.data_mask,
+            stepper_state=self.stepper_state,
+        )
+
+    def gather_spatial_to_root(self) -> "BatchData | None":
+        """Inverse of ``scatter_spatial``: assemble the global fields of this
+        rank's tiles on the spatial root (see
+        ``Distributed.is_spatial_root``), on CPU and one variable at a time.
+        Returns None on the root's spatial co-ranks, and ``self`` without
+        spatial parallelism.
+
+        The non-spatial members (time, labels, data mask, stepper state) are
+        the same on every tile of a sample and are taken from the root.
+        Collective over the spatial group.
+        """
+        self._raise_if_step_diagnostics("gather_spatial_to_root")
+        dist = Distributed.get_instance()
+        if not dist.has_spatial_parallelism:
+            return self
+        data: dict[str, torch.Tensor] = {}
+        # sorted: every rank must issue the collectives in the same order
+        for name in sorted(self.data):
+            gathered = dist.gather_spatial_tile_to_root(self.data[name])
+            if gathered is not None:
+                data[name] = gathered.cpu()
+        if not dist.is_spatial_root():
+            return None
+        return self.__class__(
+            data=data,
             time=self.time,
             horizontal_dims=self.horizontal_dims,
             epoch=self.epoch,
@@ -938,12 +980,15 @@ class BatchData:
     ) -> PrognosticState:
         """
         Get the initial condition state.
+
+        The state views this batch's tensors, so it keeps the whole batch
+        allocated; use ``with_owned_data`` on a state that outlives it.
         """
         self._raise_if_step_diagnostics("get_start")
         return PrognosticState(
-            self.subset_names(prognostic_names)
-            .select_time_slice(slice(0, n_ic_timesteps))
-            ._with_copied_data()
+            self.subset_names(prognostic_names).select_time_slice(
+                slice(0, n_ic_timesteps)
+            )
         )
 
     def get_end(
@@ -951,23 +996,26 @@ class BatchData:
     ) -> PrognosticState:
         """
         Get the final state which can be used as a new initial condition.
+
+        The state is copied out of this batch, which it typically outlives.
         """
         self._raise_if_step_diagnostics("get_end")
         return PrognosticState(
             self.subset_names(prognostic_names)
             .select_time_slice(slice(-n_ic_timesteps, None))
-            ._with_copied_data()
+            .with_owned_data()
         )
 
-    def _with_copied_data(self: SelfType) -> SelfType:
-        """This batch with its data copied out of the tensors it views.
-
-        A state kept beyond its window (an inline-inference initial condition
-        lives for the whole training run) would otherwise keep every
-        timestep of the window allocated.
+    def with_owned_data(self: SelfType) -> SelfType:
+        """This batch with each tensor that views a larger buffer copied out
+        of it, so that keeping the batch does not keep that buffer allocated.
         """
         return dataclasses.replace(
-            self, data={k: v.clone() for k, v in self.data.items()}
+            self,
+            data={
+                k: v.clone() if _views_larger_buffer(v) else v
+                for k, v in self.data.items()
+            },
         )
 
     def select_sample_slice(self: SelfType, sample_slice: slice) -> SelfType:

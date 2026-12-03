@@ -16,7 +16,7 @@ from fme.core.ensemble import get_crps as _ensemble_crps
 from fme.core.gridded_ops import GriddedOperations
 from fme.core.typing_ import TensorMapping
 
-from ..plotting import plot_mean_and_samples
+from ..plotting import images_enabled, plot_mean_and_samples
 from .build_context import MetricBuildContext, MetricNotSupportedError, maybe_filter
 from .data import InferenceBatchData, MetricBuildResult, SubAggregator
 
@@ -67,6 +67,11 @@ class PairedGlobalMeanAnnualAggregator:
         gen_data = data.replace(prediction=data.prediction)
         self._target_aggregator.record_batch(target_data)
         self._gen_aggregator.record_batch(gen_data)
+        # Process (and cache) the references here, on every rank: their global
+        # means reduce over the spatial tiles, while get_logs uses them on the
+        # root only.
+        for name in sorted(data.prediction):
+            self._get_reference(name)
 
     def _get_gathered_means(self) -> tuple[xr.Dataset, xr.Dataset] | None:
         """
@@ -84,6 +89,7 @@ class PairedGlobalMeanAnnualAggregator:
 
     @torch.no_grad()
     def get_logs(self, label: str) -> dict[str, Any]:
+        plot = images_enabled()
         gathered = self._get_gathered_means()
         if gathered is None:  # not the root rank
             return {}
@@ -105,7 +111,7 @@ class PairedGlobalMeanAnnualAggregator:
             fig = Figure()  # create directly for cleanup when it leaves scope
             ax = fig.add_subplot(1, 1, 1)  # Add an axes to the figure
             ref = self._get_reference(name)
-            if ref is not None:
+            if plot and ref is not None:
                 if ref.mean.sizes["year"] > 1:
                     # dataarray.plot() does not work for singleton dimensions
                     ref.mean.plot(ax=ax, x="year", label="ref_mean", color="black")
@@ -135,16 +141,21 @@ class PairedGlobalMeanAnnualAggregator:
                 else:
                     target_label = "target"
                     gen_label = "gen"
-                plot_mean_and_samples(
-                    ax, target[name], target_label, color="orange", plot_samples=False
-                )
-                plot_mean_and_samples(ax, gen[name], gen_label)
-
-            ax.set_title(f"{name}")
-            ax.set_ylabel(f"{long_name} [{units}]")
-            ax.legend()
-            fig.tight_layout()
-            plots[name] = fig
+                if plot:
+                    plot_mean_and_samples(
+                        ax,
+                        target[name],
+                        target_label,
+                        color="orange",
+                        plot_samples=False,
+                    )
+                    plot_mean_and_samples(ax, gen[name], gen_label)
+            if plot:
+                ax.set_title(f"{name}")
+                ax.set_ylabel(f"{long_name} [{units}]")
+                ax.legend()
+                fig.tight_layout()
+                plots[name] = fig
         if len(label) > 0:
             label = label + "/"
         logs = {}
@@ -236,6 +247,8 @@ class GlobalMeanAnnualAggregator:
 
     @torch.no_grad()
     def get_logs(self, label: str) -> dict[str, Any]:
+        if not images_enabled():
+            return {}
         ds = self.get_gathered_means()
         if ds is None:  # not the root rank
             return {}
@@ -287,8 +300,11 @@ def process_monthly_reference(
     area_weighted_mean: Callable[[torch.Tensor], torch.Tensor],
     name: str,
 ) -> VariableReferenceData:
+    values = torch.as_tensor(monthly_reference_data[name].values)
+    # under spatial parallelism the area weights are this rank's tile
+    local_values = values[Distributed.get_instance().get_local_slices(values.shape)]
     ref_global_mean = xr.DataArray(
-        area_weighted_mean(torch.as_tensor(monthly_reference_data[name].values)),
+        area_weighted_mean(local_values.to(get_device())).cpu(),
         dims=monthly_reference_data[name].dims[:-2],
         coords={"time": monthly_reference_data[name].coords["time"]},
     )
@@ -375,8 +391,8 @@ def _gather_sample_datasets(
         dim=0,
     ).to(get_device())
     years = torch.asarray(dataset.year.values).to(get_device())
-    gathered_tensors = dist.gather_irregular(tensor)
-    gathered_years = dist.gather_irregular(years)
+    gathered_tensors = dist.data_parallel_gather_irregular(tensor)
+    gathered_years = dist.data_parallel_gather_irregular(years)
     if gathered_tensors is None or gathered_years is None:
         return None
     datasets = []

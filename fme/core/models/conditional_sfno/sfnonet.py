@@ -24,6 +24,7 @@ import torch.nn as nn
 from torch.utils.checkpoint import checkpoint
 
 from fme.core.distributed import Distributed
+from fme.core.distributed.parameter_sharding import shard_parameter, spatial_shard
 
 from fme.core.benchmark.timer import Timer, NullTimer
 
@@ -105,6 +106,23 @@ class SFNONetConfig:
             inside it). The envelope is reset at the start of each training
             epoch (lazily, on the next training-mode forward) via
             ``request_latent_global_mean_envelope_reset``.
+        shard_spatial_parameters: Under spatial parallelism, store on each
+            rank only the slice of each spectral filter weight (its range of
+            spherical-harmonic degrees l, for the polar split) and of the
+            positional embedding (its tile) that the rank uses, instead of a
+            full copy. Checkpoints keep the full tensors. No effect without
+            spatial parallelism. See ``fme.core.distributed.parameter_sharding``.
+        tf32_channel_mixing: Run the linear spectral filters' per-mode channel
+            mixing (a complex matmul over channels at each (l, m)) on TF32
+            tensor cores. The spherical harmonic transforms stay in fp32. Only
+            filter_type='linear' supports it; no effect on CPU.
+        uncheckpointed_filter_blocks: With checkpointing >= 3, the number of
+            blocks, counting from the first, whose spectral filter is left out
+            of the block's activation checkpoint. It then runs once instead of
+            being recomputed in backward with its transforms and all-to-alls,
+            and keeps its saved tensors: its input, the spectral coefficients
+            and its output, about three activations per block at full
+            harmonics. The rest of the block stays checkpointed.
     """
 
     embed_dim: int = 256
@@ -135,14 +153,39 @@ class SFNONetConfig:
     filter_preserves_global_mean: bool = False
     spectral_ratio: float = 1.0
     clip_latent_global_means: bool = False
+    shard_spatial_parameters: bool = False
+    tf32_channel_mixing: bool = False
+    uncheckpointed_filter_blocks: int = 0
 
     def __post_init__(self):
+        validate_uncheckpointed_filter_blocks(
+            self.uncheckpointed_filter_blocks, self.num_layers, self.checkpointing
+        )
+        if self.tf32_channel_mixing and self.filter_type != "linear":
+            raise NotImplementedError(
+                "tf32_channel_mixing is only supported for filter_type='linear'."
+            )
         validate_spectral_ratio(
             self.spectral_ratio,
             self.embed_dim,
             self.filter_num_groups,
             filter_type=self.filter_type,
             local_blocks=bool(self.local_blocks),
+        )
+
+
+def validate_uncheckpointed_filter_blocks(
+    n_blocks: int, num_layers: int, checkpointing: int
+):
+    if not 0 <= n_blocks <= num_layers:
+        raise ValueError(
+            f"uncheckpointed_filter_blocks must be in [0, num_layers={num_layers}], "
+            f"got {n_blocks}"
+        )
+    if n_blocks > 0 and checkpointing < 3:
+        raise ValueError(
+            "uncheckpointed_filter_blocks requires checkpointing >= 3 (blocks "
+            f"checkpointed), got checkpointing={checkpointing}"
         )
 
 
@@ -189,6 +232,8 @@ class SpectralFilterLayer(nn.Module):
         lora_alpha: float | None = None,
         preserve_global_mean: bool = False,
         spectral_ratio: float = 1.0,
+        shard_spatial_parameters: bool = False,
+        tf32_channel_mixing: bool = False,
     ):
         super(SpectralFilterLayer, self).__init__()
 
@@ -222,6 +267,8 @@ class SpectralFilterLayer(nn.Module):
                 num_groups=num_groups,
                 preserve_global_mean=preserve_global_mean,
                 spectral_ratio=spectral_ratio,
+                shard_spatial_parameters=shard_spatial_parameters,
+                tf32_channel_mixing=tf32_channel_mixing,
             )
         elif filter_type == "makani-linear":
             self.filter = SpectralConv(
@@ -293,8 +340,13 @@ class FourierNeuralOperatorBlock(nn.Module):
         spectral_lora_alpha: float | None = None,
         filter_preserves_global_mean: bool = False,
         spectral_ratio: float = 1.0,
+        shard_spatial_parameters: bool = False,
+        tf32_channel_mixing: bool = False,
+        checkpoint_around_filter: bool = False,
     ):
         super(FourierNeuralOperatorBlock, self).__init__()
+        # checkpoint the parts before and after the filter, but not the filter
+        self._checkpoint_around_filter = checkpoint_around_filter
 
         self.input_shape_loc = img_shape
         self.output_shape_loc = img_shape
@@ -320,6 +372,8 @@ class FourierNeuralOperatorBlock(nn.Module):
             lora_alpha=spectral_lora_alpha,
             preserve_global_mean=filter_preserves_global_mean,
             spectral_ratio=spectral_ratio,
+            shard_spatial_parameters=shard_spatial_parameters,
+            tf32_channel_mixing=tf32_channel_mixing,
         )
 
         if inner_skip == "linear":
@@ -389,17 +443,34 @@ class FourierNeuralOperatorBlock(nn.Module):
             )
 
     def forward(self, x, context_embedding, timer: Timer = NullTimer()):
+        if self._checkpoint_around_filter:
+            return self._forward_keeping_filter_activations(x, context_embedding)
         with timer.child("norm0") as norm0_timer:
-            x_norm = torch.zeros_like(x)
-            x_norm[..., : self.input_shape_loc[0], : self.input_shape_loc[1]] = (
-                self.norm0(
-                    x[..., : self.input_shape_loc[0], : self.input_shape_loc[1]],
-                    context_embedding,
-                    timer=norm0_timer,
-                )
-            )
+            x_norm = self.norm0(x, context_embedding, timer=norm0_timer)
         with timer.child("filter") as filter_timer:
             x, residual = self.filter(x_norm, timer=filter_timer)
+        return self._forward_after_filter(x, residual, context_embedding, timer)
+
+    def _forward_keeping_filter_activations(self, x, context_embedding):
+        """Activation-checkpointed forward that leaves the filter out.
+
+        The norm before the filter and everything after it are recomputed in
+        backward. The filter, with its transforms and their all-to-alls, runs
+        once and keeps its saved tensors.
+        """
+        x_norm = checkpoint(self.norm0, x, context_embedding, use_reentrant=False)
+        x, residual = self.filter(x_norm)
+        return checkpoint(
+            self._forward_after_filter,
+            x,
+            residual,
+            context_embedding,
+            use_reentrant=False,
+        )
+
+    def _forward_after_filter(
+        self, x, residual, context_embedding, timer: Timer = NullTimer()
+    ):
         if hasattr(self, "inner_skip"):
             with timer.child("inner_skip"):
                 if self.concat_skip:
@@ -413,15 +484,7 @@ class FourierNeuralOperatorBlock(nn.Module):
                 x = self.act_layer(x)
 
         with timer.child("norm1") as norm1_timer:
-            x_norm = torch.zeros_like(x)
-            x_norm[..., : self.output_shape_loc[0], : self.output_shape_loc[1]] = (
-                self.norm1(
-                    x[..., : self.output_shape_loc[0], : self.output_shape_loc[1]],
-                    context_embedding,
-                    timer=norm1_timer,
-                )
-            )
-            x = x_norm
+            x = self.norm1(x, context_embedding, timer=norm1_timer)
 
         if hasattr(self, "mlp"):
             with timer.child("mlp"):
@@ -470,10 +533,17 @@ def get_lat_lon_sfnonet(
     itrans_up = dist.get_isht(
         *img_shape, lmax=modes_lat, mmax=modes_lon, grid=data_grid
     )
-    trans = dist.get_sht(
-        *img_shape, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss"
-    )
-    itrans = dist.get_isht(h, w, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss")
+    if data_grid == "legendre-gauss":
+        # Identical transforms: share them. Each holds its own Legendre table,
+        # 1.5 GB at 720x1440, so duplicates cost 3 GB per GPU.
+        trans, itrans = trans_down, itrans_up
+    else:
+        trans = dist.get_sht(
+            *img_shape, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss"
+        )
+        itrans = dist.get_isht(
+            h, w, lmax=modes_lat, mmax=modes_lon, grid="legendre-gauss"
+        )
 
     def get_pos_embed():
         pos_embed = nn.Parameter(torch.zeros(1, params.embed_dim, h, w))
@@ -559,6 +629,7 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
         self._use_pos_embed = params.pos_embed
         self.big_skip = params.big_skip
         self.checkpointing = params.checkpointing
+        self._uncheckpointed_filter_blocks = params.uncheckpointed_filter_blocks
         if params.local_blocks is not None:
             self.local_blocks = [
                 i for i in range(self.num_layers) if i in params.local_blocks
@@ -680,6 +751,11 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
                 spectral_lora_alpha=self.spectral_lora_alpha,
                 filter_preserves_global_mean=self.filter_preserves_global_mean,
                 spectral_ratio=self.spectral_ratio,
+                shard_spatial_parameters=params.shard_spatial_parameters,
+                tf32_channel_mixing=params.tf32_channel_mixing,
+                checkpoint_around_filter=(
+                    self.checkpointing >= 3 and i < params.uncheckpointed_filter_blocks
+                ),
             )
 
             self.blocks.append(block)
@@ -714,8 +790,18 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
         self.decoder = nn.Sequential(*decoder_modules)
 
         # learned position embedding
+        # index of this rank's tile into the stored pos_embed: the full
+        # embedding, or (sharded) only the tile itself
+        self._pos_embed_index = (self._spatial_h_slice, self._spatial_w_slice)
         if self._use_pos_embed:
             self.pos_embed = get_pos_embed()
+            if params.shard_spatial_parameters:
+                shard = spatial_shard(
+                    self.pos_embed.shape, split_shape=self.img_shape, dims=(-2, -1)
+                )
+                shard_parameter(self, "pos_embed", shard)
+                if shard is not None:
+                    self._pos_embed_index = (slice(None), slice(None))
         else:
             self.pos_embed = None
 
@@ -762,8 +848,8 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
             self._gm_reset_pending = True
 
     def _forward_features(self, x: torch.Tensor, context: Context):
-        for blk in self.blocks:
-            if self.checkpointing >= 3:
+        for i, blk in enumerate(self.blocks):
+            if self.checkpointing >= 3 and i >= self._uncheckpointed_filter_blocks:
                 x = checkpoint(blk, x, context, use_reentrant=False)
             else:
                 x = blk(x, context)
@@ -782,7 +868,8 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
             x = self.encoder(x)
 
         if self.pos_embed is not None:
-            x = x + self.pos_embed[..., self._spatial_h_slice, self._spatial_w_slice]
+            h_index, w_index = self._pos_embed_index
+            x = x + self.pos_embed[..., h_index, w_index]
 
         # maybe clean the padding just in case
 

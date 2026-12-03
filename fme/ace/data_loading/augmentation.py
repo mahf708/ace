@@ -39,6 +39,11 @@ class AugmentationConfig:
 
 
 class BatchModifierABC(abc.ABC):
+    # Whether the modifier can be applied to each spatial tile of a batch on
+    # its own. If not, the loader must deliver global fields under spatial
+    # parallelism so the modifier sees the whole grid before slicing.
+    spatially_local: bool = False
+
     @abc.abstractmethod
     def __call__(self, batch: BatchData) -> BatchData: ...
 
@@ -115,5 +120,7 @@ class RotateModifier(BatchModifierABC):
 
 
 class NullModifier(BatchModifierABC):
+    spatially_local = True
+
     def __call__(self, batch: BatchData) -> BatchData:
         return batch

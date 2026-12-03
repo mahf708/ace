@@ -7,7 +7,11 @@ import numpy as np
 import torch
 import xarray as xr
 
-from fme.ace.aggregator.plotting import plot_paneled_data
+from fme.ace.aggregator.plotting import (
+    gather_map_to_root,
+    images_enabled,
+    plot_paneled_data,
+)
 from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.device import get_device
 from fme.core.distributed import Distributed
@@ -79,10 +83,8 @@ class SeasonalAggregator:
         else:
             target = self._target_dataset
             gen = self._gen_dataset
-        if not dist.is_root():
-            return {}
         if target is None or gen is None:
-            raise RuntimeError("we are on root but no data was collected")
+            raise RuntimeError("no data was collected")
 
         if len(gen.season) < 4 or len(target.season) < 4:
             return {}  # seasonal metrics undefined when not all seasons are recorded
@@ -90,73 +92,35 @@ class SeasonalAggregator:
         target = cast(xr.Dataset, target / target["counts"])  # type: ignore
         gen = cast(xr.Dataset, gen / gen["counts"])  # type: ignore
         bias = gen - target
+        # Collectives on every rank, in the same order: the area-weighted
+        # means reduce over the spatial tiles, and the maps for the images
+        # and the R2 are assembled from them.
+        names = sorted(str(name) for name in gen.data_vars if name != "counts")
+        mse = {
+            name: self._area_weighted_mean(
+                torch.as_tensor(bias[name].values ** 2).to(get_device()),
+                name=name,
+            ).cpu()
+            for name in names
+        }
+        plot = images_enabled()
+        if plot and dist.has_spatial_parallelism:
+            target_maps = _gather_spatial_dataset(target, names)
+            gen_maps = _gather_spatial_dataset(gen, names)
+            if target_maps is None or gen_maps is None:
+                return {}
+            target, gen = target_maps, gen_maps
+            bias = gen - target
+        if not dist.is_root():
+            return {}
         plots: dict[str, Image] = {}
         metric_logs: dict[str, float] = {}
 
-        for name in gen.data_vars.keys():
-            if name == "counts":
-                continue
+        for name in names:
+            if plot:
+                plots.update(self._plot(name, target, gen, bias))
 
-            if self._variable_metadata is not None and name in self._variable_metadata:
-                long_name = self._variable_metadata[name].display_long_name(name)
-                units = self._variable_metadata[name].display_units()
-                caption_name = f"{long_name} ({units})"
-            else:
-                caption_name = name
-
-            target_mean_pattern = target[name].mean(dim="season")
-            gen_anomaly = gen[name] - target_mean_pattern
-            target_anomaly = target[name] - target_mean_pattern
-            r2 = get_r2(gen_anomaly, target_anomaly)
-
-            image = plot_paneled_data(
-                [
-                    [
-                        target_anomaly.sel(season="DJF").values,
-                        target_anomaly.sel(season="MAM").values,
-                        target_anomaly.sel(season="JJA").values,
-                        target_anomaly.sel(season="SON").values,
-                    ],
-                    [
-                        gen_anomaly.sel(season="DJF").values,
-                        gen_anomaly.sel(season="MAM").values,
-                        gen_anomaly.sel(season="JJA").values,
-                        gen_anomaly.sel(season="SON").values,
-                    ],
-                ],
-                diverging=True,
-                caption=(
-                    f"Seasonal time-mean anomaly of {caption_name} for target (top) "
-                    f"and gen (bottom) starting with DJF, R2={r2:.4f}. "
-                    "Time-mean of target is subtracted from predictions and target."
-                ),
-            )
-            plots[f"anomaly/{name}"] = image
-
-            image_err = plot_paneled_data(
-                [
-                    [
-                        bias[name].sel(season="DJF").values,
-                        bias[name].sel(season="MAM").values,
-                    ],
-                    [
-                        bias[name].sel(season="JJA").values,
-                        bias[name].sel(season="SON").values,
-                    ],
-                ],
-                diverging=True,
-                caption=(
-                    f"Seasonal bias of {caption_name} for DJF (Upper-Left), "
-                    "MAM (UR), JJA (LL), and SON (LR). "
-                    f"Seasonal anomaly R2={r2:.4f} (excludes time-mean of target)."
-                ),
-            )
-            plots[f"bias/{name}"] = image_err
-
-            mse_tensor = self._area_weighted_mean(
-                torch.as_tensor(bias[name].values ** 2),
-                name=name,
-            )
+            mse_tensor = mse[name]
             for i, season in enumerate(bias[name].season.values):
                 rmse = float(mse_tensor[i].sqrt().numpy())
                 metric_logs[f"time-mean-rmse/{name}-{season}"] = rmse
@@ -173,6 +137,68 @@ class SeasonalAggregator:
         logs.update({f"{label}{name}": plots[name] for name in plots.keys()})
         logs.update({f"{label}{name}": val for name, val in metric_logs.items()})
         return logs
+
+    def _plot(
+        self, name: str, target: xr.Dataset, gen: xr.Dataset, bias: xr.Dataset
+    ) -> dict[str, Image]:
+        """The seasonal anomaly and bias images of the global maps."""
+        plots: dict[str, Image] = {}
+        if self._variable_metadata is not None and name in self._variable_metadata:
+            long_name = self._variable_metadata[name].display_long_name(name)
+            units = self._variable_metadata[name].display_units()
+            caption_name = f"{long_name} ({units})"
+        else:
+            caption_name = name
+
+        target_mean_pattern = target[name].mean(dim="season")
+        gen_anomaly = gen[name] - target_mean_pattern
+        target_anomaly = target[name] - target_mean_pattern
+        r2 = get_r2(gen_anomaly, target_anomaly)
+
+        image = plot_paneled_data(
+            [
+                [
+                    target_anomaly.sel(season="DJF").values,
+                    target_anomaly.sel(season="MAM").values,
+                    target_anomaly.sel(season="JJA").values,
+                    target_anomaly.sel(season="SON").values,
+                ],
+                [
+                    gen_anomaly.sel(season="DJF").values,
+                    gen_anomaly.sel(season="MAM").values,
+                    gen_anomaly.sel(season="JJA").values,
+                    gen_anomaly.sel(season="SON").values,
+                ],
+            ],
+            diverging=True,
+            caption=(
+                f"Seasonal time-mean anomaly of {caption_name} for target (top) "
+                f"and gen (bottom) starting with DJF, R2={r2:.4f}. "
+                "Time-mean of target is subtracted from predictions and target."
+            ),
+        )
+        plots[f"anomaly/{name}"] = image
+
+        image_err = plot_paneled_data(
+            [
+                [
+                    bias[name].sel(season="DJF").values,
+                    bias[name].sel(season="MAM").values,
+                ],
+                [
+                    bias[name].sel(season="JJA").values,
+                    bias[name].sel(season="SON").values,
+                ],
+            ],
+            diverging=True,
+            caption=(
+                f"Seasonal bias of {caption_name} for DJF (Upper-Left), "
+                "MAM (UR), JJA (LL), and SON (LR). "
+                f"Seasonal anomaly R2={r2:.4f} (excludes time-mean of target)."
+            ),
+        )
+        plots[f"bias/{name}"] = image_err
+        return plots
 
     def get_dataset(self) -> xr.Dataset:
         logging.debug(
@@ -202,6 +228,22 @@ def get_r2(da: xr.DataArray, target: xr.DataArray) -> float:
     SS_ref = np.sum((target.values - np.mean(target.values)) ** 2)
     SS_pred = np.sum((da - target).values ** 2)
     return float(1 - SS_pred / SS_ref)
+
+
+def _gather_spatial_dataset(dataset: xr.Dataset, names: list[str]) -> xr.Dataset | None:
+    """Assemble the global (season, lat, lon) maps of the spatial tiles on
+    the root; None elsewhere.
+    """
+    maps = {
+        name: gather_map_to_root(torch.as_tensor(dataset[name].values).to(get_device()))
+        for name in names
+    }
+    if any(value is None for value in maps.values()):
+        return None
+    return xr.Dataset(
+        {name: (["season", "lat", "lon"], value) for name, value in maps.items()},
+        coords={"season": dataset["season"]},
+    )
 
 
 def _reduce_datasets(dist: Distributed, dataset: xr.Dataset) -> xr.Dataset | None:

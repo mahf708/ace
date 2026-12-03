@@ -10,6 +10,7 @@ from fme.ace.registry.stochastic_sfno import (
     isotropic_noise,
     set_noise_scale,
 )
+from fme.core.dataset_info import DatasetInfo
 from fme.core.device import get_device
 from fme.core.models.conditional_sfno.layers import Context
 
@@ -131,3 +132,64 @@ def test_set_noise_scale_updates_nested_models():
 def test_builder_rejects_negative_noise_scale():
     with pytest.raises(ValueError, match="noise_scale"):
         NoiseConditionedSFNOBuilder(noise_scale=-1.0)
+
+
+@pytest.mark.parametrize("fraction", [1.0, 0.5])
+def test_noise_conditioned_sfno_hard_thresholding_fraction(fraction: float):
+    """The fraction truncates the spectral filters' modes, not the grid."""
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8,
+        noise_embed_dim=4,
+        num_layers=1,
+        noise_type="isotropic",
+        hard_thresholding_fraction=fraction,
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape))
+    assert model.conditional_model.trans.lmax == int(img_shape[0] * fraction)
+    out = model(torch.randn(2, 3, *img_shape))
+    assert out.shape == (2, 2, *img_shape)
+
+
+def test_noise_conditioned_sfno_hard_thresholding_fraction_validated():
+    with pytest.raises(ValueError, match="hard_thresholding_fraction"):
+        NoiseConditionedSFNOBuilder(hard_thresholding_fraction=0.0)
+
+
+def test_noise_conditioned_sfno_tf32_channel_mixing_matches_fp32():
+    img_shape = (16, 32)
+    models = []
+    for tf32 in (False, True):
+        builder = NoiseConditionedSFNOBuilder(
+            embed_dim=8, noise_embed_dim=4, num_layers=2, tf32_channel_mixing=tf32
+        )
+        models.append(builder.build(3, 2, DatasetInfo(img_shape=img_shape)))
+    models[1].load_state_dict(models[0].state_dict())
+    x = torch.randn(2, 3, *img_shape)
+    outputs = []
+    for model in models:
+        torch.manual_seed(0)  # same noise draw
+        outputs.append(model(x))
+    torch.testing.assert_close(outputs[1], outputs[0])
+
+
+def test_noise_conditioned_sfno_tf32_channel_mixing_requires_linear_filter():
+    with pytest.raises(ValueError, match="tf32_channel_mixing"):
+        NoiseConditionedSFNOBuilder(
+            filter_type="makani-linear", tf32_channel_mixing=True
+        )
+
+
+def test_noise_conditioned_sfno_uncheckpointed_filter_blocks():
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8,
+        noise_embed_dim=4,
+        num_layers=2,
+        checkpointing=3,
+        uncheckpointed_filter_blocks=1,
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=(16, 32)))
+    assert model.conditional_model._uncheckpointed_filter_blocks == 1
+    model(torch.randn(2, 3, 16, 32)).sum().backward()
+    with pytest.raises(ValueError, match="uncheckpointed_filter_blocks"):
+        NoiseConditionedSFNOBuilder(num_layers=2, uncheckpointed_filter_blocks=1)
