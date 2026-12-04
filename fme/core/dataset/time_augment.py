@@ -178,8 +178,7 @@ class HeldSurfaceFractionsConfig:
         added = sorted(set(self.replaced_base_names) & set(names))
         if added:
             raise ValueError(
-                f"The computed surface fractions {added} may not also be added "
-                "names."
+                f"The computed surface fractions {added} may not also be added names."
             )
 
     def apply(
@@ -200,6 +199,18 @@ class HeldSurfaceFractionsConfig:
             sea_surface_temperature_name=self.sea_surface_temperature_name,
             land_off_ocean_mask=True,
         )
+
+
+class _TiledMasks:
+    """The masks of a provider, restricted to a tile of the horizontal grid."""
+
+    def __init__(self, masks: HasMaskTensors, tile: tuple[slice, slice]):
+        self._masks = masks
+        self._tile = tile
+
+    def get_mask_tensor_for(self, name: str) -> torch.Tensor | None:
+        mask = self._masks.get_mask_tensor_for(name)
+        return None if mask is None else mask[(..., *self._tile)]
 
 
 class TimeAugmentDataset(DatasetABC):
@@ -264,6 +275,9 @@ class TimeAugmentDataset(DatasetABC):
         self._hidden_names = frozenset(hidden_names)
         base_properties = base.properties
         self._source_properties = source.properties
+        self._source_masks: HasMaskTensors = (
+            self._source_properties.spatial_mask_provider
+        )
         if base_properties.timestep is None or self._source_properties.timestep is None:
             raise ValueError(
                 "TimeAugmentDataset needs the timesteps of both datasets; set "
@@ -428,7 +442,7 @@ class TimeAugmentDataset(DatasetABC):
             added = self._surface_fractions.apply(
                 added,
                 tensors[self._surface_fractions.land_fraction_name],
-                self._source_properties.spatial_mask_provider,
+                self._source_masks,
             )
         tensors = {**tensors, **added}
         if self._hidden_names:
@@ -465,6 +479,18 @@ class TimeAugmentDataset(DatasetABC):
 
     def validate_inference_length(self, max_start_index: int, max_window_len: int):
         self._base.validate_inference_length(max_start_index, max_window_len)
+
+    @property
+    def supports_spatial_tile(self) -> bool:
+        return self._base.supports_spatial_tile and self._source.supports_spatial_tile
+
+    def set_spatial_tile(self, tile: tuple[slice, slice]) -> None:
+        self._base.set_spatial_tile(tile)
+        self._source.set_spatial_tile(tile)
+        # the properties stay global, but the masks are applied to the samples
+        self._source_masks = _TiledMasks(
+            self._source_properties.spatial_mask_provider, tile
+        )
 
     def enable_shared_memory(self):
         self._base.enable_shared_memory()
