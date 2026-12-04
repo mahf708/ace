@@ -495,6 +495,54 @@ def test_hold_surface_fractions_partition_each_cell(tmp_path):
             )
 
 
+@pytest.mark.parametrize(
+    "tile",
+    [
+        (slice(0, 3), slice(0, 8)),  # latitude bands
+        (slice(3, 6), slice(0, 8)),
+        (slice(1, 4), slice(2, 7)),
+    ],
+)
+@pytest.mark.parametrize("by_time", [False, True])
+def test_hold_surface_fractions_tile_matches_global_slice(tmp_path, tile, by_time):
+    """Under spatial parallelism each rank loads only its tile, and the source's
+    masks must be cut to the same tile."""
+    data = write_surface_exchange_netcdfs(tmp_path, n_windows=3)
+    n_timesteps = IntSchedule.from_constant(_N_PER_WINDOW + 1)
+    config = _surface_hold_config(data)
+    if by_time:  # inference data is not subset
+        config = dataclasses.replace(config, base=data.atmosphere.config)
+        reference, tiled = (
+            config.build_inference_dataset(_SURFACE_NAMES, n_timesteps)
+            for _ in range(2)
+        )
+    else:
+        reference, tiled = (
+            config.build(_SURFACE_NAMES, n_timesteps)[0] for _ in range(2)
+        )
+    assert tiled.supports_spatial_tile
+    tiled.set_spatial_tile(tile)
+    assert (
+        tiled.properties.horizontal_coordinates.shape
+        == reference.properties.horizontal_coordinates.shape
+    )
+    if by_time:
+        first = _N_PER_WINDOW - 1  # the time of the first ocean record
+        window = slice(first, first + _N_PER_WINDOW + 1)
+        pairs = [
+            (
+                tiled.get_sample_by_time_slice(window)[0],
+                reference.get_sample_by_time_slice(window)[0],
+            )
+        ]
+    else:
+        pairs = [(tiled[i][0], reference[i][0]) for i in (0, _N_PER_WINDOW - 1)]
+    for local, global_ in pairs:
+        assert set(local) == set(global_) == set(_SURFACE_NAMES)
+        for name, tensor in global_.items():
+            assert torch.equal(local[name], tensor[(..., *tile)]), name
+
+
 def test_hold_surface_fractions_without_an_atmosphere_sea_ice_name(tmp_path):
     """As in the coupler, the cell fraction then replaces the held sea ice."""
     data = write_surface_exchange_netcdfs(tmp_path, n_windows=2)
