@@ -84,7 +84,7 @@ from fme.core.generics.aggregator import AggregatorABC, AggregatorSummary
 from fme.core.generics.data import GriddedDataABC
 from fme.core.generics.optimization import OptimizationABC
 from fme.core.generics.validation import run_validation_loop
-from fme.core.loss import StepLossConfig
+from fme.core.loss import DynamicChannelWeightingConfig, StepLossConfig
 from fme.core.normalizer import NetworkAndLossNormalizationConfig, NormalizationConfig
 from fme.core.ocean import OceanConfig
 from fme.core.optimization import (
@@ -699,6 +699,19 @@ def test_train_stepper_config_invalid_pushforward_steps(kwargs):
 
 def test_train_stepper_config_valid_pushforward_steps():
     TrainStepperConfig(pushforward_steps=1, n_forward_steps=2)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"pushforward_steps": 1, "n_forward_steps": 2},
+        {"optimize_last_step_only": True},
+    ],
+)
+def test_train_stepper_config_dynamic_weighting_needs_first_step(kwargs):
+    loss = StepLossConfig(dynamic_channel_weighting=DynamicChannelWeightingConfig())
+    with pytest.raises(ValueError, match="dynamic_channel_weighting"):
+        TrainStepperConfig(loss=loss, **kwargs)
 
 
 def test_per_channel_losses_bounded_by_accumulated_loss():

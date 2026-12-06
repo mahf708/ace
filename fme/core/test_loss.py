@@ -1,3 +1,5 @@
+from typing import Literal
+
 import dacite
 import pytest
 import torch
@@ -10,6 +12,7 @@ from fme.core.loss import (
     CorrectorLoss,
     CorrectorRegularizer,
     CRPSLoss,
+    DynamicChannelWeightingConfig,
     EnergyScoreLoss,
     EnsembleComponentLoss,
     FiniteDifferenceCRPSLoss,
@@ -318,6 +321,112 @@ def test_StepLossConfig_weights():
     assert set(channel_losses.keys()) == set(out_names)
     channel_mean = torch.stack([v.loss for v in channel_losses.values()]).mean()
     torch.testing.assert_close(channel_mean, expected)
+
+
+def _build_dynamic_mapping_loss(
+    out_names: list[str],
+    type: Literal["MSE", "EnsembleLoss"] = "MSE",
+    **dynamic_kwargs,
+) -> StepLoss:
+    config = StepLossConfig(
+        type=type,
+        dynamic_channel_weighting=DynamicChannelWeightingConfig(**dynamic_kwargs),
+    )
+    normalizer = StandardNormalizer(
+        means={name: torch.as_tensor(0.0) for name in out_names},
+        stds={name: torch.as_tensor(1.0) for name in out_names},
+    )
+    return config.build(
+        LatLonOperations(torch.ones(5, 5)),
+        out_names=out_names,
+        channel_dim=-3,
+        normalizer=normalizer,
+    )
+
+
+def _constant_error_mapping(errors: list[float]):
+    """Predictions/targets whose per-channel MSE is errors[i] ** 2."""
+    x = {f"var_{i}": torch.zeros(4, 5, 5).to(get_device()) for i in range(len(errors))}
+    y = {
+        f"var_{i}": torch.full((4, 5, 5), e).to(get_device())
+        for i, e in enumerate(errors)
+    }
+    return x, y
+
+
+def test_dynamic_channel_weighting_converges_to_clipped_inverse_loss():
+    errors = [1.0, 0.5, 0.1]  # MSE 1, 0.25, 0.01
+    out_names = [f"var_{i}" for i in range(3)]
+    loss = _build_dynamic_mapping_loss(out_names, limit=20.0, window=5)
+    x, y = _constant_error_mapping(errors)
+    for _ in range(200):
+        result = loss(x, y, step=0)
+    # inverse MSE 1, 4, 100 clipped to at most 20x the smallest, then mean-normalized
+    target = torch.tensor([1.0, 4.0, 20.0], device=get_device())
+    expected_weights = target / target.mean()
+    assert loss.dynamic_weighting is not None
+    torch.testing.assert_close(loss.dynamic_weighting.weights(), expected_weights)
+    mse = torch.tensor([1.0, 0.25, 0.01], device=get_device())
+    torch.testing.assert_close(result.per_channel(), expected_weights * mse)
+    torch.testing.assert_close(result.total(), (expected_weights * mse).mean())
+
+
+def test_dynamic_channel_weighting_starts_uniform_and_updates_on_first_step():
+    out_names = [f"var_{i}" for i in range(2)]
+    loss = _build_dynamic_mapping_loss(out_names, window=25)
+    x, y = _constant_error_mapping([1.0, 0.5])
+    assert loss.dynamic_weighting is not None
+    torch.testing.assert_close(
+        loss.dynamic_weighting.weights(), torch.ones(2, device=get_device())
+    )
+    loss(x, y, step=1)
+    assert loss.dynamic_weighting.n_updates == 0
+    loss(x, y, step=0)
+    assert loss.dynamic_weighting.n_updates == 1
+    # one EMA update from 1 toward targets (1, 4): (24 + target) / 25
+    scale = torch.tensor([1.0, (24 + 4) / 25], device=get_device())
+    torch.testing.assert_close(loss.dynamic_weighting.weights(), scale / scale.mean())
+
+
+def test_dynamic_channel_weighting_inactive_without_grad():
+    out_names = [f"var_{i}" for i in range(2)]
+    loss = _build_dynamic_mapping_loss(out_names, window=1)
+    x, y = _constant_error_mapping([1.0, 0.5])
+    loss(x, y, step=0)  # weights now (1, 4) / 2.5
+    with torch.no_grad():
+        result = loss(x, y, step=0)
+    assert loss.dynamic_weighting is not None
+    assert loss.dynamic_weighting.n_updates == 1
+    torch.testing.assert_close(
+        result.per_channel(), torch.tensor([1.0, 0.25], device=get_device())
+    )
+
+
+def test_dynamic_channel_weighting_with_ensemble_loss():
+    out_names = [f"var_{i}" for i in range(2)]
+    loss = _build_dynamic_mapping_loss(out_names, type="EnsembleLoss", window=1)
+    torch.manual_seed(0)
+    # (batch, ensemble, lat, lon); var_1 errors are 10x smaller
+    x = {
+        "var_0": torch.randn(4, 2, 5, 5).to(get_device()),
+        "var_1": 0.1 * torch.randn(4, 2, 5, 5).to(get_device()),
+    }
+    y = {
+        "var_0": torch.randn(4, 1, 5, 5).to(get_device()),
+        "var_1": 0.1 * torch.randn(4, 1, 5, 5).to(get_device()),
+    }
+    with torch.no_grad():
+        unweighted = loss(x, y, step=0).per_channel()
+    weighted = loss(x, y, step=0).per_channel()
+    # window 1: weights are the inverse losses, so the weighted losses are equal
+    torch.testing.assert_close(weighted[0], weighted[1])
+    assert unweighted[0] > 5 * unweighted[1]
+
+
+def test_dynamic_channel_weighting_default_off():
+    assert StepLossConfig().dynamic_channel_weighting is None
+    with pytest.raises(ValueError, match="limit"):
+        DynamicChannelWeightingConfig(limit=0.5)
 
 
 @pytest.mark.parametrize("sqrt_loss_step_decay_constant", [0.0, 0.1, 1.0])

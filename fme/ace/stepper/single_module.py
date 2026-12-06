@@ -1758,6 +1758,15 @@ class TrainStepperConfig:
                     f"pushforward_steps ({self.pushforward_steps}) must be less "
                     f"than n_forward_steps ({self.n_forward_steps})"
                 )
+        if self.loss.dynamic_channel_weighting is not None and (
+            self.pushforward_steps > 0 or self.optimize_last_step_only
+        ):
+            raise ValueError(
+                "loss.dynamic_channel_weighting updates its weights from the "
+                "first step's loss, so the first step must be optimized: it "
+                "cannot be combined with pushforward_steps or "
+                "optimize_last_step_only"
+            )
         if self.n_ensemble == -1:
             if self.loss.type == "EnsembleLoss":
                 self.n_ensemble = 2

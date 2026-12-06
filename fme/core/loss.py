@@ -9,6 +9,7 @@ import torch.linalg
 import torch.nn.functional as F
 
 from fme.core.device import get_device
+from fme.core.distributed import Distributed
 from fme.core.ensemble import get_crps, get_energy_score
 from fme.core.gridded_ops import GriddedOperations
 from fme.core.name_and_prefix_matcher import NameAndPrefixSelection
@@ -80,10 +81,12 @@ class LossOutput:
         losses: list[LossComponent],
         channel_names: list[str],
         mask: torch.Tensor | None = None,
+        channel_weights: torch.Tensor | None = None,
     ):
         self._losses = losses
         self._channel_names = channel_names
         self._mask = mask
+        self._channel_weights = channel_weights
         self._per_channel: torch.Tensor | None = None
         self._counts: list[int] | None = None
 
@@ -97,6 +100,8 @@ class LossOutput:
         if self._per_channel is None:
             bc = sum(c.reduce_to_channel() for c in self._losses)
             assert isinstance(bc, torch.Tensor)
+            if self._channel_weights is not None:
+                bc = bc * self._channel_weights
             if bc.ndim == 0:
                 self._per_channel = bc.expand(len(self._channel_names))
                 self._counts = [1] * len(self._channel_names)
@@ -146,12 +151,32 @@ class LossOutput:
             for i, name in enumerate(self._channel_names)
         }
 
+    def per_channel(self) -> torch.Tensor:
+        """Per-channel mean losses as a ``(C,)`` tensor, in channel order."""
+        pc, _ = self._reduce()
+        return pc
+
     def scale(self, weight: float) -> "LossOutput":
         """Return a new ``LossOutput`` with every component scaled."""
         return LossOutput(
             [type(c)(c.loss * weight) for c in self._losses],
             self._channel_names,
             mask=self._mask,
+            channel_weights=self._channel_weights,
+        )
+
+    def weight_channels(self, weights: torch.Tensor) -> "LossOutput":
+        """Return a new ``LossOutput`` with each channel's loss multiplied by
+        the matching entry of ``weights`` (shape ``(C,)``), on top of any
+        channel weights already applied.
+        """
+        if self._channel_weights is not None:
+            weights = self._channel_weights * weights
+        return LossOutput(
+            self._losses,
+            self._channel_names,
+            mask=self._mask,
+            channel_weights=weights,
         )
 
 
@@ -874,13 +899,88 @@ class LossConfig:
         return final_loss.to(device=get_device())
 
 
+@dataclasses.dataclass
+class DynamicChannelWeightingConfig:
+    """Per-channel loss weights from the inverse of a running per-channel loss.
+
+    The dynamic loss of Samudra 2 (Yuan et al. 2026, arXiv:2606.02610, Sec. 3.4,
+    Eq. 6), following its reference implementation (``DynamicLoss`` in the
+    Samudra repository): after each first-step loss of a training batch, the
+    target weight of each channel is the inverse of that channel's loss, averaged
+    over ranks and clipped to at most ``limit`` times the smallest target weight;
+    the weights are an exponential moving average of the targets over
+    ``window`` updates, starting from 1.
+
+    The per-channel loss is whatever the configured loss computes for the
+    channel (including any ``weights``), so for an ``EnsembleLoss`` it is the
+    CRPS/energy-score term rather than an MSE. Within the ``limit`` the dynamic
+    weights therefore equalize the channels' contributions, overriding static
+    ``weights``.
+
+    Differences from the reference implementation: the weights are applied
+    divided by their mean, so they change the relative emphasis of the channels
+    but not the overall loss scale; and they are applied and updated only while
+    gradients are enabled, so validation and evaluation losses stay the
+    unweighted loss. The running weights are not checkpointed: a resumed run
+    restarts them from 1 and they re-converge within a few ``window`` updates.
+
+    Parameters:
+        limit: The largest allowed ratio of the largest to the smallest target
+            weight (Samudra 2 uses 20).
+        window: The EMA window, in updates (training batches).
+    """
+
+    limit: float = 20.0
+    window: int = 25
+
+    def __post_init__(self):
+        if self.limit < 1.0:
+            raise ValueError(f"limit must be at least 1, got {self.limit}")
+        if self.window < 1:
+            raise ValueError(f"window must be at least 1, got {self.window}")
+
+    def build(self, n_channels: int) -> "DynamicChannelWeights":
+        return DynamicChannelWeights(
+            n_channels=n_channels, limit=self.limit, window=self.window
+        )
+
+
+class DynamicChannelWeights:
+    """Running per-channel loss weights; see DynamicChannelWeightingConfig."""
+
+    def __init__(self, n_channels: int, limit: float, window: int):
+        self._limit = limit
+        self._window = window
+        self._scale = torch.ones(n_channels, device=get_device())
+        self.n_updates = 0
+
+    def update(self, per_channel_loss: torch.Tensor) -> None:
+        """Update the running weights from an unweighted ``(C,)`` loss."""
+        loss = per_channel_loss.detach().to(self._scale.device, torch.float32)
+        loss = torch.where(loss > 0, loss, torch.full_like(loss, 1e-8))
+        target = (1.0 / loss).clone()
+        target = Distributed.get_instance().reduce_mean(target)
+        min_target = target.min()
+        target = target.clamp(min=min_target, max=min_target * self._limit)
+        self._scale = (self._scale * (self._window - 1) + target) / self._window
+        self.n_updates += 1
+
+    def weights(self) -> torch.Tensor:
+        """The current weights, divided by their mean."""
+        return self._scale / self._scale.mean()
+
+
 class StepLoss(torch.nn.Module):
     def __init__(
-        self, loss: WeightedMappingLoss, sqrt_loss_decay_constant: float = 0.0
+        self,
+        loss: WeightedMappingLoss,
+        sqrt_loss_decay_constant: float = 0.0,
+        dynamic_weighting: DynamicChannelWeights | None = None,
     ):
         super().__init__()
         self.loss = loss
         self.sqrt_loss_decay_constant = sqrt_loss_decay_constant
+        self.dynamic_weighting = dynamic_weighting
 
     @property
     def _normalizer(self) -> StandardNormalizer:
@@ -906,9 +1006,27 @@ class StepLoss(torch.nn.Module):
             A ``LossOutput`` wrapping the step-weighted loss tensor.
         """
         step_weight = (1.0 + self.sqrt_loss_decay_constant * step) ** (-0.5)
-        return self.loss(predict_dict, target_dict, data_mask=data_mask).scale(
-            step_weight
-        )
+        output = self.loss(predict_dict, target_dict, data_mask=data_mask)
+        if self.dynamic_weighting is not None and torch.is_grad_enabled():
+            if step == 0:
+                self.dynamic_weighting.update(output.per_channel())
+                if self.dynamic_weighting.n_updates % 200 == 1:
+                    _log_dynamic_weights(
+                        output.get_channel_losses().keys(),
+                        self.dynamic_weighting,
+                    )
+            output = output.weight_channels(self.dynamic_weighting.weights())
+        return output.scale(step_weight)
+
+
+def _log_dynamic_weights(names: Collection[str], weighting: DynamicChannelWeights):
+    w = weighting.weights().detach().cpu().tolist()
+    ranked = sorted(zip(w, names))
+    logging.info(
+        f"dynamic channel weights after {weighting.n_updates} updates: "
+        f"lowest {[(n, round(v, 3)) for v, n in ranked[:3]]}, "
+        f"highest {[(n, round(v, 3)) for v, n in ranked[-3:]]}"
+    )
 
 
 @dataclasses.dataclass
@@ -936,6 +1054,9 @@ class StepLossConfig:
             indexed from 0 for the first step.
         weights: A dictionary of variable names with individual
             weights to apply to their normalized losses
+        dynamic_channel_weighting: Optional per-channel loss weights from the
+            inverse of a running per-channel training loss (Samudra 2's dynamic
+            loss). Off by default.
     """
 
     type: Literal["LpLoss", "L1", "MSE", "AreaWeightedMSE", "EnsembleLoss"] = "MSE"
@@ -947,6 +1068,7 @@ class StepLossConfig:
     global_mean_weight: float = 1.0
     sqrt_loss_step_decay_constant: float = 0.0
     weights: dict[str, float] = dataclasses.field(default_factory=lambda: {})
+    dynamic_channel_weighting: DynamicChannelWeightingConfig | None = None
 
     def __post_init__(self):
         self.loss_config = LossConfig(
@@ -976,6 +1098,11 @@ class StepLossConfig:
                 normalizer=normalizer,
             ),
             sqrt_loss_decay_constant=self.sqrt_loss_step_decay_constant,
+            dynamic_weighting=(
+                self.dynamic_channel_weighting.build(len(out_names))
+                if self.dynamic_channel_weighting is not None
+                else None
+            ),
         )
 
 
