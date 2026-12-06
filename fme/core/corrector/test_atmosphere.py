@@ -21,6 +21,7 @@ from .atmosphere import (
     CO2HeatingConfig,
     EnergyBudgetConfig,
     LearnedFluxForcingConfig,
+    RadiativePathwayConfig,
     _adjust_gen_dry_air_to_target,
     _clip_frozen_precipitation,
     _energy_correction_factor,
@@ -768,6 +769,9 @@ def _build_full_atmosphere_corrector(tensor_shape):
                 surface_downward_name="DSWRFsfc",
             )
         ],
+        radiative_pathway=RadiativePathwayConfig(
+            400.0, name="HGTsfc", heating=[[1.0], [2.0]], fluxes={"ULWRFtoa": [-3.0]}
+        ),
     )
     input_data, gen_data, forcing_data, vertical_coord = _get_corrector_test_input(
         tensor_shape
@@ -798,6 +802,7 @@ def test_atmosphere_corrector_config_fields_are_exercised():
         "clip_frozen_precipitation",
         "learned_flux_forcing",
         "aerosol_radiative_forcing",
+        "radiative_pathway",
         "corrector_disabled_epochs",  # inherited epoch-scheduling field
     }
     actual = {f.name for f in dataclasses.fields(AtmosphereCorrectorConfig)}
@@ -832,6 +837,7 @@ def test_atmosphere_corrector_delta_matches_modified_returns():
         "USWRFtoa",
         "USWRFsfc",
         "DSWRFsfc",
+        "ULWRFtoa",
     }
 
 
@@ -1684,3 +1690,139 @@ def test_learned_flux_forcing_table_transform():
 def test_learned_flux_forcing_table_config_is_validated(kwargs: dict, match: str):
     with pytest.raises(ValueError, match=match):
         LearnedFluxForcingConfig(**{"name": "c", "output_names": ["a"], **kwargs})
+
+
+def _pathway_case(pathway: RadiativePathwayConfig | None, budget: bool, co2=None):
+    if co2 is None:
+        co2 = [CO2_REF, 2 * CO2_REF, 0.5 * CO2_REF]
+    input_data, gen_data, forcing_data, vertical_coord, ops = _co2_heating_case(co2)
+    corrector = AtmosphereCorrectorConfig(
+        radiative_pathway=pathway,
+        total_energy_budget_correction=(
+            EnergyBudgetConfig("constant_temperature", 0.09) if budget else None
+        ),
+    )._build(ops, vertical_coord, TIMESTEP)
+    corrected = corrector(input_data, gen_data, forcing_data, None).corrected
+    x = torch.log(
+        ops.area_weighted_mean(forcing_data["global_mean_co2"], True) / CO2_REF
+    )
+    return corrected, input_data, gen_data, forcing_data, vertical_coord, ops, x
+
+
+def _budget_residual(corrected, input_data, gen_data, forcing_data, vc, ops):
+    gen = AtmosphereData(gen_data | corrected | forcing_data, vc)
+    input = AtmosphereData(input_data, vc)
+    tendency = (
+        ops.area_weighted_mean(gen.total_energy_ace2_path)
+        - ops.area_weighted_mean(input.total_energy_ace2_path)
+    ) / TIMESTEP.total_seconds()
+    return tendency - ops.area_weighted_mean(gen.net_energy_flux_into_atmosphere)
+
+
+# consistent: column heating 3.5 - 1.5 = 2.0 = -dULWRFtoa - dDLWRFsfc
+_CONSISTENT = dict(
+    heating=[[-1.5], [3.5, 3.0, 4.0, 3.5, 3.5]],
+    fluxes={"ULWRFtoa": [-5.0], "DLWRFsfc": [3.0]},
+)
+
+
+def test_radiative_pathway_adds_fluxes_and_layer_heating():
+    pathway = RadiativePathwayConfig(CO2_REF, **_CONSISTENT)
+    corrected, input_data, gen_data, forcing_data, vc, ops, x = _pathway_case(
+        pathway, budget=False
+    )
+    torch.testing.assert_close(corrected["ULWRFtoa"], gen_data["ULWRFtoa"] - 5.0 * x)
+    torch.testing.assert_close(corrected["DLWRFsfc"], gen_data["DLWRFsfc"] + 3.0 * x)
+    gen = AtmosphereData(gen_data, vc)
+    sensitivity = _energy_temperature_sensitivity(gen, vc)
+    lat_profile = torch.tensor([3.5, 3.0, 4.0, 3.5, 3.5], dtype=torch.float64)[:, None]
+    seconds = TIMESTEP.total_seconds()
+    torch.testing.assert_close(
+        corrected["air_temperature_0"],
+        gen_data["air_temperature_0"] - 1.5 * x * seconds / sensitivity[..., 0],
+    )
+    torch.testing.assert_close(
+        corrected["air_temperature_1"],
+        gen_data["air_temperature_1"] + lat_profile * x * seconds / sensitivity[..., 1],
+    )
+    # zero at the reference CO2 (first sample)
+    for name in corrected:
+        torch.testing.assert_close(corrected[name][0], gen_data[name][0])
+
+
+def test_consistent_radiative_pathway_passes_through_the_energy_budget():
+    """With heating consistent with the flux changes, the budget correction is
+    the same as without the pathway: the pathway is delivered unchanged."""
+    pathway = RadiativePathwayConfig(
+        CO2_REF, heating=[[-1.5], [3.5]], fluxes=_CONSISTENT["fluxes"]
+    )
+    with_p, input_data, gen_data, forcing_data, vc, ops, x = _pathway_case(
+        pathway, budget=True
+    )
+    without, *_ = _pathway_case(None, budget=True)
+    alone, *_ = _pathway_case(pathway, budget=False)
+    for k in range(2):
+        name = f"air_temperature_{k}"
+        torch.testing.assert_close(
+            with_p[name] - without[name],
+            alone[name] - gen_data[name],
+            atol=1e-9,
+            rtol=0,
+        )
+    residual = _budget_residual(with_p, input_data, gen_data, forcing_data, vc, ops)
+    torch.testing.assert_close(
+        residual, torch.full_like(residual, 0.09), atol=1e-6, rtol=0
+    )
+
+
+def test_radiative_pathway_without_surface_term_keeps_the_budget_closed():
+    """Heating + TOA only: the budget removes the surface part uniformly."""
+    pathway = RadiativePathwayConfig(
+        CO2_REF, heating=[[-1.5], [3.5]], fluxes={"ULWRFtoa": [-5.0]}
+    )
+    corrected, input_data, gen_data, forcing_data, vc, ops, x = _pathway_case(
+        pathway, budget=True
+    )
+    torch.testing.assert_close(corrected["DLWRFsfc"], gen_data["DLWRFsfc"])
+    residual = _budget_residual(corrected, input_data, gen_data, forcing_data, vc, ops)
+    torch.testing.assert_close(
+        residual, torch.full_like(residual, 0.09), atol=1e-6, rtol=0
+    )
+    # the column gains about 5 W/m2 per ln unit more than at the reference
+    gen = AtmosphereData(gen_data | corrected | forcing_data, vc)
+    without, *_ = _pathway_case(None, budget=True)
+    base = AtmosphereData(gen_data | without | forcing_data, vc)
+    gain = (
+        ops.area_weighted_mean(gen.total_energy_ace2_path)
+        - ops.area_weighted_mean(base.total_energy_ace2_path)
+    ) / TIMESTEP.total_seconds()
+    torch.testing.assert_close(gain, 5.0 * x.flatten(), atol=1e-6, rtol=1e-6)
+
+
+def test_radiative_pathway_config_round_trip_and_validation():
+    config = AtmosphereCorrectorConfig(
+        radiative_pathway=RadiativePathwayConfig(CO2_REF, **_CONSISTENT)
+    )
+    new = dacite.from_dict(
+        AtmosphereCorrectorConfig,
+        dataclasses.asdict(config),
+        config=dacite.Config(strict=True),
+    )
+    assert new == config
+    with pytest.raises(ValueError, match="heating or fluxes"):
+        RadiativePathwayConfig(CO2_REF)
+    with pytest.raises(ValueError, match="reference"):
+        RadiativePathwayConfig(0.0, fluxes={"ULWRFtoa": [1.0]})
+    with pytest.raises(ValueError, match="finite"):
+        RadiativePathwayConfig(CO2_REF, fluxes={"ULWRFtoa": [float("nan")]})
+
+
+def test_radiative_pathway_checks_shapes_and_inputs():
+    with pytest.raises(ValueError, match="latitudes"):
+        _pathway_case(
+            RadiativePathwayConfig(CO2_REF, fluxes={"ULWRFtoa": [1.0, 2.0]}), False
+        )
+    with pytest.raises(ValueError, match="heating layers"):
+        _pathway_case(RadiativePathwayConfig(CO2_REF, heating=[[1.0]]), False)
+    with pytest.raises(ValueError, match="not predicted"):
+        _pathway_case(RadiativePathwayConfig(CO2_REF, fluxes={"FLDS": [1.0]}), False)

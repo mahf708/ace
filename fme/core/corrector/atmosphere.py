@@ -425,6 +425,131 @@ class LearnedFluxForcing:
 
 
 @dataclasses.dataclass
+class RadiativePathwayConfig:
+    """A fixed, known radiative pathway for a forcing that the network does not
+    see (ReRoute, Yao et al. 2026): per step, with ``x = scale * ln(C / C0)``
+    and ``C`` the area-weighted global mean of the forcing ``name`` at the
+    step's output time, add to each layer ``k`` the temperature change of a
+    column heating ``heating[k] * x`` (W/m**2) over the timestep, and add
+    ``fluxes[output] * x`` to each named flux output.
+
+    The temperature change of layer ``k`` is the heating times the timestep
+    divided by that layer's total-energy sensitivity to its temperature (the
+    one the energy budget correction uses), so the column energy changes by
+    ``sum_k heating[k] * x`` times the timestep. If the flux coefficients
+    are consistent with the heating (column heating = the change of the net
+    flux into the atmosphere), a later total energy budget correction sees a
+    closed budget and leaves the pathway alone; otherwise it removes the
+    difference uniformly.
+
+    Applied first, before every other correction, so positivity, the budgets
+    and a coupled ocean all see the perturbed state and fluxes. The
+    coefficients are fixed (not trained). Each coefficient is a list with one
+    value (uniform) or one value per latitude row of the data.
+
+    Parameters:
+        reference: ``C0``, at which the pathway is zero (forcing units).
+        name: The forcing variable (an input of the step).
+        heating: Column heating per unit ``x`` of each layer, top first, in
+            W/m**2; one list per layer. Empty for no heating.
+        fluxes: Flux output name to its change per unit ``x``.
+        temperature_name_prefix: Prefix of the layer temperatures.
+        scale: Multiplies ``ln(C / C0)``; 1 is the pathway as computed.
+    """
+
+    reference: float
+    name: str = "global_mean_co2"
+    heating: list[list[float]] = dataclasses.field(default_factory=list)
+    fluxes: dict[str, list[float]] = dataclasses.field(default_factory=dict)
+    temperature_name_prefix: str = "air_temperature"
+    scale: float = 1.0
+
+    def __post_init__(self):
+        if not (math.isfinite(self.reference) and self.reference > 0):
+            raise ValueError(
+                f"reference must be positive and finite, got {self.reference}"
+            )
+        if not math.isfinite(self.scale):
+            raise ValueError(f"scale must be finite, got {self.scale}")
+        if len(self.heating) == 0 and len(self.fluxes) == 0:
+            raise ValueError("the radiative pathway needs heating or fluxes")
+        for values in list(self.heating) + list(self.fluxes.values()):
+            if len(values) == 0 or not all(math.isfinite(v) for v in values):
+                raise ValueError("pathway coefficients must be finite, non-empty")
+
+
+def _latitude_profile(values: list[float], like: torch.Tensor) -> torch.Tensor:
+    """A coefficient broadcastable against ``like`` ([..., lat, lon])."""
+    t = torch.as_tensor(values, dtype=like.dtype, device=like.device)
+    if t.numel() == 1:
+        return t.reshape(())
+    if t.numel() != like.shape[-2]:
+        raise ValueError(
+            f"pathway coefficient has {t.numel()} values, but the data has "
+            f"{like.shape[-2]} latitudes"
+        )
+    return t[:, None]
+
+
+@dataclasses.dataclass
+class RadiativePathway:
+    """Correction that adds the fixed radiative pathway."""
+
+    config: RadiativePathwayConfig
+    area_weighted_mean: AreaWeightedMean
+    vertical_coordinate: HasAtmosphereVerticalIntegral | None
+    timestep_seconds: float
+
+    def __call__(
+        self,
+        input_data: TensorMapping,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+        corrector_state: CorrectorState | None,
+    ) -> tuple[TensorDict, CorrectorState | None]:
+        """
+        Returns:
+            A tuple whose ``TensorDict`` contains only the modified fields.
+        """
+        config = self.config
+        if config.name not in forcing_data:
+            raise ValueError(
+                f"The radiative pathway needs '{config.name}' in the corrector's "
+                "forcing data; add it to the step's corrector_forcing_names."
+            )
+        co2 = self.area_weighted_mean(forcing_data[config.name], keepdim=True)
+        x = config.scale * torch.log(co2 / config.reference)
+        modified: TensorDict = {}
+        for output, values in config.fluxes.items():
+            if output not in gen_data:
+                raise ValueError(
+                    f"The radiative pathway output '{output}' is not predicted."
+                )
+            field = gen_data[output]
+            modified[output] = field + _latitude_profile(values, field) * x
+        if len(config.heating) > 0:
+            if self.vertical_coordinate is None:
+                raise ValueError(
+                    "The radiative pathway heating needs a vertical coordinate."
+                )
+            gen = AtmosphereData(gen_data, self.vertical_coordinate)
+            names = gen.get_all_vertical_level_names(config.temperature_name_prefix)
+            if len(names) != len(config.heating):
+                raise ValueError(
+                    f"the pathway has {len(config.heating)} heating layers, but "
+                    f"there are {len(names)} vertical levels"
+                )
+            sensitivity = _energy_temperature_sensitivity(gen, self.vertical_coordinate)
+            for k, name in enumerate(names):
+                field = gen_data[name]
+                heating = _latitude_profile(config.heating[k], field) * x
+                modified[name] = (
+                    field + heating * self.timestep_seconds / sensitivity[..., k]
+                )
+        return modified, corrector_state
+
+
+@dataclasses.dataclass
 class AerosolRadiativeTermConfig:
     """An insolation-scaled aerosol shortwave effect with a physically fixed
     partition between the top of the atmosphere and the surface.
@@ -997,6 +1122,9 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
             with a fixed TOA/surface partition (see
             ``AerosolRadiativeTermConfig``), applied after the learned flux
             forcings and before every other correction. Defaults to none.
+        radiative_pathway: A fixed radiative pathway for a forcing (see
+            ``RadiativePathwayConfig``), applied first of all corrections.
+            Defaults to None.
     """
 
     @classmethod
@@ -1024,6 +1152,7 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
     aerosol_radiative_forcing: list[AerosolRadiativeTermConfig] = dataclasses.field(
         default_factory=list
     )
+    radiative_pathway: RadiativePathwayConfig | None = None
 
     def _get_corrector(
         self,
@@ -1050,6 +1179,16 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
         timestep_seconds = timestep.total_seconds()
         corrections: list[Correction] = []
         learnable = nn.ModuleDict()
+        if self.radiative_pathway is not None:
+            # first of all, so every later correction sees the pathway
+            corrections.append(
+                RadiativePathway(
+                    self.radiative_pathway,
+                    area_weighted_mean,
+                    vertical_coordinate,
+                    timestep_seconds,
+                )
+            )
         if len(self.learned_flux_forcing) > 0:
             # first, so positivity and the budgets see the perturbed fluxes
             flux_parameters = LearnedFluxForcingParameters(
