@@ -1776,7 +1776,8 @@ def test_consistent_radiative_pathway_passes_through_the_energy_budget():
 
 
 def test_radiative_pathway_without_surface_term_keeps_the_budget_closed():
-    """Heating + TOA only: the budget removes the surface part uniformly."""
+    """Heating + TOA only: the budget adds the surface part to the atmosphere
+    as a uniform warming, so the column gains the full TOA forcing."""
     pathway = RadiativePathwayConfig(
         CO2_REF, heating=[[-1.5], [3.5]], fluxes={"ULWRFtoa": [-5.0]}
     )

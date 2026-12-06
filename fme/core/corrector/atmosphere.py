@@ -439,7 +439,7 @@ class RadiativePathwayConfig:
     ``sum_k heating[k] * x`` times the timestep. If the flux coefficients
     are consistent with the heating (column heating = the change of the net
     flux into the atmosphere), a later total energy budget correction sees a
-    closed budget and leaves the pathway alone; otherwise it removes the
+    closed budget and leaves the pathway alone; otherwise it adds or removes the
     difference uniformly.
 
     Applied first, before every other correction, so positivity, the budgets
