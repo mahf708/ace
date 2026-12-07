@@ -131,3 +131,47 @@ def test_set_noise_scale_updates_nested_models():
 def test_builder_rejects_negative_noise_scale():
     with pytest.raises(ValueError, match="noise_scale"):
         NoiseConditionedSFNOBuilder(noise_scale=-1.0)
+
+
+@pytest.mark.parametrize("big_skip", [True, False])
+def test_zero_extra_slices_warm_start_reproduces_noise_conditioned_sfno(
+    big_skip: bool,
+):
+    """Input channels appended to a warm-started NoiseConditionedSFNO (as with
+    new forcings appended to ``in_names``) get zero weights everywhere they
+    enter (encoder and big skip), so the new model gives the loaded model's
+    output for the same noise, whatever the new channels hold."""
+    from fme.ace.stepper.parameter_init import ParameterInitializationConfig
+    from fme.core.dataset_info import DatasetInfo
+    from fme.core.training_history import TrainingHistory
+
+    img_shape = (16, 32)
+    n_in, n_extra, n_out = 5, 2, 3
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=16,
+        num_layers=2,
+        noise_embed_dim=8,
+        noise_type="isotropic",
+        filter_type="linear",
+        affine_norms=True,
+        big_skip=big_skip,
+    )
+    info = DatasetInfo(img_shape=img_shape)
+    device = get_device()
+    torch.manual_seed(0)
+    small = builder.build(n_in, n_out, info).to(device)
+    torch.manual_seed(1)
+    large = builder.build(n_in + n_extra, n_out, info).to(device)
+    initializer = ParameterInitializationConfig(
+        weights_path="unused", zero_extra_slices=True
+    ).build(
+        load_weights_and_history=lambda _: ([small.state_dict()], TrainingHistory())
+    )
+    initializer.apply_weights([large])
+    x = torch.randn(2, n_in + n_extra, *img_shape, device=device)
+    x[:, n_in:] = 100.0 * torch.randn_like(x[:, n_in:])
+    torch.manual_seed(2)
+    out_small = small(x[:, :n_in])
+    torch.manual_seed(2)
+    out_large = large(x)
+    torch.testing.assert_close(out_large, out_small)
