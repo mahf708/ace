@@ -1827,3 +1827,112 @@ def test_radiative_pathway_checks_shapes_and_inputs():
         _pathway_case(RadiativePathwayConfig(CO2_REF, heating=[[1.0]]), False)
     with pytest.raises(ValueError, match="not predicted"):
         _pathway_case(RadiativePathwayConfig(CO2_REF, fluxes={"FLDS": [1.0]}), False)
+
+
+def _land_cooling_case(land_air_cooling: bool, budget: bool):
+    """A scattering term on the double-precision corrector inputs: half of the
+    columns are land (fraction 1), the rest ocean (fraction 0)."""
+    input_data, gen_data, forcing_data, vc, ops = _co2_heating_case([1.0, 1.0])
+    shape = gen_data["air_temperature_0"].shape
+    land = torch.zeros(shape, dtype=torch.float64)
+    land[..., :2] = 1.0
+    forcing_data = forcing_data | {
+        "LANDFRAC": land,
+        "SO4": 1e-5 * torch.rand(shape, dtype=torch.float64),
+    }
+    gen_data = gen_data | {"SWnet": 150 + torch.rand(shape, dtype=torch.float64)}
+    term = AerosolRadiativeTermConfig(
+        "SO4",
+        "scattering",
+        initial_coefficient=0.05,
+        learn=False,
+        scale=1e-5,
+        insolation_name="DSWRFtoa",
+        toa_upward_name="USWRFtoa",
+        surface_net_name="SWnet",
+        surface_downward_name="DSWRFsfc",
+        land_air_cooling=land_air_cooling,
+        sensible_heat_name="SHTFLsfc",
+    )
+    corrector = AtmosphereCorrectorConfig(
+        aerosol_radiative_forcing=[term],
+        total_energy_budget_correction=(
+            EnergyBudgetConfig("constant_temperature", 0.09) if budget else None
+        ),
+    )._build(ops, vc, TIMESTEP)
+    corrected = corrector(input_data, gen_data, forcing_data, None).corrected
+    surface = -0.05 * forcing_data["DSWRFtoa"] * forcing_data["SO4"] / 1e-5
+    return corrected, input_data, gen_data, forcing_data, vc, ops, land, surface
+
+
+def test_aerosol_land_air_cooling_moves_the_land_surface_change_to_the_air():
+    corrected, _, gen_data, _, vc, _, land, surface = _land_cooling_case(
+        True, budget=False
+    )
+    torch.testing.assert_close(
+        corrected["SHTFLsfc"], gen_data["SHTFLsfc"] + land * surface
+    )
+    sensitivity = _energy_temperature_sensitivity(AtmosphereData(gen_data, vc), vc)
+    torch.testing.assert_close(
+        corrected["air_temperature_1"],
+        gen_data["air_temperature_1"]
+        + land * surface * TIMESTEP.total_seconds() / sensitivity[..., -1],
+    )
+    # the lowest layer cools over land only; upper layers are untouched
+    lowest, before = corrected["air_temperature_1"], gen_data["air_temperature_1"]
+    assert bool(torch.all(lowest[..., :2] < before[..., :2]))
+    torch.testing.assert_close(lowest[..., 2:], before[..., 2:])
+    torch.testing.assert_close(
+        corrected["air_temperature_0"], gen_data["air_temperature_0"]
+    )
+    # the radiative part is the plain scattering term
+    torch.testing.assert_close(corrected["USWRFtoa"], gen_data["USWRFtoa"] - surface)
+    torch.testing.assert_close(corrected["DSWRFsfc"], gen_data["DSWRFsfc"] + surface)
+
+
+def test_aerosol_land_air_cooling_passes_through_the_energy_budget():
+    """The cooling matches the change of the net flux into the column, so the
+    budget correction is the same with and without the term."""
+    with_t, input_data, gen_data, forcing_data, vc, ops, land, surface = (
+        _land_cooling_case(True, budget=True)
+    )
+    alone, *_ = _land_cooling_case(True, budget=False)
+    without, *_ = _land_cooling_case(False, budget=True)
+    torch.testing.assert_close(
+        with_t["air_temperature_1"] - without["air_temperature_1"],
+        alone["air_temperature_1"] - gen_data["air_temperature_1"],
+        atol=1e-9,
+        rtol=0,
+    )
+    torch.testing.assert_close(
+        with_t["air_temperature_0"], without["air_temperature_0"], atol=1e-9, rtol=0
+    )
+    residual = _budget_residual(with_t, input_data, gen_data, forcing_data, vc, ops)
+    torch.testing.assert_close(
+        residual, torch.full_like(residual, 0.09), atol=1e-6, rtol=0
+    )
+
+
+def test_aerosol_land_air_cooling_needs_land_fraction_and_vertical_coordinate():
+    term = _term("scattering", scale=1e-5, land_air_cooling=True)
+    corrector, gen_data, forcing_data = _aerosol_case([term])
+    with pytest.raises(ValueError, match="vertical coordinate"):
+        corrector({}, gen_data, forcing_data, None)
+    input_data, gen, forcing, vc, ops = _co2_heating_case([1.0])
+    forcing = forcing | {"SO4": torch.ones_like(forcing["DSWRFtoa"])}
+    term = AerosolRadiativeTermConfig(
+        "SO4",
+        "scattering",
+        learn=False,
+        insolation_name="DSWRFtoa",
+        toa_upward_name="USWRFtoa",
+        surface_net_name="DSWRFsfc",
+        surface_downward_name="USWRFsfc",
+        land_air_cooling=True,
+        sensible_heat_name="SHTFLsfc",
+    )
+    corrector = AtmosphereCorrectorConfig(aerosol_radiative_forcing=[term])._build(
+        ops, vc, TIMESTEP
+    )
+    with pytest.raises(ValueError, match="LANDFRAC"):
+        corrector(input_data, gen, forcing, None)

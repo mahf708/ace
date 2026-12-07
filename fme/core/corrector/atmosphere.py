@@ -579,6 +579,17 @@ class AerosolRadiativeTermConfig:
     (the variable ``name`` of that NetCDF file, dims lat and lon) instead of
     the scalar ``reference``, so ``x`` is an anomaly from e.g. a base period.
 
+    With ``land_air_cooling``, the land part of the surface shortwave change
+    is passed on to the lowest model layer, since land stores almost no heat:
+    with ``f`` the land fraction (forcing ``land_fraction_name``) and ``dS``
+    the change of net surface shortwave, the sensible heat flux output changes
+    by ``f dS`` and the lowest layer's temperature by ``f dS`` times the
+    timestep divided by that layer's total-energy sensitivity to its
+    temperature (the one the energy budget correction uses). The column then
+    changes by the change of the net flux into it, so a later total energy
+    budget correction leaves the cooling alone. Over the ocean (``f = 0``)
+    the surface change goes to the ocean as before.
+
     Parameters:
         name: The forcing variable (an input of the step, e.g. one of its
             ``corrector_forcing_names``).
@@ -600,6 +611,13 @@ class AerosolRadiativeTermConfig:
         toa_upward_name: Predicted TOA upward shortwave.
         surface_net_name: Predicted net surface shortwave.
         surface_downward_name: Predicted downward surface shortwave.
+        land_air_cooling: Pass the land part of the surface shortwave change
+            to the lowest layer (see above).
+        land_fraction_name: The land fraction forcing (``land_air_cooling``).
+        sensible_heat_name: Predicted upward surface sensible heat flux
+            (``land_air_cooling``).
+        temperature_name: Standard name of the layer temperatures
+            (``land_air_cooling``).
     """
 
     name: str
@@ -618,6 +636,10 @@ class AerosolRadiativeTermConfig:
     toa_upward_name: str = "FSUTOA"
     surface_net_name: str = "FSNS"
     surface_downward_name: str = "FSDS"
+    land_air_cooling: bool = False
+    land_fraction_name: str = "LANDFRAC"
+    sensible_heat_name: str = "SHFLX"
+    temperature_name: str = "air_temperature"
 
     def __post_init__(self):
         coefficients = [self.initial_coefficient]
@@ -750,6 +772,8 @@ class AerosolRadiativeForcing:
     terms: list[AerosolRadiativeTermConfig]
     parameters: AerosolRadiativeParameters
     references: list[float | torch.Tensor]
+    vertical_coordinate: HasAtmosphereVerticalIntegral | None = None
+    timestep_seconds: float | None = None
 
     def __call__(
         self,
@@ -794,7 +818,43 @@ class AerosolRadiativeForcing:
             add(term.surface_downward_name, -surface * sx)
             if term.mode != "absorbing":
                 add(term.toa_upward_name, c[0] * sx)
+            if term.land_air_cooling:
+                self._cool_land_air(term, -surface * sx, gen_data, forcing_data, add)
         return modified, corrector_state
+
+    def _cool_land_air(
+        self,
+        term: AerosolRadiativeTermConfig,
+        surface_change: torch.Tensor,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+        add: Callable[[str, torch.Tensor], None],
+    ):
+        """Pass the land part of ``surface_change`` (W/m**2) to the lowest
+        layer as a sensible heat flux change.
+        """
+        if self.vertical_coordinate is None or self.timestep_seconds is None:
+            raise ValueError(
+                "The aerosol land_air_cooling needs a vertical coordinate and "
+                "the timestep."
+            )
+        if term.land_fraction_name not in forcing_data:
+            raise ValueError(
+                f"The aerosol land_air_cooling needs '{term.land_fraction_name}' "
+                "in the corrector's forcing data."
+            )
+        land = forcing_data[term.land_fraction_name].clamp(0.0, 1.0)
+        flux = land * surface_change
+        add(term.sensible_heat_name, flux)
+        gen = AtmosphereData(gen_data, self.vertical_coordinate)
+        names = gen.get_all_vertical_level_names(term.temperature_name)
+        if len(names) == 0:
+            raise ValueError(
+                f"The aerosol land_air_cooling found no '{term.temperature_name}' "
+                "levels."
+            )
+        sensitivity = _energy_temperature_sensitivity(gen, self.vertical_coordinate)
+        add(names[-1], flux * self.timestep_seconds / sensitivity[..., -1])
 
 
 def _load_reference_map(term: AerosolRadiativeTermConfig) -> float | torch.Tensor:
@@ -1209,6 +1269,8 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
                     terms,
                     aerosol_parameters,
                     [_load_reference_map(term) for term in terms],
+                    vertical_coordinate,
+                    timestep_seconds,
                 )
             )
         if len(self.force_positive_names) > 0:
