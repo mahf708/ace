@@ -175,3 +175,52 @@ def test_zero_extra_slices_warm_start_reproduces_noise_conditioned_sfno(
     torch.manual_seed(2)
     out_large = large(x)
     torch.testing.assert_close(out_large, out_small)
+
+
+@pytest.mark.parametrize("big_skip", [True, False])
+def test_zero_extra_slices_warm_start_new_prognostic_channels_output_zero(
+    big_skip: bool,
+):
+    """Prognostic variables appended to a warm-started NoiseConditionedSFNO (new
+    names at the end of both ``in_names`` and ``out_names``) get zero weights
+    everywhere they enter and zero output rows, so the new model gives the
+    loaded model's output on the old channels and exactly zero on the new
+    output channels (a zero normalized residual, i.e. persistence) for the same
+    noise, whatever the new input channels hold."""
+    from fme.ace.stepper.parameter_init import ParameterInitializationConfig
+    from fme.core.dataset_info import DatasetInfo
+    from fme.core.training_history import TrainingHistory
+
+    img_shape = (16, 32)
+    n_in, n_out, n_extra = 5, 3, 2
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=16,
+        num_layers=2,
+        noise_embed_dim=8,
+        noise_type="isotropic",
+        filter_type="linear",
+        affine_norms=True,
+        big_skip=big_skip,
+    )
+    info = DatasetInfo(img_shape=img_shape)
+    device = get_device()
+    torch.manual_seed(0)
+    small = builder.build(n_in, n_out, info).to(device)
+    torch.manual_seed(1)
+    large = builder.build(n_in + n_extra, n_out + n_extra, info).to(device)
+    initializer = ParameterInitializationConfig(
+        weights_path="unused", zero_extra_slices=True
+    ).build(
+        load_weights_and_history=lambda _: ([small.state_dict()], TrainingHistory())
+    )
+    initializer.apply_weights([large])
+    x = torch.randn(2, n_in + n_extra, *img_shape, device=device)
+    x[:, n_in:] = 100.0 * torch.randn_like(x[:, n_in:])
+    torch.manual_seed(2)
+    out_small = small(x[:, :n_in])
+    torch.manual_seed(2)
+    out_large = large(x)
+    torch.testing.assert_close(out_large[:, :n_out], out_small)
+    torch.testing.assert_close(
+        out_large[:, n_out:], torch.zeros_like(out_large[:, n_out:])
+    )
