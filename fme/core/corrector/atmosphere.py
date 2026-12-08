@@ -627,6 +627,86 @@ class AerosolRadiativeForcing:
         return modified, corrector_state
 
 
+@dataclasses.dataclass
+class LandStateConfig:
+    """Keep generated land-state fields physical: inside their box bounds on
+    valid land cells, and equal to a fixed fill value elsewhere.
+
+    For prognostic land-state fields (e.g. soil water or snow from a land
+    model) that exist only on part of the grid: the training data hold a
+    constant fill value off their valid cells (ocean, glacier), so this
+    correction resets those cells to the same constant after every step and
+    the off-mask prediction error is exactly zero, in training and inference.
+
+    Parameters:
+        valid_mask_path: netCDF file with one 2D (lat, lon) variable per field
+            in ``fill_values``, named like the field, equal to 1 on valid cells
+            and 0 elsewhere.
+        fill_values: Field name -> the value the field takes off its valid
+            cells.
+        bounds: Field name -> [lower, upper] clamp applied on valid cells; use
+            null for an open side. Fields not listed are not clamped.
+    """
+
+    valid_mask_path: str
+    fill_values: dict[str, float]
+    bounds: dict[str, list[float | None]] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self):
+        for name, bound in self.bounds.items():
+            if name not in self.fill_values:
+                raise ValueError(f"bounds given for {name}, which has no fill value")
+            if len(bound) != 2:
+                raise ValueError(f"bounds for {name} must be [lower, upper]")
+            lower, upper = bound
+            if lower is not None and upper is not None and lower > upper:
+                raise ValueError(f"bounds for {name}: lower > upper")
+
+    def load_masks(self) -> dict[str, torch.Tensor]:
+        import xarray as xr
+
+        masks = {}
+        with xr.open_dataset(self.valid_mask_path) as ds:
+            for name in self.fill_values:
+                values = ds[name].values
+                if values.ndim != 2:
+                    raise ValueError(
+                        f"valid mask {name} in {self.valid_mask_path} must be 2D"
+                    )
+                masks[name] = torch.as_tensor(
+                    values > 0.5, dtype=torch.bool, device=fme.get_device()
+                )
+        return masks
+
+
+@dataclasses.dataclass
+class LandStateCorrection:
+    """Correction implementing ``LandStateConfig`` (see there)."""
+
+    config: LandStateConfig
+    masks: dict[str, torch.Tensor]
+
+    def __call__(
+        self,
+        input_data: TensorMapping,
+        gen_data: TensorMapping,
+        forcing_data: TensorMapping,
+        corrector_state: CorrectorState | None,
+    ) -> tuple[TensorDict, CorrectorState | None]:
+        modified: TensorDict = {}
+        for name, fill in self.config.fill_values.items():
+            if name not in gen_data:
+                continue
+            value = gen_data[name]
+            lower, upper = self.config.bounds.get(name, [None, None])
+            if lower is not None or upper is not None:
+                value = torch.clamp(value, min=lower, max=upper)
+            modified[name] = torch.where(
+                self.masks[name], value, torch.full_like(value, fill)
+            )
+        return modified, corrector_state
+
+
 def _load_reference_map(term: AerosolRadiativeTermConfig) -> float | torch.Tensor:
     if term.reference_path is None:
         return term.reference
@@ -952,6 +1032,10 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
             with a fixed TOA/surface partition (see
             ``AerosolRadiativeTermConfig``), applied after the learned flux
             forcings and before every other correction. Defaults to none.
+        land_state: If given, clamp generated land-state fields to their bounds
+            and reset them to their fill value off their valid cells (see
+            ``LandStateConfig``), after ``force_positive_names`` and before the
+            budget corrections. Defaults to none.
     """
 
     @classmethod
@@ -979,6 +1063,7 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
     aerosol_radiative_forcing: list[AerosolRadiativeTermConfig] = dataclasses.field(
         default_factory=list
     )
+    land_state: LandStateConfig | None = None
 
     def _get_corrector(
         self,
@@ -1035,6 +1120,10 @@ class AtmosphereCorrectorConfig(CorrectorConfigABC):
                     self.force_positive_names,
                     keep_gradient=self.keep_gradient_through_clamps,
                 )
+            )
+        if self.land_state is not None:
+            corrections.append(
+                LandStateCorrection(self.land_state, self.land_state.load_masks())
             )
         if self.conserve_dry_air:
             if fme.get_device() == torch.device("mps", 0):

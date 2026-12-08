@@ -20,6 +20,7 @@ from .atmosphere import (
     AtmosphereCorrectorConfig,
     CO2HeatingConfig,
     EnergyBudgetConfig,
+    LandStateConfig,
     LearnedFluxForcingConfig,
     _adjust_gen_dry_air_to_target,
     _clip_frozen_precipitation,
@@ -799,6 +800,9 @@ def test_atmosphere_corrector_config_fields_are_exercised():
         "learned_flux_forcing",
         "aerosol_radiative_forcing",
         "corrector_disabled_epochs",  # inherited epoch-scheduling field
+        # needs a valid-mask file, so it is exercised by its own test
+        # (test_land_state_correction_resets_off_mask_and_clamps)
+        "land_state",
     }
     actual = {f.name for f in dataclasses.fields(AtmosphereCorrectorConfig)}
     assert actual == expected, (
@@ -1604,3 +1608,47 @@ def test_aerosol_linear_and_log_terms_of_one_field_log_separately():
         "aerosol/SO4/scattering/c",
         "aerosol/SO4/scattering/log/c",
     }
+
+
+def test_land_state_correction_resets_off_mask_and_clamps(tmp_path):
+    torch.manual_seed(0)
+    tensor_shape = (2, 4, 6)
+    input_data, gen_data, forcing_data, vertical_coord = _get_corrector_test_input(
+        tensor_shape
+    )
+    valid = np.zeros(tensor_shape[-2:], dtype="f4")
+    valid[1:3, 2:5] = 1.0
+    path = tmp_path / "valid.nc"
+    xr.Dataset(
+        {"snow": (("lat", "lon"), valid), "soil": (("lat", "lon"), valid)}
+    ).to_netcdf(path)
+    gen_data = dict(gen_data)
+    gen_data["snow"] = 3.0 * torch.randn(tensor_shape)
+    gen_data["soil"] = 3.0 * torch.randn(tensor_shape)
+    config = AtmosphereCorrectorConfig(
+        land_state=LandStateConfig(
+            valid_mask_path=str(path),
+            fill_values={"snow": 1.5, "soil": -2.0},
+            bounds={"snow": [0.0, None], "soil": [-1.0, 1.0]},
+        )
+    )
+    ops = LatLonOperations(torch.ones(size=tensor_shape[-2:]))
+    corrector = config._build(ops, vertical_coord, TIMESTEP)
+    corrected = corrector(input_data, gen_data, forcing_data, None).corrected
+    mask = torch.as_tensor(valid > 0.5).broadcast_to(tensor_shape)
+    snow, soil = corrected["snow"], corrected["soil"]
+    assert torch.all(snow[~mask] == 1.5)
+    assert torch.all(soil[~mask] == -2.0)
+    torch.testing.assert_close(snow[mask], gen_data["snow"][mask].clamp(min=0.0))
+    torch.testing.assert_close(soil[mask], gen_data["soil"][mask].clamp(-1.0, 1.0))
+    # other fields are untouched
+    for name in input_data:
+        if name in gen_data and name not in ("snow", "soil"):
+            torch.testing.assert_close(corrected[name], gen_data[name])
+
+
+def test_land_state_config_rejects_bounds_without_fill():
+    with pytest.raises(ValueError, match="no fill value"):
+        LandStateConfig(
+            valid_mask_path="unused", fill_values={"a": 0.0}, bounds={"b": [0, 1]}
+        )
