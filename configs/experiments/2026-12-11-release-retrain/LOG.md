@@ -209,3 +209,9 @@
   - eval/restore/old-runs/gates-summary.txt (md5 f48319ce...).
   - eval/restore/old-runs/s2d/ic/{A,forcing,199005,maps,validation,oos/0051,0151,0251}, 26 GB.
 - S2D hindcasts (rc3 reference, then candidates) can now be set up. The s2d generator is not ported yet.
+
+## 2026-12-12 13:10 — S2D pipeline ported; rc3 S2D reference queued
+- eval/s2d/ ported (generator make_s2d.py, assemble/skill/G-gates/r28 scorecard, score_s2d.py). Known answers reproduce: May Nino3.4 ACC L4-9 old rc3 0.749 (ramp-off), 0.7395 (r28 ramp), E3SM 0.820; skill tables bit-identical. Smoke 63088285 ok.
+- Deviations: ramp on and only iceVolumeTotal forced positive (rc3 as shipped); oos runs use full eam.h0; G3 reported from results/<system>.json.
+- Cost ~70 GPU-min per 24-month start; 78-start set ~23 node-h.
+- Queued 55-s2d-rc3 (78 starts, 8 nodes) and 56-s2d-rc3-oos (134 held-out starts, 8 nodes) as the reference for EVAL-PLAN stages D and F.
