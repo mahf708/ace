@@ -1,0 +1,9 @@
+# outputs and frozen code (eval/README.md); generated configs in configs/ are committed
+runs/
+code/
+logs/
+smoketest/*/runs/
+pending-tasks/.task.*
+ref/*.nc
+ref/landfrac5d-0201/
+**/__pycache__/

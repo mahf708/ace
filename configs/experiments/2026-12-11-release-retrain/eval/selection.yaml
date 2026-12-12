@@ -1,0 +1,20 @@
+# Release-criteria design, copied from the old campaign's configs/selection.yaml (starts, tier-2 member counts, score
+# periods); read by eval/make_ens.py and eval/score.py. Member data paths are in eval/common.py (MEMBERS).
+# Members of one start differ by their seed (atmosphere noise; the stochastic ocean's noise too), one member per run,
+# seed = seed0 + member - 1.
+starts:
+  "1990":  {member: '0101', time: '1990-01-06T00:00:00', years: 40, seed0: 101,
+            periods: [[1990, 2010], [2010, 2030]]}
+  "1950":  {member: '0101', time: '1950-01-06T00:00:00', years: 40, seed0: 201,
+            periods: [[1950, 1970], [1970, 1990]]}
+  "2040":  {member: '0101', time: '2040-01-06T00:00:00', years: 24, seed0: 301,   # 0101 data end 2064-12
+            periods: [[2040, 2060]]}
+  "0201":  {member: '0201', time: '1990-01-06T00:00:00', years: 40, seed0: 401,   # 0201 used to 2055-12
+            periods: [[1990, 2010], [2010, 2030]]}
+tier1:
+  members: {"1990": 4}
+tier2:
+  members: {"1990": 8, "1950": 8, "2040": 8, "0201": 4}
+# Ranking score: RMS of (ensemble-mean trend - E3SM) / 0.043 K/decade over these periods, and
+# (heat uptake / E3SM's - 1) / 0.25 from 1990.
+score_periods: {"1990": ['1990-2009', '2010-2029']}

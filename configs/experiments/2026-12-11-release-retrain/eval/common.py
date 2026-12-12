@@ -1,0 +1,209 @@
+"""Shared paths, systems and config builders for the release-criteria evaluation of the retrain campaign.
+
+A SYSTEM is (atmosphere checkpoint, ocean checkpoint, coupled inference settings). Names:
+    rc3                      the shipped release (torchcmp/rc3/checkpoints/{atmosphere,ocean}.tar)
+    a<s>e<E>-o<s>e<E>        runs/atm-s<s> EMA epoch E + runs/ocn-s<s> EMA epoch E, e.g. a1e10-o2e50
+    a<s>e<E>-onr<s>e<E>      the same with the ramp-off control ocean runs/ocn-noramp-s<s>
+    arc3 / orc3              may replace either half (e.g. a1e10-orc3 = new atmosphere with the release ocean)
+    <system>-v<variant>      a non-default inference variant from VARIANTS (default: rc3 as shipped)
+Inference settings default to the release's: torchcmp/rc3/configs/evaluator.yaml (ramp [2, 8] ON through the ocean
+stepper override, no 277 K guard, noise_scale 1.0, OHC additive_profile e-fold 250 m, hfds offset 0).
+"""
+import copy
+import os
+import re
+
+import yaml
+
+EVAL = os.path.dirname(os.path.realpath(__file__))
+EXP = os.path.dirname(EVAL)  # the campaign dir (N)
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(EXP)))
+VENV = f"{REPO}/.venv"
+RC3 = f"{EXP}/torchcmp/rc3"
+OLD_EXP = "/pscratch/sd/m/mahf708/ace/configs/experiments/2026-10-30-e3sm-hist-v2026.10.0"  # read-only reference
+
+CONFIGS = f"{EVAL}/configs"
+RUNS = f"{EVAL}/runs"
+RESULTS = f"{EVAL}/results"
+TASKS = f"{EVAL}/pending-tasks"
+
+MEMBER_ROOT = "/pscratch/sd/m/mahf708/e3sm-members"
+INPUTS = "/pscratch/sd/m/mahf708/e3sm-hist-inputs"
+LANDFRAC5D = f"{INPUTS}/landfrac5d"
+
+# E3SM members (re-staged 12-11). "segments": (run dir, first ocean time, last ocean time, landfrac5d dir) of
+# continuous data. fme's merge needs the same time axis in every ocean stream, and a `subset` on the landfrac member
+# no longer changes its sample times (the old 0201 configs relied on that), so a member whose MPAS data end before
+# landfrac5d's (2065-01) gets a landfrac copy cut to its span: 0201 MPAS ends 2056-03-27 here (2055-12 in the old
+# copy) -> eval/ref/landfrac5d-0201 (eval/ref/make_landfrac_0201.py).
+# 0301 is the CFS realization (0301c), with a gap between 2029-10 and 2029-11: a run must fit in one segment, and
+# needs its own cut landfrac (not made yet; nothing in the release criteria uses 0301).
+MEMBERS = {
+    "0101": {"case": "v3.LR.historical_0101.aigo", "segments": [("run", None, None, LANDFRAC5D)]},
+    "0201": {"case": "v3.LR.historical_0201.aigo_cpl",
+             "segments": [("run", "1940-01-06T00:00:00", "2056-03-27T00:00:00", f"{EVAL}/ref/landfrac5d-0201")]},
+    "0301": {"case": "v3.LR.historical_0301.aigo_cpl",
+             "segments": [("run-seg1", "1940-01-06T00:00:00", "2029-10-28T00:00:00", None),
+                          ("run-seg2", "2029-11-02T00:00:00", "2065-01-01T00:00:00", None)]},
+    "0051": {"case": "v3.LR.historical_0051.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
+    "0151": {"case": "v3.LR.historical_0151.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
+    "0251": {"case": "v3.LR.historical_0251.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
+}
+
+STEPS_PER_YEAR = 73  # coupled steps of 5 days (365-day calendar)
+ATM_STEPS_PER_DAY = 4
+
+with open(f"{EVAL}/selection.yaml") as _f:
+    SELECTION = yaml.safe_load(_f)
+
+
+# ---------------------------------------------------------------------------------------------- checkpoints / systems
+def atm_ckpt(tok: str) -> str:
+    """'rc3' or '<seed>e<epoch>'."""
+    if tok == "rc3":
+        return f"{RC3}/checkpoints/atmosphere.tar"
+    m = re.fullmatch(r"(\d+)e(\d+)", tok)
+    if not m:
+        raise ValueError(f"atmosphere token {tok!r}: want rc3 or <seed>e<epoch>")
+    return f"{EXP}/runs/atm-s{m[1]}/training_checkpoints/ema_ckpt_{int(m[2]):04d}.tar"
+
+
+def ocn_ckpt(tok: str) -> str:
+    """'rc3', '<seed>e<epoch>' (ocn-s<seed>) or 'nr<seed>e<epoch>' (ocn-noramp-s<seed>)."""
+    if tok == "rc3":
+        return f"{RC3}/checkpoints/ocean.tar"
+    m = re.fullmatch(r"(nr)?(\d+)e(\d+)", tok)
+    if not m:
+        raise ValueError(f"ocean token {tok!r}: want rc3, <seed>e<epoch> or nr<seed>e<epoch>")
+    arm = f"ocn-noramp-s{m[2]}" if m[1] else f"ocn-s{m[2]}"
+    return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
+
+
+SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
+
+
+def parse_system(name: str) -> dict:
+    m = SYSTEM_RE.match(name)
+    if not m:
+        raise ValueError(f"system {name!r}: want rc3, a<s>e<E>-o<s>e<E>, a<s>e<E>-onr<s>e<E> (optionally -v<variant>)")
+    a, o, v = m["a"] or "rc3", m["o"] or "rc3", m["v"] or ""
+    if v not in VARIANTS:
+        raise ValueError(f"variant {v!r} not in {sorted(VARIANTS)}")
+    return {"name": name, "atm": a, "ocn": o, "variant": v, "atm_ckpt": atm_ckpt(a), "ocn_ckpt": ocn_ckpt(o),
+            "atm_tag": f"a{a}", "ocn_tag": f"o{o}"}
+
+
+# ---------------------------------------------------------------------------------------------- inference settings
+def rc3_evaluator() -> dict:
+    with open(f"{RC3}/configs/evaluator.yaml") as f:
+        return yaml.safe_load(f)
+
+
+def _no_ramp(c):
+    c["ocean_stepper_override"]["corrector"]["config"]["sea_ice_fraction_correction"]["freezing_excess_ramp"] = None
+
+
+def _g277(c):
+    c["ocean_stepper_override"]["corrector"]["config"]["sea_ice_fraction_correction"]["max_sst_for_sea_ice"] = 277.0
+
+
+# Each variant edits a copy of the checkpoint_path block.
+VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277}
+
+
+def coupled_checkpoint_block(system: dict) -> dict:
+    cp = copy.deepcopy(rc3_evaluator()["checkpoint_path"])
+    cp["atmosphere"]["path"] = system["atm_ckpt"]
+    cp["ocean"]["path"] = system["ocn_ckpt"]
+    fn = VARIANTS[system["variant"]]
+    if fn:
+        fn(cp)
+    return cp
+
+
+# ---------------------------------------------------------------------------------------------- data blocks
+def member_segment(member: str, t0: str, years: float) -> tuple[str, str]:
+    """The member's run dir holding [t0, t0 + years) and the landfrac5d dir on the same time axis."""
+    segs = MEMBERS[member]["segments"]
+    y0 = int(t0[:4])
+    for d, a, b, lf in segs:
+        lo = int(a[:4]) if a else 1940
+        hi = int(b[:4]) + (int(b[5:7]) - 1) / 12 if b else 2065.0
+        if lo <= y0 and y0 + years <= hi + 1e-6:
+            if lf is None:
+                raise ValueError(f"member {member} segment {d}: no landfrac5d copy on its time axis yet")
+            return f"{MEMBER_ROOT}/{MEMBERS[member]['case']}/{d}", lf
+    raise ValueError(f"member {member}: {t0} + {years} yr does not fit one continuous segment {segs}")
+
+
+def _eam(run: str, case: str, co2: bool = True) -> dict:
+    d = {"data_path": run, "file_pattern": f"{case}.eam.h0.*.nc", "engine": "cdf5",
+         "rename": {"PRECT": "surface_precipitation_rate", "PRECST": "frozen_precipitation_rate"},
+         "reference_pressure_name": "P0",
+         "overwrite": {"multiply_scalar": {"surface_precipitation_rate": 1000.0, "frozen_precipitation_rate": 1000.0}}}
+    if co2:
+        d["rename"]["co2vmr"] = "global_mean_co2"
+    else:
+        del d["reference_pressure_name"]
+    return d
+
+
+def _mpas(run: str, case: str, landfrac: str, hfds: bool = False) -> list[dict]:
+    dc = {"data_path": run, "file_pattern": f"{case}.mpaso.hist.am.fmeDepthCoarsening5D.*.remapped.nc",
+          "mask_and_scale": True, "engine": "cdf5"}
+    df = {"data_path": run, "file_pattern": f"{case}.mpaso.hist.am.fmeDerivedFields5D.*.remapped.nc",
+          "mask_and_scale": True, "engine": "cdf5", "overwrite": {"add_scalar": {"sst": 273.15}}}
+    if hfds:  # the ocean-alone gate's E3SM surface heat flux (as the old make_bundle_configs.ocean_gates)
+        df["combine"] = {"hfds": {"shortWaveHeatFlux": 1.0, "longWaveHeatFluxDown": 1.0, "longWaveHeatFluxUp": 1.0,
+                                  "latentHeatFlux": 1.0, "sensibleHeatFlux": 1.0, "seaIceHeatFlux": 1.0,
+                                  "icebergHeatFlux": 1.0, "snowFluxLf": -1.0, "iceRunoffFluxLf": -1.0}}
+    di = {"data_path": run, "file_pattern": f"{case}.mpassi.hist.am.fmeSeaiceDerivedFields5D.*.remapped.nc",
+          "mask_and_scale": True, "engine": "cdf5", "rename": {"iceAreaTotal": "ocean_sea_ice_fraction"}}
+    dl = {"data_path": landfrac, "file_pattern": "landfrac5d.*.nc"}
+    return [dc, df, di, dl]
+
+
+def coupled_loader(member: str, t0: str, years: float) -> dict:
+    run, lf = member_segment(member, t0, years)
+    case = MEMBERS[member]["case"]
+    return {"num_data_workers": 4,
+            "dataset": {"ocean": {"merge": _mpas(run, case, lf)}, "atmosphere": _eam(run, case)},
+            "start_indices": {"times": [t0]}}
+
+
+def atm_alone_loader(member: str, t0: str, years: float) -> dict:
+    """ACE with E3SM's SST and sea ice held (as the old *-alone-10y gates and the atm training validation)."""
+    run, lf = member_segment(member, t0, years)
+    case = MEMBERS[member]["case"]
+    mp = _mpas(run, case, lf)
+    return {"dataset": {"base": _eam(run, case), "source": {"merge": [mp[1], mp[2]]},
+                        "names": ["sst", "ocean_sea_ice_fraction"], "mode": "hold",
+                        "surface_fractions": {"land_fraction_name": "LANDFRAC", "ocean_fraction_name": "OCNFRAC",
+                                              "sea_ice_fraction_name": "ocean_sea_ice_fraction",
+                                              "sea_ice_fraction_name_in_atmosphere": "ICEFRAC",
+                                              "sea_surface_temperature_name": "sst"}},
+            "start_indices": {"times": [t0]}, "num_data_workers": 4}
+
+
+def ocn_alone_loader(member: str, t0: str, years: float) -> dict:
+    """Samudra with E3SM's 5-day window-mean atmosphere fluxes (as the old ocean *-alone-10y gates)."""
+    run, lf = member_segment(member, t0, years)
+    case = MEMBERS[member]["case"]
+    return {"dataset": {"base": {"merge": _mpas(run, case, lf, hfds=True)},
+                        "source": _eam(run, case, co2=False),
+                        "names": ["TAUX", "TAUY", "surface_precipitation_rate", "frozen_precipitation_rate", "FLDS",
+                                  "FSDS", "LHFLX"], "mode": "window_mean"},
+            "start_indices": {"times": [t0]}, "num_data_workers": 4}
+
+
+LOGGING = {"log_to_screen": True, "log_to_wandb": False, "log_to_file": True}
+
+
+def write_config(name: str, cfg: dict, header: str, configs_dir: str = CONFIGS, runs_dir: str = RUNS) -> str:
+    cfg = {"experiment_dir": f"{runs_dir}/{name}", **cfg}
+    os.makedirs(configs_dir, exist_ok=True)
+    path = f"{configs_dir}/{name}.yaml"
+    with open(path, "w") as f:
+        f.write(f"# GENERATED by eval/{header} -- do not edit; re-run the generator.\n")
+        yaml.safe_dump(cfg, f, sort_keys=False)
+    return path
