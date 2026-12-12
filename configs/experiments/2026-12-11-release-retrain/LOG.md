@@ -94,3 +94,18 @@
 - Queued on idle nodes: pool/tasks/50-rc3-gates.sh (1 node) and 51-rc3-ens-tier2.sh (7 nodes, 28 members).
   Both started 06:52 on 63054854.
   - Expected: reproduce the old rc3 within noise, given torch 2.14 and the ramp now ON (the old runs had it off).
+
+## 2026-12-12 07:20: GPU fault on nid003880; ocn-noramp-s1 restarted elsewhere
+- 06:39: ocn-noramp-s1 (pool 63017278, nid003880) hit "CUDA error: unknown error" / NVML "GPU requires reset".
+  fme hung instead of exiting (no progress for 35 min, stuck at 400 batches).
+- Action (hardware fault, so transient):
+  - scancel'd step 63017278.5.
+  - Retired the done marker to pool/done-retired/ and cleared the claim.
+  - Pinned the task to the 24-node pool (`#POOL min_pool_nodes=24`) to keep it off nid003880.
+  - Resumed from ckpt.tar on 63017274 / nid003092 at 07:18.
+- Caveats:
+  - The done marker said rc=0 although the step was killed (srun timed out waiting for the step), so rc alone does not
+    show a failure. The hourly check-in also looks for stalled logs.
+  - nid003880 stays in 63017278's free list; any 1-node task that lands there will fail. Watch it.
+- Also at 07:14: ocean at epoch 16 (best val ~0.158); atm just finishing epoch 2.
+  The rc3 reference tasks are running (28 + 8 configs), and the HPSS restore is streaming.
