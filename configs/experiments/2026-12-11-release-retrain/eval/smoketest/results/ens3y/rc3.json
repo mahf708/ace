@@ -1,0 +1,89 @@
+{
+ "system": "rc3",
+ "starts": {
+  "1990": {
+   "n": 1,
+   "missing": [],
+   "spurious_ice_max_mkm2": [
+    0.0
+   ],
+   "spurious_ice_n_over": 0,
+   "spurious_ice_n": 1,
+   "spurious_ice_e3sm_max_mkm2": 0.0,
+   "collapse_months": [
+    0
+   ],
+   "min_tau_ratio": 0.8969691379477289,
+   "n_annual": 1,
+   "years": 3,
+   "trend 1990-2009": null,
+   "trend 2010-2029": null,
+   "ohu": 0.44133922531182046,
+   "ohu_e3sm": -0.058591908108572836,
+   "ohu_members": [
+    0.44133922531182046
+   ],
+   "ohu_bands": {
+    "0-700": {
+     "emu": 0.1836356936456104,
+     "e3sm": -0.1490188669263539,
+     "ratio": -1.2322982816421786
+    },
+    "700-2000": {
+     "emu": 0.09259346482503752,
+     "e3sm": 0.11923020443333075,
+     "ratio": 0.7765940288797581
+    },
+    ">2000": {
+     "emu": 0.16511006684108911,
+     "e3sm": -0.028803245615566384,
+     "ratio": -5.732342425738899
+    }
+   },
+   "decade_bias": [],
+   "max_abs_sst_bias": 0.0546875,
+   "max_abs_t2m_bias": 0.1004638671875,
+   "nino_std_ratio": null,
+   "nino_peak_yr": null,
+   "nino_peak_yr_e3sm": null,
+   "pinatubo_fsutoa": 0.109527587890625,
+   "pinatubo_fsutoa_e3sm": 1.0484161376953125,
+   "ice_trend_ratio": null
+  }
+ },
+ "tier": 1,
+ "score": 34.129704906964534,
+ "gaps": [
+  "1990: 1/8 members",
+  "1990: 3/40 yr",
+  "1990: no 1990-2009 trend",
+  "1990: no 2010-2029 trend",
+  "1950: no runs",
+  "2040: no runs",
+  "0201: no runs"
+ ],
+ "i": "-",
+ "i_se": "-",
+ "ohu_ratio": -7.532426226741133,
+ "ii": "FAIL",
+ "l6": null,
+ "damping": null,
+ "iii": "-",
+ "iv": "-",
+ "qualifies": false,
+ "ohu_bands": {
+  "0-700": -1.2322982816421786,
+  "700-2000": 0.7765940288797581,
+  ">2000": -5.732342425738899
+ },
+ "spurious_ice": "0/1",
+ "spurious_ice_max_mkm2": 0.0,
+ "collapse_months_max": 0,
+ "atm_ckpt": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/atmosphere.tar",
+ "ocn_ckpt": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/ocean.tar",
+ "variant": "rc3",
+ "gates": {
+  "tag": "arc3",
+  "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/atmosphere.tar"
+ }
+}

@@ -1,0 +1,53 @@
+{
+ "system": "rc3",
+ "starts": {
+  "1990": {
+   "n": 1,
+   "missing": [],
+   "spurious_ice_max_mkm2": [
+    0.0
+   ],
+   "spurious_ice_n_over": 0,
+   "spurious_ice_n": 1,
+   "spurious_ice_e3sm_max_mkm2": 0.0,
+   "collapse_months": [
+    0
+   ],
+   "min_tau_ratio": 0.9218170182663948,
+   "no_annual": 1,
+   "n_annual": 0,
+   "years": 0
+  }
+ },
+ "tier": 1,
+ "score": null,
+ "gaps": [
+  "1990: 1/8 members",
+  "1990: 0/40 yr",
+  "1990: no 1990-2009 trend",
+  "1990: no 2010-2029 trend",
+  "1950: no runs",
+  "2040: no runs",
+  "0201: no runs"
+ ],
+ "i": "-",
+ "i_se": "-",
+ "ohu_ratio": null,
+ "ii": "-",
+ "l6": null,
+ "damping": null,
+ "iii": "-",
+ "iv": "-",
+ "qualifies": false,
+ "ohu_bands": {},
+ "spurious_ice": "0/1",
+ "spurious_ice_max_mkm2": 0.0,
+ "collapse_months_max": 0,
+ "atm_ckpt": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/atmosphere.tar",
+ "ocn_ckpt": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/ocean.tar",
+ "variant": "rc3",
+ "gates": {
+  "tag": "arc3",
+  "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/atmosphere.tar"
+ }
+}

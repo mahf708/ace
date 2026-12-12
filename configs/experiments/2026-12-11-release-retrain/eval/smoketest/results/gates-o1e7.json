@@ -1,0 +1,10 @@
+{
+ "tag": "o1e7",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-s1/training_checkpoints/ema_ckpt_0007.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/smoketest/gates/runs/gate-o1e7-alone-10y",
+ "years": 1,
+ "bias_by_decade": [
+  0.0404052734375
+ ],
+ "bias": 0.0404052734375
+}

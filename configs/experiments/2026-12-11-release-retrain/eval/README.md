@@ -1,0 +1,111 @@
+# eval/: release-criteria evaluation for the retrain campaign
+
+Port of the old campaign's criteria pipeline (map: `notes/EVAL-INVENTORY.md` sections 1, 2, 4, 5). Generators write
+configs, `make_task.py` wraps them into one pool task for review, the scorers read `eval/runs/` and write
+`eval/results/`. Nothing here queues work: a task goes to the pools only when someone moves it into `pool/tasks/`.
+
+Run everything with the campaign venv, isolated: `$REPO/.venv/bin/python -I eval/<script>.py ...`
+(`check_configs.py` also needs `PYTHONPATH=$REPO`). REPO is three levels above this campaign dir.
+
+## Names
+
+| thing | name | example |
+|---|---|---|
+| SYSTEM (atm x ocean x inference settings) | `rc3`, `a<seed>e<epoch>-o<seed>e<epoch>`, `a<s>e<E>-onr<s>e<E>` (ramp-off control ocean), `arc3`/`orc3` for either half, optional `-v<variant>` | `a1e10-o2e50`, `a1e10-onr2e50`, `a3e8-orc3`, `rc3-vnoramp` |
+| checkpoints | `runs/atm-s<s>/training_checkpoints/ema_ckpt_00EE.tar`, `runs/ocn-s<s>/...`, `runs/ocn-noramp-s<s>/...`; rc3 = `torchcmp/rc3/checkpoints/{atmosphere,ocean}.tar` | |
+| inference settings | default = rc3 as shipped (`torchcmp/rc3/configs/evaluator.yaml`: ramp [2, 8] ON via ocean_stepper_override, no 277 K guard, noise_scale 1.0, OHC additive_profile e-fold 250 m, hfds offset 0). Variants in `common.VARIANTS`: `noramp`, `g277` | |
+| criteria run | `ens-<SYSTEM>-<start>-m<k>` (start 1990, 1950, 2040, 0201) | `ens-rc3-1990-m3` |
+| gate runs | `gate-a<tok>-alone-10y`, `sstprobe-a<tok>-{p0,p1,m1}`, `l6-a<tok>-co2x{1.0,1.2}`, `gate-o<tok>-alone-10y`, `cpl-<SYSTEM>-10y` | `sstprobe-a1e10-p1` |
+
+Configs: `eval/configs/<name>.yaml`; runs: `eval/runs/<name>/`; results: `eval/results/`; tasks for review:
+`eval/pending-tasks/`; frozen code: `eval/code/<commit>/`; task logs and lists: `eval/logs/tasks/`.
+
+## 1. Criteria ensembles: `make_ens.py`
+
+    python -I eval/make_ens.py rc3                      # tier 2: 1990 x8 (40 yr), 1950 x8 (40 yr), 2040 x8 (24 yr), 0201 x4 (40 yr)
+    python -I eval/make_ens.py a1e10-o2e50 --tier 1     # 1990 x4
+    python -I eval/make_ens.py a1e10-o2e50 --starts 2040 --members 8
+
+Starts, member counts, seeds and periods come from `eval/selection.yaml` (a copy of the old `configs/selection.yaml`):
+member k of a start runs with seed `seed0 + k - 1` (101, 201, 301, 401), one member per run, exactly as the old
+`ens-<tag>-e<E>-<start>-<ocean>-m<k>` configs. A generated config differs from the old rc3 criteria config
+(`O/configs/ens-Scft-B4-e3-1990-S-m1.yaml`) only in: checkpoint paths, the member data path
+(`/pscratch/sd/m/mahf708/e3sm-members/<case>/run`), the ramp + `noise_scale` (rc3 as shipped; the old criteria runs
+had no ramp), and monthly output (below). Entry point `fme.coupled.evaluator` (see "Differences").
+
+## 2. Screening gates: `make_gates.py`
+
+    python -I eval/make_gates.py atm 1e10 3e10          # per atm epoch: alone 10 yr, +-1 K probes (2 yr), CO2 L6 (10 d)
+    python -I eval/make_gates.py atm rc3                # the same for the release atmosphere (reference)
+    python -I eval/make_gates.py ocn 2e50 nr2e50 rc3    # per ocean epoch: ocean alone 10 yr
+    python -I eval/make_gates.py cpl a1e10-o2e50        # coupled 10-yr screen with the candidate ocean
+
+Gate designs are the old ones (`make_gates.py` docstring): alone = `fme.ace.evaluator` 14600 steps from 0101
+1990-01-06 with E3SM SST/ice held; probes = same, 2920 steps, seed 950, SST +0/+1/-1 K; L6 = 40 steps from
+1985-07-01, seed 1, CO2 x1.0/x1.2; ocean alone = 730 steps with E3SM 5-day fluxes; coupled = 730 steps, seed 101.
+
+## 3. Pool task: `make_task.py`
+
+    python -I eval/make_task.py 30 rc3-tier2 eval/configs/ens-rc3-*.yaml --nodes 7
+    # review eval/pending-tasks/30-rc3-tier2.sh, then:  mv eval/pending-tasks/30-rc3-tier2.sh pool/tasks/
+
+One task = a list of configs; `#POOL nodes=N` (default ceil(n/4), at most 8) and `#POOL backfill=yes`. The task
+freezes `git archive <commit> fme` once per commit into `eval/code/<commit>/`, then runs `node-eval.sh` on each node
+(one `srun` task per node), which starts one worker per GPU; workers take configs in list order and claim each with
+an atomic `mkdir <run>/.claim`. Per run: `DONE` (exit 0), `launch.log` ending in `REAL_EXIT=<rc>`, `job.yaml`,
+`timing.txt`. Re-running a task skips runs with `DONE`, clears claims left by dead pool jobs, and restarts
+unfinished runs from the beginning (fme inference does not resume mid-run): keep a task's longest run well inside a
+pool's walltime (a 40-yr member is ~3 h). The task exits 1 if any config is unfinished (it stays in `pool/done/`
+with rc=1; re-run with `rm pool/done/<task>; rm -r pool/claims/<task>` after fixing the cause).
+The eval code and the configs must be committed (`--allow-dirty` to skip the check; tests only).
+
+## 4. Scoring: `gates.py`, `score.py`
+
+    python -I eval/gates.py atm 1e10          # -> eval/results/gates-a1e10.json
+    python -I eval/gates.py ocn 2e50          # -> eval/results/gates-o2e50.json
+    python -I eval/gates.py cpl a1e10-o2e50   # -> eval/results/gates-cpl-a1e10-o2e50.json
+    python -I eval/score.py [SYSTEM ...]      # -> eval/results/<SYSTEM>.{json,md}, eval/results/score.{md,tsv}
+    python -I eval/score.py --known-answer    # re-score the old rc3 criteria runs (CFS copy, read-only) with this port
+
+Run the first `score.py` pass on a compute node (one netCDF pass per run, cached in `<run>/selection_reduce.npz`).
+Criteria (i)-(iv), the score and the completeness rule are those of the old `scripts/campaign_score.py` docstring,
+unchanged (`score.py` docstring). (iii) takes L6 and damping from the system's atmosphere gates
+(`gates.atm(<atm token>)`). Extra columns, not criteria: OHU ratio by depth band (0-700 / 700-2000 / >2000 m,
+straddling levels split by thickness), spurious open-ocean ice (members whose monthly area of ice >= 0.15 in cells
+E3SM 0101 never ices exceeds 0.10 Mkm2, `ref/never_icy_0101.nc`), and the most collapse months in any member.
+`tools/dashboard.py` shows every `eval/results/*.json`.
+
+## Reference data (`eval/ref/`, made once on a CPU node)
+
+- `make_never_icy.py` -> `never_icy_0101.nc`: monthly-mean 0101 ice < 0.01 in every month 1940-2063 (50,405 cells).
+  The old campaign's mask (`E3SM-0101.npz`, CFS) has 50,289; the two agree on 99.82 % of cells (116 differ).
+- `make_landfrac_0201.py` -> `landfrac5d-0201/`: landfrac5d on 0201's MPAS time axis (to 2056-03-27). fme's merge needs
+  identical sample times and no longer honours a `subset` on the landfrac member (the old 0201 configs relied on it).
+
+## Checks
+
+- `check_configs.py CONFIG...`: strict parse with fme's own config classes; `--build` also builds the stepper config,
+  data loader and initial condition on CPU (CPU node) and prints the first window and IC time.
+- `smoketest/`: 1-node end-to-end test through the real task wrapper (`smoketest/pool-emulator.sbatch` sets the
+  `POOL_*` variables a pool would): rc3 1990 m1 for 1 and 3 years, coupled gate 1 yr, ocean alone 1 yr, L6 and +-1 K
+  probes for 2 days and atm alone 3 months with atm-s1 epoch 1. Results in `smoketest/*/runs/`, log in `logs/`.
+
+## Differences from the old pipeline, and why
+
+1. Entry point `fme.coupled.evaluator`, not `fme.coupled.inference`: same free-running coupled model, but the run
+   also carries E3SM's series for the same dates, which is the scorer's reference (`target` in
+   `ocean/annual_diagnostics.nc`), as in the old campaign. The `inference` entry would need the reference recomputed
+   separately and the criteria would no longer be computed identically.
+2. Inference settings = rc3 as shipped (ramp ON, noise_scale 1.0) for every system; the old criteria ensembles ran
+   rc3 without the ramp. Use `-vnoramp` to reproduce the old form.
+3. Monthly output on for every member (ocean sst, ice; atmosphere Tat2m, FSUTOA, TS, TAUX, TAUY, LHFLX; ~2 GB per
+   40-yr member) for the spurious-ice and collapse extras; the old tier-1 runs kept none.
+4. The coupled 10-yr gate pairs the atmosphere with the candidate ocean and the system's own settings; the old gate used
+   a fixed reference ocean (`ohcprof-20261101/...exp500.tar`, hfds offset -0.57, unaccounted heating -0.25).
+5. No `runs/gates-summary.txt`: gates are scored straight from the run dirs into `results/gates-<tag>.json`.
+6. Ocean masks: per-level areas from `ocean/initial_condition.nc` if a run wrote one, else from the 0101 MPAS file
+   (static mask); the alone-gate regime monitor uses 0101 MPAS sst (the old one read a deleted run).
+7. `metrics.CACHE_VERSION` 3 (old 2): adds per-level OHC, spurious-ice and collapse series; runs of <= 2 yr (smoke tests)
+   have no annual diagnostics (fme's annual aggregator needs > 730 days) and are reported as such.
+8. The 0101 reference is the re-staged 0101 (same member); 0201's span ends 2056-03 instead of 2055-12. 0301 (CFS
+   realization) is declared in `common.MEMBERS` but needs its own cut landfrac before use.

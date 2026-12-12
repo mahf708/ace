@@ -1,0 +1,24 @@
+{
+ "tag": "cpl-rc3",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/smoketest/gates/runs/cpl-rc3-10y",
+ "years": 1,
+ "yearly": [
+  {
+   "sst_rmse": 0.8008793265141639,
+   "sst_bias": 0.0022261671247327335,
+   "t2m_bias": 0.05679708543657341,
+   "nh_min": 4.333798941271838,
+   "nh_min_ref": 4.1409248409339785,
+   "nh_max": 14.731568059379494,
+   "nh_max_ref": 14.818280918666892,
+   "sh_max": 15.229943494515531,
+   "sh_max_ref": 15.078766935165659
+  }
+ ],
+ "sst_rmse_mean": 0.8008793265141639,
+ "sst_bias_last": 0.0022261671247327335,
+ "t2m_bias_last": 0.05679708543657341,
+ "g3_mean": 0.004385404775265857,
+ "southern_ocean_mean": 1.0925648474645913,
+ "screen": "PASS"
+}

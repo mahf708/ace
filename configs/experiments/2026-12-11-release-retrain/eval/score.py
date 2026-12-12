@@ -26,8 +26,8 @@ Rows: one per SYSTEM. Columns:
          max |annual global T2m bias| <= 2 K (a southern warm runaway shows up as global T2m +1 to +2 K)
   qualifies = all four PASS. Diagnostics (not criteria): Nino3.4 std ratio and peak period (E3SM's), Pinatubo
   FSUTOA 1992-1990 (emulator vs E3SM member; no volcanic forcing in the production recipe), sea-ice trend ratio.
-  Extra columns (not criteria, added for the retrain): OHU ratio by depth band 0-700 / 700-2000 / >2000 m (1990
-  start), spurious open-ocean ice (members with a monthly area > 0.10 Mkm2 / members, all starts), and the maximum
+  Extra columns (not criteria, added for the retrain): OHU (W m-2 of Earth surface) by depth band 0-700 / 700-2000 /
+  >2000 m, emulator ensemble mean and E3SM (1990 start; ratios are in the json), spurious open-ocean ice (members with a monthly area > 0.10 Mkm2 / members, all starts), and the maximum
   number of collapse months in any member (eval/metrics.py docstring).
 E3SM = each run's own target member (0101 for the 1950/1990/2040 starts, 0201 for the 0201 start), read from the
 re-staged member data in /pscratch/sd/m/mahf708/e3sm-members by the evaluator.
@@ -141,7 +141,7 @@ def score_row(cfg: dict, system: str, starts: dict, gate: dict) -> dict:
 
 HEAD = ["rank", "system", "tier", "score", "trends: ens mean - E3SM (± SE, n)", "OHU ratio", "L6 day1", "damping",
         "(i)", "(i) SE-aware", "(ii)", "(iii)", "(iv)", "qualifies", "Nino3.4 std / peak (E3SM)",
-        "Pinatubo FSUTOA (E3SM)", "OHU ratio 0-700/700-2000/>2000 m", "spurious ice members >0.1 Mkm2 (max)",
+        "Pinatubo FSUTOA (E3SM)", "OHU W m-2 by depth, 1990 start: emu (E3SM)", "spurious ice members >0.1 Mkm2 (max)",
         "collapse months max"]
 
 
@@ -159,7 +159,8 @@ def cells(i: int, r: dict) -> list[str]:
             tr.append(f"{start}: {len(m['missing'])} unfinished")
         if m.get("no_annual"):
             tr.append(f"{start}: {m['no_annual']} run(s) <= 2 yr (no annual diagnostics)")
-    bands = "/".join(fmt(r["ohu_bands"].get(b), ".2f") for b in metrics.BANDS) if r["ohu_bands"] else "-"
+    ob = r["starts"].get("1990", {}).get("ohu_bands", {})
+    bands = "; ".join(f"{b} {v['emu']:.2f} ({v['e3sm']:.2f})" for b, v in ob.items()) if ob else "-"
     spur = r["spurious_ice"] + (f" ({r['spurious_ice_max_mkm2']:.3f})" if r["spurious_ice_max_mkm2"] is not None else "")
     return [str(i), r["system"], str(r["tier"]), fmt(r["score"], ".2f"), "; ".join(tr), fmt(r["ohu_ratio"], ".2f"),
             fmt(r["l6"]), fmt(r["damping"], ".2f"), r["i"], r["i_se"], r["ii"], r["iii"], r["iv"],

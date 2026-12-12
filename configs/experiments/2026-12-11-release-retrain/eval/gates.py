@@ -3,7 +3,7 @@
     python -I eval/gates.py atm <tok> [...]       a<tok>: alone 10 yr, +-1 K damping probe, CO2 L6
     python -I eval/gates.py ocn <tok> [...]       o<tok>: ocean alone 10 yr
     python -I eval/gates.py cpl <SYSTEM> [...]    cpl-<SYSTEM>-10y coupled screen
-    common flags: --runs-dir D (default eval/runs), --short (score runs shorter than the gate design: probes use
+    common flags: --runs-dir D (default eval/runs), --results-dir D (default eval/results), --short (score runs shorter than the gate design: probes use
                   every day instead of days 365-730; smoke tests only), --no-write
 Writes eval/results/gates-<tag>.json (tag a<tok>, o<tok>, cpl-<SYSTEM>) and prints one line per gate.
 
@@ -154,7 +154,7 @@ def atm(tok: str, runs: str, short: bool) -> dict:
     if q:
         out["l6"] = q
     dmp, d1 = out.get("probe", {}).get("damping"), out.get("l6", {}).get("day1")
-    if dmp is not None and d1 is not None:
+    if dmp is not None and d1 is not None and not out["probe"].get("short"):
         out["iii"] = "PASS" if abs(d1) <= L6_THRESHOLD and DAMPING_BAND[0] <= dmp <= DAMPING_BAND[1] else "FAIL"
     return out
 
@@ -291,9 +291,9 @@ def ocn(tok: str, runs: str) -> dict:
     return out
 
 
-def write(tag: str, res: dict) -> str:
-    os.makedirs(C.RESULTS, exist_ok=True)
-    p = f"{C.RESULTS}/gates-{tag}.json"
+def write(tag: str, res: dict, results: str = C.RESULTS) -> str:
+    os.makedirs(results, exist_ok=True)
+    p = f"{results}/gates-{tag}.json"
     with open(p, "w") as f:
         json.dump(res, f, indent=1, default=float)
     return p
@@ -324,13 +324,14 @@ def main(argv=None) -> int:
     ap.add_argument("--runs-dir", default=C.RUNS)
     ap.add_argument("--short", action="store_true")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--results-dir", default=C.RESULTS)
     a = ap.parse_args(argv)
     for t in a.tok:
         res = atm(t, a.runs_dir, a.short) if a.kind == "atm" else ocn(t, a.runs_dir) if a.kind == "ocn" \
             else cpl(t, a.runs_dir)
         print(line(res))
         if not a.no_write:
-            print("  ->", write(res["tag"], res))
+            print("  ->", write(res["tag"], res, a.results_dir))
     return 0
 
 
