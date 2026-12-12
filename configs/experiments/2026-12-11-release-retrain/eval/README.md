@@ -126,6 +126,44 @@ Port of the old campaign's seasonal-to-decadal hindcast evaluation (map: `notes/
   ~3.5 h wall); W1 oos (134 starts) ~155 GPU-h. Output ~3.4 GB per start (~270 GB per set). Scoring: one CPU node
   (assemble reads every start's monthly files), then ~5 min.
 
+## 6. CO2-response battery: `make_co2.py`, `co2.py`
+
+    python -I eval/make_co2.py 1e3 rc3 E66S06e9          # 64 configs per atmosphere: aimip 4, erf 12, p4k 8, step 40
+    python -I eval/make_task.py 59 co2-a1e3-a2e3 <aimip, erf, p4k, step configs, longest first> --nodes 4
+    python -I eval/co2.py 1e3 [--short]                  # -> eval/results/co2-a1e3.{json,md} (vs old ACE and E3SM)
+    python -I eval/co2.py --known-answer [--make-ref]    # old runs on CFS re-scored; ref/co2/piclim_land.npz
+
+All four tests are atmosphere-alone `fme.ace.evaluator` runs; designs, seeds and formulas are the old ones (sources
+in the `make_co2.py` and `co2.py` docstrings; reference values with sources in `ref/co2-reference.md`):
+(1) **aimip**: 0101 SST/ice, 40 yr from 1990-01-06, seeds 101/102, `hist` (E3SM CO2) vs `held` (CO2 input constant
+at its 1990-01 value): land/global T2m trends W40/W35/W20 vs E3SM, CO2-input share, radiative vs shortcut split, K2
+stratospheric-T marker, R_fast vs E3SM piClim-histGHG, tropical UT amplification A2, QBO, DJF jet;
+(2) **step**: fixed-SST CO2 x1.2 (and x2, x4, SST +1 K) from 8 ICs, land T2m per +100 ppm at day 1, days 1-3,
+8-14, 46-60, linearity x2/x4 vs x1.2; (3) **erf**: piControl SST/ice, 10 yr, x0.5-x4, two seeds, ERF355 (x1.25)
+gate, 4xCO2 ERF, fast land warming; (4) **p4k**: SST +4 K at fixed CO2, 5 yr, 4 seeds: land K/K, precip %/K, UT
+amplification, T_0 sign, damping.
+
+- **Deviations from the old battery:** the radiative-only arm RR1e2 cannot be re-run (checkpoint and reroute code are
+  not in this repo): its measured W40 land [hist-held] enters as the constant 0.087 K/dec; not ported: the 7-member
+  W20' check, memorisation / X1 / Gill tests; added: step arms x2 / x4 and days 46-60 (60-day runs instead of 14);
+  piControl SST/ice and CO2 are read from CFS (`e3smdata/.../v3.LR.piControl.aigo`; the old scratch copy is gone),
+  which adds ~8 min of data-loader start-up per ERF run; the AIMIP span stays the old 1990-2029, CO2 held at 1990.
+- **Known answer (12-12, `results/co2-known-answer.txt`):** the old +4K pairs (B4e3, 4 seeds) re-scored give every
+  old number to the quoted precision (land 0.866 vs 0.87, precip 2.455 vs 2.46 %/K, UT trop 1.908 vs 1.91, dT_0
+  +0.291 vs +0.29, damping 1.561 vs 1.56); the co2-clock 1990-2009 arms give E3SM/transient/held land +0.452 / +0.365
+  / +0.262 and global +0.340 / +0.281 / +0.212 (old identical), T_0 -0.473 / -0.275 / +0.050 (old -0.474 / -0.276 /
+  +0.049). No old ERF or AIMIP-W40 runs survive on CFS.
+- **Smoke (12-12, gpu debug job 63091604, e3sm_g, 1 node, 23 min):** rc3, `smoketest/co2/` (26 runs through
+  `make_task.py` + `pool-emulator.sbatch`, all rc=0), scored with `--short` (`smoketest/co2/results/co2-arc3.md`).
+  The step test reproduces the old B4e3 values exactly: x1.2 land days 1-3 +0.110 +- 0.005, days 8-14 +0.405 +-
+  0.044 K/100 ppm, growth 3.69 (old 3.7). Year-1 ERF x1.25 +1.36 W m-2 (old years 2-10: +1.33); 1-seed 1-yr +4K land
+  0.81 K/K (old 4 seeds x 5 yr 0.87).
+- **Cost (measured):** ~200 s per simulated year on one GPU plus ~2-3 min start-up (0101 forcing) or ~10 min (CFS
+  piControl); 60-day step run ~2 min. Per atmosphere: aimip 4 x 40 yr ~9 GPU-h, erf 12 x 10 yr ~9, p4k 8 x 5 yr ~2.5,
+  step 40 runs ~1.5: ~22 GPU-h = 5.5 node-h; longest run (40 yr) ~2.3 h. Pending tasks (`pending-tasks/59-co2-*`):
+  {1e3, 2e3} and {3e3, 4e3} on 4 nodes, {rc3, E66S06e9, 5e3} on 6 nodes, ~3 h wall each. Output ~40 GB per atmosphere (monthly maps of aimip/erf, 6-hourly step files), ~280 GB for the seven.
+  Scoring: `co2.py` on a CPU/compute node, one netCDF pass per run (cached), then seconds.
+
 ## Reference data (`eval/ref/`, made once on a CPU node)
 
 - `make_never_icy.py` -> `never_icy_0101.nc`: monthly-mean 0101 ice < 0.01 in every month 1940-2063 (50,405 cells).
