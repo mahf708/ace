@@ -50,3 +50,8 @@
 - 63054854 (12 nodes) is still pending. It's the only pool left to resume the atm runs if they hit the 48 h walltime (~Dec 13 22:00).
   If it starts early it will be idle as well.
 - Ocean at epoch 10 (best val ~0.177); atm in epoch 2.
+
+## 2026-12-12 04:33 — keep idle pools up (user request)
+- The user will fill idle pools with other work, so idle pools are no longer stopped. The hourly check-in was changed to match.
+- Submitted two more 12-node 48 h pools to replace the one I stopped: 63072727 and 63072728.
+- 63054854 started at ~04:16 (12 nodes, idle for now).
