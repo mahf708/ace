@@ -227,3 +227,11 @@
 - The only data difference is the 0301 member. Old: the scratch 0301 (git 29e99ad251), 0.13-0.39 K colder in global TS than 0101/0201. New: CFS 0301c (git 0603a967ef), within -0.16..+0.10 K of them.
 - Hypothesis (unproven): with three members of similar climate at identical CO2, CO2 becomes a cleaner "clock" signal, so the network leans on it more and L6 rises. Seed noise could also explain part of it.
 - Queued 58-l6-seed-sweep (4 nodes): L6 with noise seeds 2-8 for a1..a5e3, rc3, E66S06e9, plus seed 1 for E66S06e9. It tells noise from shift.
+
+## 2026-12-12 14:20 — L6 seed sweep and ocean e10/e20 gates scored
+- L6 day 1 over 8 noise seeds (mean, sd): a1e3 +0.122 (0.001), a2e3 +0.189 (0.002), a3e3 +0.073 (0.002), a4e3 +0.151 (0.001), a5e3 +0.106 (0.001), rc3 +0.076 (0.001), E66S06e9 +0.063 (0.001).
+  - Noise-seed spread is negligible, so L6 is a property of the checkpoint.
+  - E66S06e9 reproduces its old value (0.062): the eval path is validated.
+  - Ours (5 seeds, e3: 0.073-0.189, mean 0.128) sit above the old E66 e3 seeds (0.005-0.110, mean 0.065). The shift is real at the checkpoint level; its cause (0301c data hypothesis) is unproven.
+- Ocean-alone 10 yr gates, SST bias (K): rc3 +0.02; ocn-s1 e10/e20 -0.02/+0.05; s2 +0.04/+0.04; s3 +0.20/+0.11; noramp s1/s2/s3 e10 +0.07/+0.03/+0.11. Against the A2 rule (within ±0.05 K of rc3, i.e. ≤ +0.07): s1 and s2 pass, s3 fails at e10 and e20 (improving), noramp-s3 fails. No NaN or collapse.
+- rc3 S2D: 32/78 starts done, held-out 32/134.
