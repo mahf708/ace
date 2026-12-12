@@ -110,11 +110,21 @@ Port of the old campaign's seasonal-to-decadal hindcast evaluation (map: `notes/
   GMT / LMT / sea-ice extent / SPG SST / T300, paired block bootstrap, spread, shock). G1 reference: `rc3` once its set
   is scored, else `old:A-B4e3-S`. G3 (free-run ENSO) is not a hindcast quantity: reported from `results/<system>.json`.
   Intermediate files in `s2d/skill/<set>/`. `--partial` scores an incomplete set (smoke tests).
-- **Known answer (12-12):** `results/s2d-known-answer.txt`. The ported code reproduces the old tables exactly
-  (`skill_indices` / `skill_extra` of A-B4e3-S: max |diff| 0) and the headline numbers: May Nino3.4 ACC L4-9 0.749
-  (no ramp; in-sample and W4 CV), 0.739 (ramp, W4 CV), E3SM 0.820 (in-sample) / 0.818 (W4 CV); `assemble*.py` on the
-  surviving raw CFS outputs of two starts equals the old `hindcast_emu*.nc`.
-- **Cost:** see `LOG.md` 12-12 (smoke) and section 5.2 of the inventory: ~69 GPU-min per start, ~90 GPU-h per 78-start set.
+- **Known answer (12-12):** `results/s2d-known-answer.txt`, `results/s2d-old-*.{json,md}`. The port reproduces the old
+  tables exactly (`skill_indices` / `skill_extra` of A-B4e3-S: same rows, max |diff| 0) and the headline numbers: May
+  Nino3.4 ACC L4-9 0.749 (rc3 no ramp; in-sample and W4 CV), 0.739 (rc3 + ramp, W4 CV), E3SM 0.820 (in-sample) / 0.818
+  (W4 CV); G2 0.973 (May 0.857, Nov 1.089; per-member 0.690); the r28 scorecard rows and paired CIs (e.g. Rd-R
+  -0.009 [-0.063, +0.020]). `assemble*.py` on the surviving raw CFS outputs of starts 199005 and 198011 gives the old
+  `hindcast_emu*.nc` indices bit for bit (2-degree maps to float32 storage precision). The G1 reference of the old
+  campaign (E66S06e9-S) does not survive, so G1 differences against it cannot be re-derived.
+- **Smoke (12-12, gpu_debug job 63088285, e3sm_g):** rc3, starts 199005 + 198011, 20 coupled steps (3 months), through
+  `make_task.py` + `smoketest/pool-emulator.sbatch` (`s2d/smoke/`), both rc=0 in 662 s; then
+  `score_s2d.py smoke-rc3 --runs-dir eval/s2d/smoke/runs/rc3 --partial` (`s2d/smoke/results/`): lead 1-3 Nino3.4
+  ensemble means within 0.04 K of the old rc3 set for the same starts.
+- **Cost (measured in the smoke):** 27.6 s per coupled step-window (10 members, 2 runs on one node), ~110 s start-up:
+  ~70 GPU-min per 24-month start (old campaign: 69), ~90 GPU-h = ~23 node-h per 78-start set (3 rounds on 8 nodes,
+  ~3.5 h wall); W1 oos (134 starts) ~155 GPU-h. Output ~3.4 GB per start (~270 GB per set). Scoring: one CPU node
+  (assemble reads every start's monthly files), then ~5 min.
 
 ## Reference data (`eval/ref/`, made once on a CPU node)
 

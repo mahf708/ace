@@ -1,0 +1,12 @@
+S2D known answer (eval/s2d/score_s2d.py --known-answer)
+old:A-B4e3-S           insample_may_nino_L4_9   old 0.749 port 0.7490 OK
+old:A-B4e3-S           w4_may_nino_L4_9         old 0.749 port 0.7489 OK
+old:A-B4e3-S           w4_nov_nino_L4_9         old 0.775 port 0.7749 OK
+E3SM (with A-B4e3-S)   insample_may_nino_L4_9   old 0.820 port 0.8202 OK
+E3SM (with A-B4e3-S)   w4_may_nino_L4_9         old 0.818 port 0.8182 OK
+E3SM (with A-B4e3-S)   w4_nov_nino_L4_9         old 0.721 port 0.7211 OK
+old:A-B4e3-S-r28det    w4_may_nino_L4_9         old 0.739 port 0.7395 OK
+old:A-B4e3-S-r28det    w4_nov_nino_L4_9         old 0.778 port 0.7780 OK
+E3SM (with A-B4e3-S-r28det) insample_may_nino_L4_9   old 0.820 port 0.8202 OK
+E3SM (with A-B4e3-S-r28det) w4_may_nino_L4_9         old 0.818 port 0.8182 OK
+E3SM (with A-B4e3-S-r28det) w4_nov_nino_L4_9         old 0.721 port 0.7211 OK
