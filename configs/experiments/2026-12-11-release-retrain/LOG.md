@@ -35,3 +35,11 @@
 - Ocean: epoch 1 done in about 30 min (val loss 0.329 / 0.333 / 0.330), so 50 epochs should take roughly 25-28 h, inside one pool.
 - Atm: about 31 batches/min, so 8,217 batches/epoch is about 4.4 h, and 10 epochs about 45-50 h with validation.
   That runs past the 48 h walltime, so expect one save-and-resume onto a later pool (63054853/4 are still pending, rank ~267).
+
+## 2026-12-12 03:15 — atm epoch 1 done (all 5 seeds)
+- Epoch 1 took 16,277 s (4.5 h). Val loss: s1 0.3198, s2 0.3181, s3 0.3195, s4 0.3200, s5 0.3181; train loss (s2) 0.298.
+  Ten epochs is about 45.3 h. The pools started 22:17, so the runs end around 47.5 h, just before the walltime watcher fires at 47.8 h.
+  Whether they finish in this pool or resume once on 63054853/4 depends on the last epoch.
+- Atm configs have `inference: []` (inherited from the release config), so there's no inline inference score and best_inference_error stays inf.
+  The gates are scored separately afterwards.
+- Ocean: epoch 8 of 50, best val about 0.188 for all three seeds.
