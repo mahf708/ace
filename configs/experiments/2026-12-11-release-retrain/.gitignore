@@ -1,0 +1,13 @@
+# runtime state: logs, pool queue/claims/heartbeats, CPU test pools, run outputs
+stage/logs/
+pool/state/
+pool/done/
+pool/claims/
+pool/logs/
+pool/tasks/
+pool/tasks-retired/
+pool/test*-*/
+pool/DRAIN
+pool/EXIT
+runs/
+*.sh.v[0-9]*
