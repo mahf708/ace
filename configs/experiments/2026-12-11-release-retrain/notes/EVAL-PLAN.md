@@ -1,4 +1,4 @@
-# Evaluation plan (pre-registered) — DRAFT, awaiting sign-off
+# Evaluation plan (pre-registered) — signed off 2026-12-12
 
 Written 2026-12-12, before any coupled result from the retrained models was read. Basis:
 `notes/review/2026-12-12-gates/SYNTHESIS.md` (three-reviewer gate review), `notes/EVAL-INVENTORY.md`,
@@ -50,3 +50,7 @@ If no pair meets the bar, rc3 stays the release and the retrain is reported as a
 
 - The hourly check-in queues the A1 gates for any new atm epoch, and the A2 gates for ocean epochs 10/20/30/40/50, with `make_gates.py` + `make_task.py`. The pool task names follow `5x-atm-gates-e<N>` and `5x-ocn-gates-e<N>`.
 - Each result is scored as soon as its task's done marker appears. Results go in `eval/results/` and the dashboard.
+
+## Amendments
+
+- 2026-12-12, sign-off (user): the plan and the §3 bar are approved as written. Near misses are judged holistically, not mechanically. When a call is close (for example, an ACC Δ just under −0.02 or a damping value just outside 1.8-2.2), we weigh all the evidence with an open mind instead of failing it on one number. Every such judgment is logged with its reasons.

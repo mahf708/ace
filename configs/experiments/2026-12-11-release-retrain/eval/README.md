@@ -75,6 +75,47 @@ straddling levels split by thickness), spurious open-ocean ice (members whose mo
 E3SM 0101 never ices exceeds 0.10 Mkm2, `ref/never_icy_0101.nc`), and the most collapse months in any member.
 `tools/dashboard.py` shows every `eval/results/*.json`.
 
+## 5. S2D hindcasts: `s2d/`
+
+Port of the old campaign's seasonal-to-decadal hindcast evaluation (map: `notes/EVAL-INVENTORY.md` section 3).
+
+    python -I eval/s2d/make_s2d.py rc3                                  # 78 variant-A starts -> s2d/configs/rc3/<YYYYMM>.yaml
+    python -I eval/s2d/make_s2d.py a1e10-o2e50 --set oos0051,oos0151,oos0251   # W1 never-trained members (44-45 starts each)
+    python -I eval/make_task.py 50 s2d-rc3 eval/s2d/configs/rc3/*.yaml           # 8 nodes, one start per GPU
+    python -I eval/s2d/score_s2d.py rc3                                 # CPU node -> eval/results/s2d-rc3.{json,md}
+    python -I eval/s2d/score_s2d.py --known-answer                      # re-score the surviving old rc3 sets
+
+- **Design (old protocol, unchanged):** variant A = E3SM's FOSIRL S2D initial states (10 members as the 10 samples of
+  one IC file; 201105 has 7), starts 1 May and 1 Nov 1980-2018, 24 months = 146 coupled steps, seed 101,
+  `n_ensemble_per_ic: 1`, all members of a start in one `fme.coupled.inference` process (`node-eval.sh` picks that entry
+  point for configs with `forcing_loader:`). Forcing: 0101 eam.h0 (`/pscratch/sd/m/mahf708/e3sm-members`) + landfrac5d;
+  Nov starts use the -1 day shifted landfrac5d. Monthly-mean outputs = the old A-set list (Tat2m, TS, precipitation,
+  TAUX/TAUY, ..., ocean sst, ice, temperatureCoarsened_0..18; ~3.4 GB per start). oos<m> = the old W1 variant P (the
+  member's own tape state, its own eam.h0 as forcing).
+- **Inference settings:** the system's (`common.coupled_checkpoint_block`): rc3 as shipped (ramp [2, 8] ON, no guard,
+  noise 1.0, e-fold 250 m, `force_positive_names: [iceVolumeTotal]`). The old rc3 S2D set `A-B4e3-S` ran without the
+  ramp and with salinity in `force_positive_names` (code 0ed963e9d); `A-B4e3-S-r28det` = ramp + deterministic kernels.
+- **Inputs:** ICs/forcing restored from HPSS (`restore/old-runs/s2d/ic`, `restore/restore_s2d_ic.sbatch`); the A ocean
+  ICs are symlinks to the old `runs/s2d/ic/full/<ym>/ocean_ic.nc`, restored 12-12 into `restore/old-runs/s2d/ic/full/`
+  (`hsi get - : r3-033-s2d/data_001.tar | tar -x --wildcards 's2d/ic/full/*/ocean_ic.nc'`, md5 = manifest, 78/78);
+  `make_s2d.remap` follows them. E3SM baseline (`hindcast_e3sm*.nc`, `obs*.nc`, `uninit_e3sm*.nc`), W4
+  `obs_products.nc` (ERSST/OISST/EN4) and the 0101 Nino3.4 truth are copies in `ref/s2d-baseline/data/` (from CFS
+  `hist-v2026.10/runs/s2d/e3sm_baseline/data`, `deep/w4-verification/data`, `O/scripts/s2d/out/truth_indices.npz`);
+  the assembled old sets in `ref/s2d-baseline/old-sets/` (`A-B4e3-S` from CFS, `A-B4e3-S-r28det` from HPSS r3-025-s2d,
+  md5 checked); the old tables in `ref/s2d-baseline/tables/` (committed).
+- **Scoring (`score_s2d.py`):** `assemble.py` / `assemble_extra.py` (indices per start x lead x member, 2-degree maps)
+  -> `compute_skill.py` / `compute_skill_extra.py` (lead-dependent drift removal, ACC/RMSE/spread by lead and window,
+  HadISST/ERA5/GPCP/NSIDC/FOSIRL) -> `collapse_scan.py` (G4) -> `s2d_gates.py` (G1 vs the reference set, G2, G5; the
+  old `s2d_extra.py`) -> `scorecard.py` (the r28 release scorecard: W4 CV drift-corrected ACC for Nino3.4 / PDO / IOD /
+  GMT / LMT / sea-ice extent / SPG SST / T300, paired block bootstrap, spread, shock). G1 reference: `rc3` once its set
+  is scored, else `old:A-B4e3-S`. G3 (free-run ENSO) is not a hindcast quantity: reported from `results/<system>.json`.
+  Intermediate files in `s2d/skill/<set>/`. `--partial` scores an incomplete set (smoke tests).
+- **Known answer (12-12):** `results/s2d-known-answer.txt`. The ported code reproduces the old tables exactly
+  (`skill_indices` / `skill_extra` of A-B4e3-S: max |diff| 0) and the headline numbers: May Nino3.4 ACC L4-9 0.749
+  (no ramp; in-sample and W4 CV), 0.739 (ramp, W4 CV), E3SM 0.820 (in-sample) / 0.818 (W4 CV); `assemble*.py` on the
+  surviving raw CFS outputs of two starts equals the old `hindcast_emu*.nc`.
+- **Cost:** see `LOG.md` 12-12 (smoke) and section 5.2 of the inventory: ~69 GPU-min per start, ~90 GPU-h per 78-start set.
+
 ## Reference data (`eval/ref/`, made once on a CPU node)
 
 - `make_never_icy.py` -> `never_icy_0101.nc`: monthly-mean 0101 ice < 0.01 in every month 1940-2063 (50,405 cells).
