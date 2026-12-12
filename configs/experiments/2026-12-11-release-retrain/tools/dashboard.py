@@ -110,7 +110,11 @@ def fmt(x, nd=4):
 def build(out):
     runs, pools, results = load_runs(), load_pools(), load_results()
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-    data = {"updated": now, "runs": runs, "pools": pools, "results": results}
+    ref = {}
+    rf = os.path.join(C, "eval", "ref", "train-curves-rc3.json")
+    if os.path.exists(rf):
+        ref = json.load(open(rf))["curves"]
+    data = {"updated": now, "runs": runs, "pools": pools, "results": results, "ref": ref}
 
     def progress(r):
         k, ne = r["kind"], len(r["epochs"])
@@ -171,7 +175,9 @@ def build(out):
 <main>
 <section>
   <h2>Training</h2>
-  <div class="sub">Per-epoch train and validation loss (validation uses the EMA weights). Ocean runs also score a short
+  <div class="sub">Per-epoch train and validation loss (validation uses the EMA weights). Dashed black: the rc3 parents'
+  validation curves from the previous campaign (atm E66S06, which rc3 fine-tuned from at epoch 9; ocean Se50 = E72S01),
+  same validation set. Ocean runs also score a short
   inline inference each epoch (time-mean SST RMSE, K). Every epoch's normal and EMA checkpoints are kept.</div>
   <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px">
     <div id="p_atm" style="height:340px"></div><div id="p_ocn" style="height:340px"></div>
@@ -202,6 +208,11 @@ for (const kind of ["atm", "ocn"]) {{
     tr.push({{x, y: r.epochs.map(e => e.val), name: r.name + " val", mode: "lines+markers", line: {{color: PAL[i % 5]}}}});
     tr.push({{x, y: r.epochs.map(e => e.train), name: r.name + " train", mode: "lines", line: {{color: PAL[i % 5], dash: "dot"}}}});
   }});
+  for (const [label, c] of Object.entries(D.ref || {{}})) {{
+    if (c.kind !== kind) continue;
+    const xs = Object.keys(c.val).map(Number).filter(e => kind === "ocn" || e <= 10).sort((a, b) => a - b);
+    tr.push({{x: xs, y: xs.map(e => c.val[e]), name: label + " val", mode: "lines", line: {{color: "#000", dash: "dash", width: 1.5}}}});
+  }}
   Plotly.newPlot("p_" + kind, tr, {{title: kind === "atm" ? "Atmosphere (ACE)" : "Ocean (Samudra)",
     xaxis: {{title: "epoch"}}, yaxis: {{title: "loss"}}, margin: {{t: 40, r: 10, b: 40, l: 50}}, legend: {{font: {{size: 10}}}}}},
     {{responsive: true, displaylogo: false}});

@@ -137,3 +137,19 @@
   - Not comparable at equal epochs. The inline inference here applies the ramp; Se50's did not.
 - Queued 52-atm-gates-e1e2 (60 configs: alone 10 yr, ±1 K probes, CO2 L6 for EMA e1 and e2 of all 5 seeds; 3 nodes, backfill).
   Started 09:49 on 63017274.
+
+## 2026-12-12 10:05: ocean vs Se50 per epoch (from the old dashboard's data.json)
+- The old page's data.json (/global/cfs/cdirs/m5451/www/mahf708/hist-v2026.10/data.json, runs[].val) has Se50's (E72S01) per-epoch val curve.
+  Saved with E66S06's as eval/ref/train-curves-rc3.json; both now drawn dashed on the dashboard.
+- Ocean val, same val set:
+
+  | epoch | Se50 | ocn-s1..s3 |
+  |---|---|---|
+  | 1 | 0.3297 | 0.3292-0.3331 |
+  | 5 | 0.2134 | 0.2134-0.2142 |
+  | 10 | 0.1773 | 0.1767-0.1775 |
+  | 19 | 0.1493 | 0.1483-0.1490 |
+
+  The new runs match Se50 at equal epochs, about 0.001 lower from e10, despite 0301 and the ramp in training.
+  Se50 reached 0.1404 at e25, 0.1354 at e30, 0.1292 at e40 and 0.1247 at e50.
+- The noramp controls track the same curve (e4: 0.2275-0.2282 vs Se50 0.2262).
