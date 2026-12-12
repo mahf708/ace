@@ -28,3 +28,10 @@
   Pools that start later find nothing to run and sit idle until told to stop (`touch pool/DRAIN pool/EXIT`).
 - Readiness: all six tasks are on da40ad1e8; claims empty; no runs/ dirs yet; the legacy-path symlink resolves.
   Staging is done: all six members have VERIFY=PASS (0051 and 0151 finished at 19:27 and 20:09).
+
+## 2026-12-11 23:15 — pools 63017274 (24 nodes) and 63017278 (12 nodes) started ~22:17
+- All 8 tasks claimed and running: ocean s1-s3 and atm s1-s2 on 63017278 (1 node free), atm s3-s5 on 63017274 (12 nodes free).
+  NCCL is on AWS Libfabric for every run; no NaN, OOM or traceback in any log.
+- Ocean: epoch 1 done in about 30 min (val loss 0.329 / 0.333 / 0.330), so 50 epochs should take roughly 25-28 h, inside one pool.
+- Atm: about 31 batches/min, so 8,217 batches/epoch is about 4.4 h, and 10 epochs about 45-50 h with validation.
+  That runs past the 48 h walltime, so expect one save-and-resume onto a later pool (63054853/4 are still pending, rank ~267).
