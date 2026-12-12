@@ -37,7 +37,7 @@ RUNS = HERE / "runs"
 STATS_SRC = OLD / "stats/ocean-eam5d-oceanmask-v3"
 STATS = HERE / "stats/ocean-eam5d-oceanmask-v3"
 
-ATM_SEEDS = [1, 2, 3]
+ATM_SEEDS = [1, 2, 3, 4, 5]
 OCN_SEEDS = [1, 2, 3]
 ATM_EPOCHS = 10
 OCN_EPOCHS = 50
