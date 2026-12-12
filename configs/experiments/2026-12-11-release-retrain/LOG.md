@@ -75,3 +75,22 @@
   xfer job 63076999 (eval/restore/restore_s2d_ic.sbatch, md5-verified against the manifests).
 - Porting of the criteria pipeline (ens/gate generators, task wrapper, campaign_score port) is delegated to a subagent.
   It writes to eval/ and queues nothing; tasks are reviewed before queuing.
+
+## 2026-12-12 06:55: criteria pipeline ported; rc3 reference battery running
+- eval/ (subagent; commits dc5a368fa, 7d1c94cd9, 83d8f3dd5; usage in eval/README.md):
+  - make_ens.py / make_gates.py generate the configs; make_task.py + node-eval.sh wrap them into pool tasks.
+  - metrics.py / score.py / gates.py are the scorers.
+- Known-answer checks against the old CFS rc3 runs:
+  - score.py: 1990-09 -0.090, 2040-59 -0.093, OHU 1.25, (i) FAIL, (ii) FAIL, (iv) PASS. Equals score.tsv.
+  - gates.py on old B4e3: damping 2.091, L6 +0.075. Equals the old values.
+- Smoke on gpu_debug (63077660, e3sm_g; m5451_g has no balance): 10 configs, rc=0.
+- Differences from the old pipeline:
+  - The runner is fme.coupled.evaluator: it carries the E3SM reference series, so the criteria stay identical.
+  - Every system runs rc3-as-shipped (ramp ON); the old criteria runs had no ramp, and the `-vnoramp` variant reproduces that.
+  - Monthly output is on (spurious-ice and collapse columns).
+  - 0201 uses a landfrac cut at its MPAS end.
+  - The never-icy mask was rebuilt from the new 0101 (99.82% agreement with the old mask).
+- Cost: 0.073 GPU-h per simulated coupled year. Tier 2 per system is about 18.5 node-h; per-atm-epoch gates about 0.28 node-h.
+- Queued on idle nodes: pool/tasks/50-rc3-gates.sh (1 node) and 51-rc3-ens-tier2.sh (7 nodes, 28 members).
+  Both started 06:52 on 63054854.
+  - Expected: reproduce the old rc3 within noise, given torch 2.14 and the ramp now ON (the old runs had it off).
