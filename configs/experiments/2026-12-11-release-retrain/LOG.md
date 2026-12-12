@@ -215,3 +215,9 @@
 - Deviations: ramp on and only iceVolumeTotal forced positive (rc3 as shipped); oos runs use full eam.h0; G3 reported from results/<system>.json.
 - Cost ~70 GPU-min per 24-month start; 78-start set ~23 node-h.
 - Queued 55-s2d-rc3 (78 starts, 8 nodes) and 56-s2d-rc3-oos (134 held-out starts, 8 nodes) as the reference for EVAL-PLAN stages D and F.
+
+## 2026-12-12 13:20 — atm e3 gates scored; ocean gates queued
+- atm e3 (damping / L6 day1 / day10 K): s1 2.39/+0.122/-0.016, s2 2.36/+0.189/+0.576, s3 2.24/+0.075/+0.224, s4 2.02/+0.149/+0.476, s5 1.26/+0.107/+0.368. All (iii) FAIL; 0 collapse months.
+- Old E66 S01-S10 at e3: damping 1.43-2.36 (same spread as ours), L6 day1 0.005-0.110, median ~0.07. Ours are 0.075-0.189, median 0.122. So L6 day1 is ~+0.05 K above the old seeds at e1, e2 and e3. The scorer reproduces rc3's +0.075, so the difference is in training. Under investigation.
+- Queued 57-ocn-gates-e10e20 (ocean-alone 10 yr: ocn-s1..3 e10/e20, noramp s1..3 e10; 3 nodes). These were overdue under EVAL-PLAN §5.
+- rc3 S2D sets are running: 55 on 63054854, 56 on 63072727.
