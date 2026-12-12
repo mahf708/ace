@@ -88,7 +88,7 @@ def add_0301(concat):
 
 
 SEG_0301 = {  # CFS 0301 MPAS 5-day streams lack 2029-11-02 (records ...10-28, 11-07...); see e3sm-members/<0301>/SEGMENTS-README.txt
-    "run-seg1": {"atm": {"stop_time": "2029-10-28T00:00:00"}, "ocn": {"stop_time": "2029-10-28"}},
+    "run-seg1": {"atm": {"stop_time": "2029-10-28T00:00:00"}, "ocn": {"stop_time": "2029-10-08"}},  # last 5-day record 10-28 minus the 4-step (20-day) window: landfrac5d extends past the gap, MPAS does not
     "run-seg2": {"atm": {"start_time": "2029-11-08T00:00:00"}, "ocn": {"start_time": "2029-11-07"}},
 }
 

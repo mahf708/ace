@@ -260,7 +260,7 @@ train_loader:
           mask_and_scale: true
           subset:
             start_time: '1940-01-06'
-            stop_time: '2029-10-28'
+            stop_time: '2029-10-08'
         - combine:
             hfds:
               iceRunoffFluxLf: -1.0
@@ -281,7 +281,7 @@ train_loader:
               sst: 273.15
           subset:
             start_time: '1940-01-06'
-            stop_time: '2029-10-28'
+            stop_time: '2029-10-08'
         - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg1
           engine: cdf5
           file_pattern: v3.LR.historical_0301.aigo_cpl.mpassi.hist.am.fmeSeaiceDerivedFields5D.*.remapped.nc
@@ -290,12 +290,12 @@ train_loader:
             iceAreaTotal: ocean_sea_ice_fraction
           subset:
             start_time: '1940-01-06'
-            stop_time: '2029-10-28'
+            stop_time: '2029-10-08'
         - data_path: /pscratch/sd/m/mahf708/e3sm-hist-inputs/landfrac5d
           file_pattern: landfrac5d.*.nc
           subset:
             start_time: '1940-01-06'
-            stop_time: '2029-10-28'
+            stop_time: '2029-10-08'
       mode: window_mean
       names:
       - TAUX
