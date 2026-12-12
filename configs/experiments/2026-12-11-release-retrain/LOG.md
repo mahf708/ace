@@ -55,3 +55,23 @@
 - The user will fill idle pools with other work, so idle pools are no longer stopped. The hourly check-in was changed to match.
 - Submitted two more 12-node 48 h pools to replace the one I stopped: 63072727 and 63072728.
 - 63054854 started at ~04:16 (12 nodes, idle for now).
+
+## 2026-12-12 06:20: evaluation started; ramp-off ocean control queued (user OK)
+- Dashboard: https://portal.nersc.gov/cfs/m5451/mahf708/hist-v2026.10-retrain/ (tools/dashboard.py, rebuilt hourly by the check-in).
+- Gate review by codex (gpt-6.3-astra, high), agy (gemini-4-neon, high) and copilot (fusion, intelligence):
+  notes/review/2026-12-12-gates/{codex,agy,copilot,SYNTHESIS}.md. Consensus:
+  - rc3 fails (i)/(ii) itself (score.tsv 12-01: 1990-09 -0.090, 2040-59 -0.093, OHU 1.25; recomputed from npz by the inventory agent).
+    So the success bar becomes S2D non-inferiority to rc3 re-measured under this code, plus hard safety gates,
+    with held-out confirmation on 0051/0151/0251. Forced response is reported separately.
+  - Pre-register the selection funnel before reading coupled results.
+  - Training the ocean with the freezing ramp is a recipe change from Se50, and the ramp drops gradients
+    (fme/core/corrector/ocean.py:181-190; keep_gradient_through_clamps false).
+- Fixed NEW-CAMPAIGN.md: shipped rc3 has the ramp ON and the 277 K guard OFF.
+- Control arm ocn-noramp-s{1,2,3} = the ocn-s{n} configs minus the training ramp (make_configs.py diff: only those lines + run dirs).
+  Tasks 41-43 (backfill); started 06:14 on 63017278 / 63017274.
+- notes/EVAL-INVENTORY.md (subagent): the old pipeline map, reference values with check status, and the minimal battery (~170 node-h).
+  Old scratch runs were deleted 12-11 after archiving; release-related runs are on CFS at /global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs.
+- HPSS restore of the S2D initial conditions (s2d/ic/{A,forcing,199005,maps,validation,oos/0051,0151,0251}) and gates-summary.txt:
+  xfer job 63076999 (eval/restore/restore_s2d_ic.sbatch, md5-verified against the manifests).
+- Porting of the criteria pipeline (ens/gate generators, task wrapper, campaign_score port) is delegated to a subagent.
+  It writes to eval/ and queues nothing; tasks are reviewed before queuing.
