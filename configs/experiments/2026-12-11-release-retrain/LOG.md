@@ -235,3 +235,8 @@
   - Ours (5 seeds, e3: 0.073-0.189, mean 0.128) sit above the old E66 e3 seeds (0.005-0.110, mean 0.065). The shift is real at the checkpoint level; its cause (0301c data hypothesis) is unproven.
 - Ocean-alone 10 yr gates, SST bias (K): rc3 +0.02; ocn-s1 e10/e20 -0.02/+0.05; s2 +0.04/+0.04; s3 +0.20/+0.11; noramp s1/s2/s3 e10 +0.07/+0.03/+0.11. Against the A2 rule (within ±0.05 K of rc3, i.e. ≤ +0.07): s1 and s2 pass, s3 fails at e10 and e20 (improving), noramp-s3 fails. No NaN or collapse.
 - rc3 S2D: 32/78 starts done, held-out 32/134.
+
+## 2026-12-12 16:05 — CO2 response battery ported and queued
+- eval/make_co2.py + eval/co2.py (README §6; references in eval/ref/co2-reference.md). Four tests: AIMIP-style 1990-2029 on prescribed SST with transient vs held CO2 (radiative/shortcut split; RR1 radiative arm as a constant 0.087 K/dec), CO2 step x1.2/x2/x4 for 60 d, ERF x1.25/x4 for 10 yr, +4 K at fixed CO2.
+- Known answer: old +4K B4e3 (n=4) and co2-clock 1990-2009 arms re-scored exactly. No old ERF or AIMIP-W40 output survives. The smoke test (63091604) reproduced the B4e3 step response (+0.110 day 1-3, growth 3.69). It also gave x4 ERF +19.2 W/m2 in year 1 vs old 13.9 over 10 yr, still to be checked by the full runs.
+- Queued 59-co2-a1e3-a2e3 (4 nodes), 59-co2-a3e3-a4e3 (4), 59-co2-arc3-aE66S06e9-a5e3 (6); ~3 h wall each, ~5.5 node-h per atmosphere.
