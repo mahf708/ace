@@ -1,0 +1,13 @@
+{
+ "tag": "orc3",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/ocean.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-orc3-alone-10y",
+ "years": 10,
+ "share_all": 150.53205369826543,
+ "share_y1_5": 108.40696352010318,
+ "share_y6_10": 81.16544809775928,
+ "bias_by_decade": [
+  0.016510009765625
+ ],
+ "bias": 0.016510009765625
+}

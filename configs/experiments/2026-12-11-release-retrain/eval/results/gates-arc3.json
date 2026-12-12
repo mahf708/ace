@@ -1,0 +1,24 @@
+{
+ "tag": "arc3",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/torchcmp/rc3/checkpoints/atmosphere.tar",
+ "alone": {
+  "months": 120,
+  "collapse_months": 0,
+  "min_tau_ratio": 0.8532868927561477,
+  "min_lh_bias": -3.779562293802591,
+  "last_t2m_bias": -0.033263518306812546
+ },
+ "probe": {
+  "days": 730,
+  "damping": 2.05291710793972,
+  "toa": 1.95432648062706,
+  "t2m_per_k": 0.8231719732284546
+ },
+ "l6": {
+  "day1": 0.07514951081370325,
+  "day10": 0.16619684818624522,
+  "steps": 40,
+  "pass": true
+ },
+ "iii": "PASS"
+}

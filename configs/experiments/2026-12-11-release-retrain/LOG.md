@@ -109,3 +109,20 @@
   - nid003880 stays in 63017278's free list; any 1-node task that lands there will fail. Watch it.
 - Also at 07:14: ocean at epoch 16 (best val ~0.158); atm just finishing epoch 2.
   The rc3 reference tasks are running (28 + 8 configs), and the HPSS restore is streaming.
+
+## 2026-12-12 08:20: rc3 reference gates under the new code (first results)
+- 50-rc3-gates: 8 of 8 configs rc=0 (07:10-07:51). Scored with eval/gates.py into eval/results/gates-{arc3,orc3,cpl-rc3}.json:
+
+  | gate | old campaign | new code (torch 2.14, ramp on) |
+  |---|---|---|
+  | damping | 2.09, replicates 2.00 / 1.92 | 2.05 |
+  | L6 | +0.075 K day 1 | +0.075 K day 1, +0.166 day 10 |
+  | (iii) | PASS | PASS |
+  | atm-alone | - | 0 collapse months, min tau ratio 0.85 |
+  | ocean-alone 10 yr | - | bias by decade +0.02 |
+  | coupled 10 yr | last-year SST bias -0.05 | last-year SST bias +0.04, RMSE 1.02; screen PASS |
+
+  rc3 reproduces its old gate values within noise.
+- 51-rc3-ens-tier2: all 28 members writing output, about 1.5 h in.
+- Atm epoch 2 done: val 0.2794-0.2806 (from 0.318-0.320).
+- Ocean epoch 17, best val ~0.153. Noramp controls at epochs 1-3 with val tracking the main runs.
