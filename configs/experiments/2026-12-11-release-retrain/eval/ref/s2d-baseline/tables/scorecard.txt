@@ -1,0 +1,181 @@
+S2D SCORECARD (W4 CV pipeline, scripts/fixes_r28/score.py) 2026-12-01 14:22 PST
+Arms: R=A-B4e3-S (release (variant A, seed 101)); Rd=A-B4e3-S-r28det (release + ramp [2,8] + deterministic (seed 101)); R2=A-B4e3-S-seed2 (release rerun, seed 202 + deterministic (null)); R28=A-B4e3-S-r28 (fix-4 ramp set (seed 101, default kernels)); E3SM=e3sm_baseline (E3SM hindcasts)
+Pending: none
+
+ACC (CV drift correction, mean monthly ACC) L1-3 / L4-9 / L13-24 (year 2):
+  nino34    hadisst          raw  May n=36: R 0.87/0.749/0.360  Rd 0.87/0.739/0.272  R2 0.86/0.718/0.266  R28 0.87/0.731/0.331  E3SM 0.89/0.818/0.453
+  nino34    hadisst          raw  Nov n=36: R 0.97/0.775/0.419  Rd 0.97/0.778/0.408  R2 0.97/0.776/0.370  R28 0.97/0.783/0.434  E3SM 0.96/0.721/0.458
+  pdo       hadisst_pdo      raw  May n=36: R 0.77/0.676/0.497  Rd 0.76/0.709/0.379  R2 0.74/0.606/0.361  R28 0.76/0.672/0.499  E3SM 0.81/0.734/0.398
+  pdo       hadisst_pdo      raw  Nov n=36: R 0.86/0.665/0.479  Rd 0.85/0.653/0.345  R2 0.87/0.667/0.423  R28 0.86/0.669/0.413  E3SM 0.87/0.769/0.473
+  iod       hadisst_iod      raw  May n=36: R 0.30/0.171/0.001  Rd 0.30/0.041/0.072  R2 0.27/0.098/-0.026  R28 0.33/0.064/0.034  E3SM 0.39/0.468/0.209
+  iod       hadisst_iod      raw  Nov n=36: R 0.67/0.157/0.035  Rd 0.69/0.128/0.134  R2 0.71/0.137/0.118  R28 0.65/0.087/0.132  E3SM 0.70/0.193/0.290
+  gmt       gmt              detr May n=39: R 0.66/0.395/0.350  Rd 0.67/0.364/0.307  R2 0.69/0.406/0.359  R28 0.67/0.347/0.385  E3SM 0.76/0.599/0.540
+  gmt       gmt              detr Nov n=39: R 0.67/0.554/0.350  Rd 0.70/0.569/0.355  R2 0.70/0.557/0.290  R28 0.68/0.606/0.382  E3SM 0.72/0.641/0.456
+  lmt       lmt              detr May n=39: R 0.36/0.137/0.162  Rd 0.40/0.123/0.107  R2 0.45/0.189/0.141  R28 0.40/0.095/0.214  E3SM 0.54/0.333/0.283
+  lmt       lmt              detr Nov n=39: R 0.39/0.246/0.046  Rd 0.41/0.285/0.164  R2 0.41/0.279/0.119  R28 0.35/0.332/0.153  E3SM 0.48/0.331/0.231
+  gmt       gmt              raw  May n=39: R 0.90/0.847/0.855  Rd 0.90/0.837/0.852  R2 0.90/0.851/0.865  R28 0.90/0.833/0.867  E3SM 0.92/0.896/0.892
+  gmt       gmt              raw  Nov n=39: R 0.92/0.861/0.876  Rd 0.92/0.866/0.877  R2 0.92/0.864/0.858  R28 0.91/0.878/0.879  E3SM 0.93/0.892/0.885
+  lmt       lmt              raw  May n=39: R 0.79/0.733/0.731  Rd 0.79/0.709/0.729  R2 0.81/0.744/0.746  R28 0.79/0.709/0.754  E3SM 0.84/0.777/0.790
+  lmt       lmt              raw  Nov n=39: R 0.74/0.711/0.750  Rd 0.74/0.735/0.771  R2 0.74/0.729/0.751  R28 0.71/0.740/0.768  E3SM 0.76/0.760/0.783
+  nh_extent nsidc_nh_extent  raw  May n=39: R 0.85/0.803/0.732  Rd 0.85/0.791/0.680  R2 0.83/0.779/0.723  R28 0.85/0.793/0.713  E3SM 0.88/0.874/0.852
+  nh_extent nsidc_nh_extent  raw  Nov n=39: R 0.93/0.770/0.749  Rd 0.92/0.802/0.734  R2 0.93/0.755/0.737  R28 0.93/0.805/0.711  E3SM 0.91/0.821/0.807
+  nh_extent nsidc_nh_extent  detr May n=39: R 0.52/0.166/-0.046  Rd 0.50/0.102/-0.122  R2 0.49/0.096/0.013  R28 0.50/0.121/-0.065  E3SM 0.63/0.312/0.115
+  nh_extent nsidc_nh_extent  detr Nov n=39: R 0.59/0.199/-0.094  Rd 0.58/0.234/-0.086  R2 0.58/0.153/0.009  R28 0.59/0.215/-0.146  E3SM 0.61/0.254/-0.005
+  sh_extent nsidc_sh_extent  raw  May n=39: R 0.59/0.137/0.020  Rd 0.58/0.082/-0.104  R2 0.61/0.116/-0.052  R28 0.59/0.040/-0.064  E3SM 0.62/0.363/0.176
+  sh_extent nsidc_sh_extent  raw  Nov n=39: R 0.42/0.093/-0.020  Rd 0.43/0.257/-0.069  R2 0.43/0.178/0.031  R28 0.41/0.194/-0.075  E3SM 0.53/0.483/0.152
+  sh_extent nsidc_sh_extent  detr May n=39: R 0.72/0.279/0.167  Rd 0.72/0.212/0.007  R2 0.73/0.227/0.104  R28 0.72/0.177/0.078  E3SM 0.70/0.474/0.340
+  sh_extent nsidc_sh_extent  detr Nov n=39: R 0.46/0.212/0.194  Rd 0.47/0.384/0.111  R2 0.46/0.314/0.241  R28 0.44/0.315/0.035  E3SM 0.60/0.552/0.315
+  sst_spg   hadisst_sst_spg  raw  May n=36: R 0.74/0.748/0.474  Rd 0.73/0.751/0.404  R2 0.72/0.766/0.442  R28 0.75/0.793/0.429  E3SM 0.79/0.767/0.670
+  sst_spg   hadisst_sst_spg  raw  Nov n=36: R 0.90/0.586/0.498  Rd 0.88/0.475/0.489  R2 0.88/0.528/0.517  R28 0.89/0.543/0.481  E3SM 0.88/0.656/0.664
+  t300_glob en4_t300_glob    raw  May n=39: R 0.90/0.866/0.874  Rd 0.90/0.875/0.872  R2 0.90/0.875/0.879  R28 0.90/0.867/0.879  E3SM 0.88/0.894/0.902
+  t300_glob en4_t300_glob    raw  Nov n=39: R 0.91/0.872/0.869  Rd 0.92/0.877/0.872  R2 0.92/0.874/0.870  R28 0.92/0.877/0.873  E3SM 0.91/0.891/0.908
+  t300_spg  en4_t300_spg     raw  May n=39: R 0.82/0.698/0.081  Rd 0.83/0.660/-0.024  R2 0.83/0.710/0.140  R28 0.82/0.691/0.061  E3SM 0.91/0.860/0.748
+  t300_spg  en4_t300_spg     raw  Nov n=39: R 0.77/0.544/0.147  Rd 0.76/0.512/0.216  R2 0.76/0.564/0.194  R28 0.77/0.574/0.226  E3SM 0.84/0.754/0.676
+  nino34    nino34_ersst     raw  May n=36: R 0.87/0.744/0.338  Rd 0.87/0.730/0.258  R2 0.87/0.711/0.255  R28 0.87/0.724/0.331  E3SM 0.89/0.813/0.461
+  nino34    nino34_ersst     raw  Nov n=36: R 0.97/0.772/0.395  Rd 0.97/0.773/0.387  R2 0.97/0.778/0.348  R28 0.97/0.787/0.406  E3SM 0.96/0.702/0.482
+  nino34    nino34_oisst     raw  May n=34: R 0.86/0.767/0.317  Rd 0.85/0.754/0.262  R2 0.84/0.729/0.279  R28 0.85/0.743/0.361  E3SM 0.89/0.844/0.513
+  nino34    nino34_oisst     raw  Nov n=35: R 0.96/0.789/0.406  Rd 0.96/0.784/0.384  R2 0.96/0.790/0.347  R28 0.96/0.802/0.409  E3SM 0.95/0.747/0.527
+
+PAIRED DIFFERENCES vs R (d [95% block bootstrap]); null = R2-R; L4-9 | L13-24:
+  nino34    raw  May: R-E3SM -0.069 [-0.183,+0.004] | -0.093; Rd-R -0.009 [-0.063,+0.020] | -0.089; Rd-E3SM -0.079 [-0.207,-0.009] | -0.182; R2-R -0.031 [-0.075,-0.002] | -0.094; R28-R -0.018 [-0.064,+0.006] | -0.029
+  nino34    raw  Nov: R-E3SM +0.054 [-0.010,+0.139] | -0.039; Rd-R +0.003 [-0.029,+0.028] | -0.011; Rd-E3SM +0.057 [-0.020,+0.144] | -0.050; R2-R +0.001 [-0.022,+0.027] | -0.049; R28-R +0.008 [-0.027,+0.055] | +0.015
+  pdo       raw  May: R-E3SM -0.058 [-0.110,+0.028] | +0.099; Rd-R +0.033 [-0.020,+0.085] | -0.118; Rd-E3SM -0.026 [-0.091,+0.084] | -0.018; R2-R -0.070 [-0.192,-0.003] | -0.136; R28-R -0.004 [-0.073,+0.053] | +0.002
+  pdo       raw  Nov: R-E3SM -0.103 [-0.210,-0.030] | +0.006; Rd-R -0.012 [-0.070,+0.080] | -0.133; Rd-E3SM -0.116 [-0.214,-0.028] | -0.127; R2-R +0.001 [-0.049,+0.079] | -0.055; R28-R +0.004 [-0.062,+0.088] | -0.066
+  iod       raw  May: R-E3SM -0.297 [-0.377,-0.175] | -0.208; Rd-R -0.130 [-0.188,-0.030] | +0.070; Rd-E3SM -0.428 [-0.518,-0.250] | -0.138; R2-R -0.073 [-0.194,+0.105] | -0.027; R28-R -0.107 [-0.184,+0.020] | +0.032
+  iod       raw  Nov: R-E3SM -0.037 [-0.229,+0.172] | -0.255; Rd-R -0.029 [-0.102,+0.033] | +0.099; Rd-E3SM -0.065 [-0.260,+0.125] | -0.156; R2-R -0.020 [-0.124,+0.084] | +0.084; R28-R -0.070 [-0.161,+0.056] | +0.098
+  gmt       detr May: R-E3SM -0.204 [-0.471,+0.065] | -0.191; Rd-R -0.031 [-0.110,+0.030] | -0.043; Rd-E3SM -0.234 [-0.523,+0.041] | -0.234; R2-R +0.011 [-0.076,+0.072] | +0.009; R28-R -0.048 [-0.157,+0.011] | +0.036
+  gmt       detr Nov: R-E3SM -0.086 [-0.360,+0.123] | -0.107; Rd-R +0.015 [-0.034,+0.083] | +0.005; Rd-E3SM -0.071 [-0.343,+0.136] | -0.101; R2-R +0.003 [-0.029,+0.058] | -0.060; R28-R +0.052 [+0.001,+0.126] | +0.033
+  lmt       detr May: R-E3SM -0.196 [-0.376,+0.041] | -0.121; Rd-R -0.014 [-0.123,+0.088] | -0.055; Rd-E3SM -0.210 [-0.422,+0.047] | -0.176; R2-R +0.052 [-0.070,+0.159] | -0.021; R28-R -0.042 [-0.186,+0.095] | +0.052
+  lmt       detr Nov: R-E3SM -0.086 [-0.391,+0.165] | -0.185; Rd-R +0.039 [-0.032,+0.110] | +0.118; Rd-E3SM -0.046 [-0.328,+0.177] | -0.067; R2-R +0.033 [-0.057,+0.139] | +0.072; R28-R +0.086 [-0.008,+0.178] | +0.107
+  gmt       raw  May: R-E3SM -0.049 [-0.260,+0.026] | -0.036; Rd-R -0.010 [-0.051,+0.012] | -0.004; Rd-E3SM -0.058 [-0.286,+0.014] | -0.040; R2-R +0.004 [-0.020,+0.045] | +0.009; R28-R -0.014 [-0.078,+0.002] | +0.011
+  gmt       raw  Nov: R-E3SM -0.031 [-0.185,+0.050] | -0.009; Rd-R +0.005 [-0.022,+0.034] | +0.001; Rd-E3SM -0.026 [-0.182,+0.058] | -0.008; R2-R +0.003 [-0.012,+0.027] | -0.017; R28-R +0.017 [-0.001,+0.075] | +0.003
+  lmt       raw  May: R-E3SM -0.044 [-0.167,+0.015] | -0.059; Rd-R -0.024 [-0.111,+0.008] | -0.001; Rd-E3SM -0.068 [-0.251,-0.001] | -0.061; R2-R +0.011 [-0.038,+0.087] | +0.016; R28-R -0.024 [-0.117,+0.015] | +0.023
+  lmt       raw  Nov: R-E3SM -0.050 [-0.210,+0.065] | -0.033; Rd-R +0.024 [-0.019,+0.068] | +0.021; Rd-E3SM -0.026 [-0.173,+0.077] | -0.012; R2-R +0.018 [-0.029,+0.072] | +0.001; R28-R +0.029 [-0.015,+0.097] | +0.018
+  nh_extent raw  May: R-E3SM -0.072 [-0.216,-0.004] | -0.120; Rd-R -0.012 [-0.076,+0.023] | -0.052; Rd-E3SM -0.084 [-0.237,-0.028] | -0.172; R2-R -0.024 [-0.072,+0.022] | -0.009; R28-R -0.010 [-0.061,+0.026] | -0.018
+  nh_extent raw  Nov: R-E3SM -0.051 [-0.174,-0.006] | -0.058; Rd-R +0.032 [+0.005,+0.115] | -0.015; Rd-E3SM -0.019 [-0.113,+0.024] | -0.073; R2-R -0.015 [-0.071,+0.009] | -0.012; R28-R +0.035 [-0.008,+0.132] | -0.038
+  nh_extent detr May: R-E3SM -0.147 [-0.363,+0.083] | -0.161; Rd-R -0.063 [-0.159,+0.054] | -0.076; Rd-E3SM -0.210 [-0.374,+0.023] | -0.237; R2-R -0.069 [-0.138,+0.076] | +0.059; R28-R -0.044 [-0.143,+0.090] | -0.019
+  nh_extent detr Nov: R-E3SM -0.055 [-0.145,+0.055] | -0.089; Rd-R +0.035 [-0.049,+0.128] | +0.008; Rd-E3SM -0.020 [-0.122,+0.118] | -0.081; R2-R -0.047 [-0.154,+0.041] | +0.104; R28-R +0.016 [-0.108,+0.147] | -0.052
+  sh_extent raw  May: R-E3SM -0.226 [-0.349,-0.025] | -0.156; Rd-R -0.055 [-0.124,+0.067] | -0.125; Rd-E3SM -0.281 [-0.423,-0.007] | -0.280; R2-R -0.021 [-0.110,+0.146] | -0.072; R28-R -0.097 [-0.189,+0.007] | -0.085
+  sh_extent raw  Nov: R-E3SM -0.390 [-0.611,-0.122] | -0.172; Rd-R +0.164 [+0.086,+0.240] | -0.048; Rd-E3SM -0.226 [-0.430,+0.023] | -0.221; R2-R +0.085 [-0.047,+0.181] | +0.052; R28-R +0.100 [+0.028,+0.208] | -0.054
+  sh_extent detr May: R-E3SM -0.195 [-0.294,+0.029] | -0.173; Rd-R -0.067 [-0.114,+0.087] | -0.160; Rd-E3SM -0.261 [-0.369,+0.066] | -0.333; R2-R -0.052 [-0.141,+0.109] | -0.063; R28-R -0.102 [-0.182,-0.006] | -0.089
+  sh_extent detr Nov: R-E3SM -0.340 [-0.524,-0.103] | -0.121; Rd-R +0.171 [+0.066,+0.233] | -0.083; Rd-E3SM -0.169 [-0.357,+0.025] | -0.204; R2-R +0.102 [-0.054,+0.204] | +0.047; R28-R +0.103 [+0.026,+0.239] | -0.159
+
+BEYOND-NULL FLAGS (|Rd-R| > |R2-R| and the 95% CI of Rd-R excludes 0), all targets/windows:
+  GAIN lmt lmt raw Nov L13-24: Rd-R +0.021 [+0.002,+0.097] null +0.001; R28-R +0.018 (same in R28)
+  GAIN lmt lmt detr Nov L13-24: Rd-R +0.118 [+0.040,+0.213] null +0.072; R28-R +0.107 (same in R28)
+  GAIN nh_extent nsidc_nh_extent raw Nov L4-9: Rd-R +0.032 [+0.005,+0.115] null -0.015; R28-R +0.035 (same in R28)
+  GAIN sh_extent nsidc_sh_extent raw Nov L4-9: Rd-R +0.164 [+0.086,+0.240] null +0.085; R28-R +0.100 (same in R28)
+  GAIN sh_extent nsidc_sh_extent detr Nov L4-9: Rd-R +0.171 [+0.066,+0.233] null +0.102; R28-R +0.103 (same in R28)
+  HARM sh_extent nsidc_sh_extent detr Nov L13-24: Rd-R -0.083 [-0.266,-0.012] null +0.047; R28-R -0.159 (same in R28)
+  HARM pdo hadisst_pdo raw Nov L13-24: Rd-R -0.133 [-0.271,-0.027] null -0.055; R28-R -0.066 (same in R28)
+  HARM iod hadisst_iod raw May L4-9: Rd-R -0.130 [-0.188,-0.030] null -0.073; R28-R -0.107 (same in R28)
+  HARM sst_spg hadisst_sst_spg raw Nov L1-3: Rd-R -0.018 [-0.032,-0.010] null -0.016; R28-R -0.010 (not in R28)
+  GAIN t300_glob en4_t300_glob raw May L4-9: Rd-R +0.009 [+0.003,+0.037] null +0.009; R28-R +0.001 (not in R28)
+  (10 of 108 target x start x trend x window comparisons; |Rd-R| > |R2-R| alone in 55)
+
+SPREAD/ERROR (A2: sqrt((M+1)/M) spread / RMSE, CV anomalies; median leads 3-12 | 13-24; 1 = calibrated):
+  nino34    May: R 0.83|1.05  Rd 0.78|0.93  R2 0.67|0.80  R28 0.80|0.94  E3SM 1.01|0.99
+  nino34    Nov: R 1.05|1.13  Rd 1.03|1.13  R2 1.05|1.15  R28 1.03|1.20  E3SM 1.24|0.97
+  pdo       May: R 0.98|1.05  Rd 1.07|0.98  R2 0.94|0.92  R28 1.01|1.01  E3SM 1.12|0.98
+  pdo       Nov: R 0.97|1.03  Rd 0.95|0.96  R2 0.98|1.05  R28 0.96|0.97  E3SM 1.15|1.07
+  iod       May: R 0.97|1.24  Rd 0.97|1.27  R2 1.03|1.17  R28 0.98|1.28  E3SM 1.18|1.35
+  iod       Nov: R 1.11|1.26  Rd 1.04|1.23  R2 1.32|1.28  R28 1.05|1.33  E3SM 1.27|1.34
+  gmt       May: R 0.60|0.62  Rd 0.58|0.64  R2 0.54|0.60  R28 0.58|0.65  E3SM 0.93|1.11
+  gmt       Nov: R 0.57|0.64  Rd 0.58|0.68  R2 0.55|0.63  R28 0.59|0.67  E3SM 0.85|1.05
+  lmt       May: R 0.75|0.72  Rd 0.73|0.71  R2 0.71|0.71  R28 0.76|0.75  E3SM 0.92|0.95
+  lmt       Nov: R 0.69|0.73  Rd 0.72|0.75  R2 0.68|0.73  R28 0.71|0.73  E3SM 0.87|0.97
+  nh_extent May: R 0.49|0.55  Rd 0.50|0.55  R2 0.50|0.51  R28 0.52|0.55  E3SM 0.85|0.93
+  nh_extent Nov: R 0.59|0.58  Rd 0.59|0.61  R2 0.59|0.57  R28 0.60|0.58  E3SM 0.65|0.77
+  sh_extent May: R 0.59|0.49  Rd 0.57|0.55  R2 0.59|0.58  R28 0.58|0.55  E3SM 0.91|0.98
+  sh_extent Nov: R 0.48|0.57  Rd 0.52|0.55  R2 0.53|0.54  R28 0.54|0.54  E3SM 0.78|0.94
+  t300_glob May: R 0.10|0.17  Rd 0.10|0.17  R2 0.11|0.19  R28 0.10|0.17  E3SM 0.20|0.27
+  t300_glob Nov: R 0.08|0.14  Rd 0.08|0.14  R2 0.09|0.16  R28 0.08|0.16  E3SM 0.15|0.27
+
+SHOCK (lead-1 ens-mean Nino3.4 minus model frame, K):
+  R     May L1 +0.942 L6 +1.040 L12 +0.100 L24 -0.858
+  R     Nov L1 +1.213 L6 +0.036 L12 -0.696 L24 -0.371
+  Rd    May L1 +0.942 L6 +1.153 L12 +0.203 L24 -0.838
+  Rd    Nov L1 +1.213 L6 +0.016 L12 -0.633 L24 -0.459
+  R2    May L1 +0.945 L6 +1.343 L12 +0.132 L24 -1.223
+  R2    Nov L1 +1.210 L6 +0.070 L12 -0.617 L24 -0.535
+  R28   May L1 +0.942 L6 +1.097 L12 +0.209 L24 -0.870
+  R28   Nov L1 +1.213 L6 +0.037 L12 -0.722 L24 -0.318
+  E3SM  May L1 +0.461 L6 -2.448 L12 -1.528 L24 -0.660
+  E3SM  Nov L1 +0.574 L6 -1.216 L12 -2.578 L24 -0.552
+
+FREE-RUN SPURIOUS ICE (reused fix-4 R28 free runs: 8 members 1940-2064 + 2 x 70-yr piControl, code 02b2c318a =
+  190f4ab3f + training-only commits, identical inference path; ramp [2,8], default kernels). Annual-max area with
+  ice >= 0.15 in never-icy cells (E3SM 0101 decadal-max ice < 1%), Mkm2; max over the window, per member:
+  release 1990-2029: max per member [0.009, 0.017, 0.003, 0.006, 0.001, 0.009, 0.005, 0.031]; mean 0.010; members > 0.10: 0/8
+  release 1940-2064: max per member [0.956, 0.333, 1.058, 0.585, 0.986, 0.027, 0.576, 1.902]; mean 0.803; members > 0.10: 7/8
+  release picontrol-Scft-B4-e3-S-m1-70y: max annual-max 0.046 Mkm2 over 71 yr
+  release picontrol-Scft-B4-e3-S-m2-70y: max annual-max 0.175 Mkm2 over 61 yr
+  R28     1990-2029: max per member [0.014, 0.008, 0.018, 0.009, 0.009, 0.022, 0.027, 0.006]; mean 0.014; members > 0.10: 0/8
+  R28     1940-2064: max per member [0.046, 0.009, 0.019, 0.018, 0.023, 0.036, 0.027, 0.018]; mean 0.025; members > 0.10: 0/8
+  R28     picontrol-Scft-B4-e3-S-m1-70y-fx4R28: max annual-max 0.014 Mkm2 over 71 yr
+  R28     picontrol-Scft-B4-e3-S-m2-70y-fx4R28: max annual-max 0.016 Mkm2 over 61 yr
+
+W8 beyond-ENSO metrics per arm (arm in W8's J slot; R = release A-B4e3-S in S slot; verdict vs E3SM, 5-95% paired bootstrap). 'arm-R' = mean signed difference (sign flipped for Brier-type metrics so + = arm better).
+
+A-B4e3-S-r28: 294 metrics. vs E3SM: arm better 5 / worse 48; R better 10 / worse 38. arm-R mean -0.009, arm>R in 124 of 294
+    AO       arm-R mean -0.154 (n=2)
+    MHW      arm-R mean -0.011 (n=24)
+    NAO      arm-R mean -0.010 (n=4)
+    monsoon  arm-R mean -0.054 (n=8)
+    pr       arm-R mean +0.002 (n=122)
+    seaice   arm-R mean -0.011 (n=12)
+    tas      arm-R mean -0.014 (n=122)
+    ACC_seaice         Arctic Sep (May L5) nh_extent  R +0.66 arm +0.60 E3SM +0.83 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep (May L5) nh_extent  R -0.11 arm -0.11 E3SM +0.18 [arm vs E3SM tie]
+    ACC_seaice         Arctic Mar (Nov L5) nh_extent  R +0.79 arm +0.85 E3SM +0.84 [arm vs E3SM tie]
+    ACC_detr_seaice    Arctic Mar (Nov L5) nh_extent  R +0.22 arm +0.37 E3SM +0.43 [arm vs E3SM tie]
+    ACC_seaice         Antarctic Sep (May L5) sh_extent  R +0.08 arm +0.04 E3SM +0.32 [arm vs E3SM worse]
+    ACC_detr_seaice    Antarctic Sep (May L5) sh_extent  R +0.23 arm +0.21 E3SM +0.39 [arm vs E3SM tie]
+    ACC_seaice         Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.40 E3SM +0.55 [arm vs E3SM tie]
+    ACC_detr_seaice    Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.39 E3SM +0.55 [arm vs E3SM worse]
+    ACC_seaice         Arctic Sep yr2 (May L17) nh_extent  R +0.65 arm +0.52 E3SM +0.82 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep yr2 (May L17) nh_extent  R -0.12 arm -0.29 E3SM +0.02 [arm vs E3SM worse]
+    ACC_seaice         Antarctic Sep yr2 (May L17) sh_extent  R -0.24 arm -0.27 E3SM +0.00 [arm vs E3SM worse]
+    ACC_detr_seaice    Antarctic Sep yr2 (May L17) sh_extent  R -0.06 arm -0.08 E3SM +0.16 [arm vs E3SM tie]
+
+A-B4e3-S-r28det: 294 metrics. vs E3SM: arm better 3 / worse 42; R better 10 / worse 38. arm-R mean -0.003, arm>R in 143 of 294
+    AO       arm-R mean -0.088 (n=2)
+    MHW      arm-R mean -0.004 (n=24)
+    NAO      arm-R mean -0.022 (n=4)
+    monsoon  arm-R mean -0.085 (n=8)
+    pr       arm-R mean -0.003 (n=122)
+    seaice   arm-R mean -0.002 (n=12)
+    tas      arm-R mean +0.004 (n=122)
+    ACC_seaice         Arctic Sep (May L5) nh_extent  R +0.66 arm +0.60 E3SM +0.83 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep (May L5) nh_extent  R -0.11 arm -0.16 E3SM +0.18 [arm vs E3SM worse]
+    ACC_seaice         Arctic Mar (Nov L5) nh_extent  R +0.79 arm +0.81 E3SM +0.84 [arm vs E3SM tie]
+    ACC_detr_seaice    Arctic Mar (Nov L5) nh_extent  R +0.22 arm +0.23 E3SM +0.43 [arm vs E3SM tie]
+    ACC_seaice         Antarctic Sep (May L5) sh_extent  R +0.08 arm +0.03 E3SM +0.32 [arm vs E3SM worse]
+    ACC_detr_seaice    Antarctic Sep (May L5) sh_extent  R +0.23 arm +0.18 E3SM +0.39 [arm vs E3SM tie]
+    ACC_seaice         Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.47 E3SM +0.55 [arm vs E3SM tie]
+    ACC_detr_seaice    Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.48 E3SM +0.55 [arm vs E3SM tie]
+    ACC_seaice         Arctic Sep yr2 (May L17) nh_extent  R +0.65 arm +0.52 E3SM +0.82 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep yr2 (May L17) nh_extent  R -0.12 arm -0.33 E3SM +0.02 [arm vs E3SM worse]
+    ACC_seaice         Antarctic Sep yr2 (May L17) sh_extent  R -0.24 arm -0.16 E3SM +0.00 [arm vs E3SM tie]
+    ACC_detr_seaice    Antarctic Sep yr2 (May L17) sh_extent  R -0.06 arm +0.08 E3SM +0.16 [arm vs E3SM tie]
+
+A-B4e3-S-seed2: 294 metrics. vs E3SM: arm better 8 / worse 48; R better 10 / worse 38. arm-R mean -0.004, arm>R in 121 of 294
+    AO       arm-R mean -0.062 (n=2)
+    MHW      arm-R mean -0.014 (n=24)
+    NAO      arm-R mean +0.005 (n=4)
+    monsoon  arm-R mean -0.015 (n=8)
+    pr       arm-R mean -0.003 (n=122)
+    seaice   arm-R mean -0.003 (n=12)
+    tas      arm-R mean -0.001 (n=122)
+    ACC_seaice         Arctic Sep (May L5) nh_extent  R +0.66 arm +0.57 E3SM +0.83 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep (May L5) nh_extent  R -0.11 arm -0.13 E3SM +0.18 [arm vs E3SM worse]
+    ACC_seaice         Arctic Mar (Nov L5) nh_extent  R +0.79 arm +0.77 E3SM +0.84 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Mar (Nov L5) nh_extent  R +0.22 arm +0.15 E3SM +0.43 [arm vs E3SM worse]
+    ACC_seaice         Antarctic Sep (May L5) sh_extent  R +0.08 arm +0.05 E3SM +0.32 [arm vs E3SM worse]
+    ACC_detr_seaice    Antarctic Sep (May L5) sh_extent  R +0.23 arm +0.16 E3SM +0.39 [arm vs E3SM tie]
+    ACC_seaice         Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.39 E3SM +0.55 [arm vs E3SM tie]
+    ACC_detr_seaice    Antarctic Feb (Nov L4) sh_extent  R +0.34 arm +0.38 E3SM +0.55 [arm vs E3SM tie]
+    ACC_seaice         Arctic Sep yr2 (May L17) nh_extent  R +0.65 arm +0.58 E3SM +0.82 [arm vs E3SM worse]
+    ACC_detr_seaice    Arctic Sep yr2 (May L17) nh_extent  R -0.12 arm -0.26 E3SM +0.02 [arm vs E3SM worse]
+    ACC_seaice         Antarctic Sep yr2 (May L17) sh_extent  R -0.24 arm -0.13 E3SM +0.00 [arm vs E3SM tie]
+    ACC_detr_seaice    Antarctic Sep yr2 (May L17) sh_extent  R -0.06 arm +0.21 E3SM +0.16 [arm vs E3SM tie]

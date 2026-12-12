@@ -7,3 +7,7 @@ pending-tasks/.task.*
 ref/*.nc
 ref/landfrac5d-0201/
 **/__pycache__/
+# S2D (eval/s2d): assembled hindcasts and skill tables, baseline/old-set copies (CFS / HPSS), restored ICs
+s2d/skill/
+ref/s2d-baseline/data/
+ref/s2d-baseline/old-sets/

@@ -38,6 +38,8 @@ worker() {  # <gpu>
     fi
     cp "$cfg" "$run/job.yaml"
     module=fme.ace.evaluator; grep -q '^n_coupled_steps:' "$cfg" && module=fme.coupled.evaluator
+    # S2D hindcasts (eval/s2d/make_s2d.py): free-running coupled inference from given ICs with forcing only, no target
+    grep -q '^forcing_loader:' "$cfg" && module=fme.coupled.inference
     t0=$(date +%s)
     echo "$(date -Is) $HOST gpu$gpu START $name ($module)"
     ( cd "$run" && CUDA_VISIBLE_DEVICES=$gpu exec python -m $module "$run/job.yaml" ) > "$run/launch.log" 2>&1
