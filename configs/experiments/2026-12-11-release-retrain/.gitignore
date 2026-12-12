@@ -11,3 +11,5 @@ pool/DRAIN
 pool/EXIT
 runs/
 *.sh.v[0-9]*
+smoke/
+logs/

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Generate the retrain training configs from the release's own configs.
+
+Sources (read-only; the release's executed training configs, see
+../2026-10-30-e3sm-hist-v2026.10.0/notes/provenance/B4e3+Se50.yaml):
+  atm   configs/atm-S-prod-p2-3m-resA-s6.yaml  (E66S06, from scratch, 0101+0201+0301)
+  ocn   configs/ocn-prod-stoch-2m-s1.yaml      (E72S01 = Se50, from scratch, 0101+0201)
+
+Only these keys change; everything else (model, loss, windows, optimizer, corrector, stats, samples
+per epoch, validation, inline inference) is copied unchanged:
+  - experiment_dir -> runs/<name> under this campaign; seed; max_epochs
+  - logging: W&B off; scalar metrics to <experiment_dir>/metrics (JSONL)
+  - data paths -> staged members /pscratch/sd/m/mahf708/e3sm-members/<case>/run
+    (0301 is now the CFS run, which is a different run from the one the release used)
+  - ocean: + member 0301 (a copy of the 0201 block), so both components train on 0101+0201+0301
+  - ocean: stats copied into this campaign (the old campaign folder is a deletion candidate)
+  - ocean corrector: + freezing_excess_ramp [2.0, 8.0], the rc3 inference setting
+    (the release trained without it and added it at inference time)
+
+Usage: python make_configs.py [--check]   (--check prints a structural diff vs. the sources)
+"""
+
+import copy
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+OLD = Path("/pscratch/sd/m/mahf708/ace/configs/experiments/2026-10-30-e3sm-hist-v2026.10.0")
+MEMBERS = Path("/pscratch/sd/m/mahf708/e3sm-members")
+OUT = HERE / "configs"
+RUNS = HERE / "runs"
+STATS_SRC = OLD / "stats/ocean-eam5d-oceanmask-v3"
+STATS = HERE / "stats/ocean-eam5d-oceanmask-v3"
+
+ATM_SEEDS = [1, 2, 3]
+OCN_SEEDS = [1, 2, 3]
+ATM_EPOCHS = 10
+OCN_EPOCHS = 50
+FREEZING_RAMP = [2.0, 8.0]
+
+PATH_MAP = {
+    "/pscratch/sd/m/mahf708/v3.LR.historical_0101.aigo/run": f"{MEMBERS}/v3.LR.historical_0101.aigo/run",
+    "/pscratch/sd/m/mahf708/v3.LR.historical_0201.aigo_cpl/run-links": f"{MEMBERS}/v3.LR.historical_0201.aigo_cpl/run",
+    "/pscratch/sd/m/mahf708/v3.LR.historical_0301.aigo_cpl/run": f"{MEMBERS}/v3.LR.historical_0301.aigo_cpl/run",
+    str(STATS_SRC): str(STATS),
+}
+
+
+def remap(obj):
+    """Return obj with every string value passed through PATH_MAP; fail on any unmapped old path."""
+    if isinstance(obj, dict):
+        return {k: remap(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [remap(v) for v in obj]
+    if isinstance(obj, str):
+        for old, new in PATH_MAP.items():
+            if obj == old or obj.startswith(old + "/"):
+                return new + obj[len(old):]
+        if obj.startswith(("/pscratch/sd/m/mahf708/v3.LR.", "/pscratch/sd/m/mahf708/ace/")):
+            raise ValueError(f"unmapped path left in config: {obj}")
+    return obj
+
+
+def common(cfg, name, seed, epochs):
+    exp = RUNS / name
+    cfg["experiment_dir"] = str(exp)
+    cfg["seed"] = seed
+    cfg["max_epochs"] = epochs
+    log = cfg["logging"]
+    log["log_to_wandb"] = False
+    log.pop("project", None)
+    log.pop("entity", None)
+    log["metrics_log_dir"] = str(exp / "metrics")
+    return cfg
+
+
+def add_0301(concat):
+    """Append a 0301 member: a copy of the 0201 entry with the case name swapped."""
+    src = [m for m in concat if "0201" in yaml.safe_dump(m)]
+    assert len(src) == 1 and not any("0301" in yaml.safe_dump(m) for m in concat)
+    text = yaml.safe_dump(src[0]).replace("v3.LR.historical_0201.aigo_cpl", "v3.LR.historical_0301.aigo_cpl")
+    concat.append(yaml.safe_load(text))
+
+
+def atm(seed):
+    cfg = yaml.safe_load((OLD / "configs/atm-S-prod-p2-3m-resA-s6.yaml").read_text())
+    return remap(common(cfg, f"atm-s{seed}", seed, ATM_EPOCHS))
+
+
+def ocn(seed):
+    cfg = yaml.safe_load((OLD / "configs/ocn-prod-stoch-2m-s1.yaml").read_text())
+    cfg = remap(common(cfg, f"ocn-s{seed}", seed, OCN_EPOCHS))
+    add_0301(cfg["train_loader"]["dataset"]["concat"])  # after remap: copies the staged 0201 path
+    sic = cfg["stepper"]["step"]["config"]["corrector"]["config"]["sea_ice_fraction_correction"]
+    assert "freezing_excess_ramp" not in sic
+    sic["freezing_excess_ramp"] = list(FREEZING_RAMP)
+    return cfg
+
+
+def diff(a, b, path=""):
+    """Yield human-readable structural differences between two parsed configs."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b), key=str):
+            p = f"{path}.{k}" if path else str(k)
+            if k not in a:
+                yield f"+ {p}: {short(b[k])}"
+            elif k not in b:
+                yield f"- {p}: {short(a[k])}"
+            else:
+                yield from diff(a[k], b[k], p)
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (x, y) in enumerate(zip(a, b)):
+            yield from diff(x, y, f"{path}[{i}]")
+    elif a != b:
+        yield f"~ {path}: {short(a)} -> {short(b)}"
+
+
+def short(v):
+    s = yaml.safe_dump(v, default_flow_style=True, width=10**9).strip()
+    return s if len(s) < 160 else s[:150] + f"... ({len(s)} chars)"
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    if not STATS.exists():
+        shutil.copytree(STATS_SRC, STATS)
+    made = {}
+    for s in ATM_SEEDS:
+        made[f"atm-s{s}"] = (atm(s), "configs/atm-S-prod-p2-3m-resA-s6.yaml")
+    for s in OCN_SEEDS:
+        made[f"ocn-s{s}"] = (ocn(s), "configs/ocn-prod-stoch-2m-s1.yaml")
+    for name, (cfg, src) in made.items():
+        header = f"# GENERATED by make_configs.py from {OLD.name}/{src}; do not edit, re-run the generator.\n"
+        (OUT / f"{name}.yaml").write_text(header + yaml.safe_dump(cfg, sort_keys=False, width=120))
+        if "--check" in sys.argv:
+            orig = yaml.safe_load((OLD / src).read_text())
+            print(f"== {name} vs {src}")
+            for line in diff(orig, cfg):
+                print("  " + line)
+    print("wrote", ", ".join(made))
+
+
+if __name__ == "__main__":
+    main()
