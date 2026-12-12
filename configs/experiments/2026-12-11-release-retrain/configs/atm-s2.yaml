@@ -106,40 +106,81 @@ train_loader:
         sea_ice_fraction_name_in_atmosphere: ICEFRAC
         sea_surface_temperature_name: sst
     - base:
-        data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run
-        file_pattern: v3.LR.historical_0301.aigo_cpl.eam.h0.*.nc
+        data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg1
         engine: cdf5
-        rename:
-          PRECT: surface_precipitation_rate
-          PRECST: frozen_precipitation_rate
-          co2vmr: global_mean_co2
-        reference_pressure_name: P0
+        file_pattern: v3.LR.historical_0301.aigo_cpl.eam.h0.*.nc
         overwrite:
           multiply_scalar:
-            surface_precipitation_rate: 1000.0
             frozen_precipitation_rate: 1000.0
+            surface_precipitation_rate: 1000.0
+        reference_pressure_name: P0
+        rename:
+          PRECST: frozen_precipitation_rate
+          PRECT: surface_precipitation_rate
+          co2vmr: global_mean_co2
         subset:
           start_time: '1940-01-06T00:00:00'
-          stop_time: '2040-01-01T00:00:00'
-      source:
-        merge:
-        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run
-          file_pattern: v3.LR.historical_0301.aigo_cpl.mpaso.hist.am.fmeDerivedFields5D.*.remapped.nc
-          mask_and_scale: true
-          engine: cdf5
-          overwrite:
-            add_scalar:
-              sst: 273.15
-        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run
-          file_pattern: v3.LR.historical_0301.aigo_cpl.mpassi.hist.am.fmeSeaiceDerivedFields5D.*.remapped.nc
-          mask_and_scale: true
-          engine: cdf5
-          rename:
-            iceAreaTotal: ocean_sea_ice_fraction
+          stop_time: '2029-10-28T00:00:00'
+      mode: hold
       names:
       - sst
       - ocean_sea_ice_fraction
+      source:
+        merge:
+        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg1
+          engine: cdf5
+          file_pattern: v3.LR.historical_0301.aigo_cpl.mpaso.hist.am.fmeDerivedFields5D.*.remapped.nc
+          mask_and_scale: true
+          overwrite:
+            add_scalar:
+              sst: 273.15
+        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg1
+          engine: cdf5
+          file_pattern: v3.LR.historical_0301.aigo_cpl.mpassi.hist.am.fmeSeaiceDerivedFields5D.*.remapped.nc
+          mask_and_scale: true
+          rename:
+            iceAreaTotal: ocean_sea_ice_fraction
+      surface_fractions:
+        land_fraction_name: LANDFRAC
+        ocean_fraction_name: OCNFRAC
+        sea_ice_fraction_name: ocean_sea_ice_fraction
+        sea_ice_fraction_name_in_atmosphere: ICEFRAC
+        sea_surface_temperature_name: sst
+    - base:
+        data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg2
+        engine: cdf5
+        file_pattern: v3.LR.historical_0301.aigo_cpl.eam.h0.*.nc
+        overwrite:
+          multiply_scalar:
+            frozen_precipitation_rate: 1000.0
+            surface_precipitation_rate: 1000.0
+        reference_pressure_name: P0
+        rename:
+          PRECST: frozen_precipitation_rate
+          PRECT: surface_precipitation_rate
+          co2vmr: global_mean_co2
+        subset:
+          start_time: '2029-11-08T00:00:00'
+          stop_time: '2040-01-01T00:00:00'
       mode: hold
+      names:
+      - sst
+      - ocean_sea_ice_fraction
+      source:
+        merge:
+        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg2
+          engine: cdf5
+          file_pattern: v3.LR.historical_0301.aigo_cpl.mpaso.hist.am.fmeDerivedFields5D.*.remapped.nc
+          mask_and_scale: true
+          overwrite:
+            add_scalar:
+              sst: 273.15
+        - data_path: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0301.aigo_cpl/run-seg2
+          engine: cdf5
+          file_pattern: v3.LR.historical_0301.aigo_cpl.mpassi.hist.am.fmeSeaiceDerivedFields5D.*.remapped.nc
+          mask_and_scale: true
+          rename:
+            iceAreaTotal: ocean_sea_ice_fraction
       surface_fractions:
         land_fraction_name: LANDFRAC
         ocean_fraction_name: OCNFRAC

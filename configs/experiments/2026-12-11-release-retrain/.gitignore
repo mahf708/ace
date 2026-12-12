@@ -13,3 +13,6 @@ runs/
 *.sh.v[0-9]*
 smoke/
 logs/
+torchcmp/rc3/
+torchcmp/out/
+.task.*

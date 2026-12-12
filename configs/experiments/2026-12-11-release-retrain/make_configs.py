@@ -13,6 +13,8 @@ per epoch, validation, inline inference) is copied unchanged:
   - data paths -> staged members /pscratch/sd/m/mahf708/e3sm-members/<case>/run
     (0301 is now the CFS run, which is a different run from the one the release used)
   - ocean: + member 0301 (a copy of the 0201 block), so both components train on 0101+0201+0301
+  - 0301 (both): two members on its contiguous segments, run-seg1 (<= 2029-10-28) and run-seg2 (>= 2029-11-07),
+    because its MPAS 5-day output lacks the 2029-11-02 record and fme requires a uniform timestep per member
   - ocean: stats copied into this campaign (the old campaign folder is a deletion candidate)
   - ocean corrector: + freezing_excess_ramp [2.0, 8.0], the rc3 inference setting
     (the release trained without it and added it at inference time)
@@ -85,15 +87,50 @@ def add_0301(concat):
     concat.append(yaml.safe_load(text))
 
 
+SEG_0301 = {  # CFS 0301 MPAS 5-day streams lack 2029-11-02 (records ...10-28, 11-07...); see e3sm-members/<0301>/SEGMENTS-README.txt
+    "run-seg1": {"atm": {"stop_time": "2029-10-28T00:00:00"}, "ocn": {"stop_time": "2029-10-28"}},
+    "run-seg2": {"atm": {"start_time": "2029-11-08T00:00:00"}, "ocn": {"start_time": "2029-11-07"}},
+}
+
+
+def split_0301(concat, kind):
+    """Replace the 0301 member by two members on its contiguous segments (symlink dirs run-seg1 / run-seg2)."""
+    idx = [i for i, m in enumerate(concat) if "historical_0301" in yaml.safe_dump(m)]
+    assert len(idx) == 1
+    text = yaml.safe_dump(concat.pop(idx[0]))
+    assert "historical_0301.aigo_cpl/run\n" in text or "historical_0301.aigo_cpl/run\n" in text.replace("'", "")
+    for seg, clip in SEG_0301.items():
+        m = yaml.safe_load(text.replace("v3.LR.historical_0301.aigo_cpl/run\n", f"v3.LR.historical_0301.aigo_cpl/{seg}\n"))
+        n = _clip_subsets(m, clip[kind])
+        assert n > 0, "no subset to clip"
+        concat.append(m)
+
+
+def _clip_subsets(obj, clip):
+    n = 0
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "subset" and isinstance(v, dict):
+                v.update(clip); n += 1
+            else:
+                n += _clip_subsets(v, clip)
+    elif isinstance(obj, list):
+        n += sum(_clip_subsets(v, clip) for v in obj)
+    return n
+
+
 def atm(seed):
     cfg = yaml.safe_load((OLD / "configs/atm-S-prod-p2-3m-resA-s6.yaml").read_text())
-    return remap(common(cfg, f"atm-s{seed}", seed, ATM_EPOCHS))
+    cfg = remap(common(cfg, f"atm-s{seed}", seed, ATM_EPOCHS))
+    split_0301(cfg["train_loader"]["dataset"]["concat"], "atm")
+    return cfg
 
 
 def ocn(seed):
     cfg = yaml.safe_load((OLD / "configs/ocn-prod-stoch-2m-s1.yaml").read_text())
     cfg = remap(common(cfg, f"ocn-s{seed}", seed, OCN_EPOCHS))
     add_0301(cfg["train_loader"]["dataset"]["concat"])  # after remap: copies the staged 0201 path
+    split_0301(cfg["train_loader"]["dataset"]["concat"], "ocn")
     sic = cfg["stepper"]["step"]["config"]["corrector"]["config"]["sea_ice_fraction_correction"]
     assert "freezing_excess_ramp" not in sic
     sic["freezing_excess_ramp"] = list(FREEZING_RAMP)
