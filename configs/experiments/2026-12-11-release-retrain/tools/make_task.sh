@@ -37,7 +37,7 @@ srun -N "\$POOL_NNODES" -w "\$POOL_NODES" --ntasks-per-node=1 --gpus-per-node=4 
      bash "\$RUN/job/node-train.sh" "\$RUN" $PORT &
 spid=\$!
 left=\$(squeue -h -j "\$POOL_JOBID" -o %L)   # [d-]hh:mm:ss
-secs=\$(echo "\$left" | awk -F'[-:]' '{n=NF; s=\$n+60*\$(n-1)+3600*\$(n-2); if(n==4) s+=86400*\$1; print s}')
+secs=\$(echo "\$left" | awk -F'[-:]' '{n=NF; s=\$n; if(n>=2) s+=60*\$(n-1); if(n>=3) s+=3600*\$(n-2); if(n==4) s+=86400*\$1; print s}')
 ( sleep \$((secs > 900 ? secs - 720 : 60)); echo "walltime: SIGTERM \$(date -Is)" >> "\$RUN/job/starts.log"
   touch "\$RUN/job/.walltime-\$POOL_JOBID"; kill -TERM \$spid ) &
 wpid=\$!
