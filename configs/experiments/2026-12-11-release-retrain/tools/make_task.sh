@@ -42,7 +42,8 @@ secs=\$(echo "\$left" | awk -F'[-:]' '{n=NF; s=\$n; if(n>=2) s+=60*\$(n-1); if(n
   touch "\$RUN/job/.walltime-\$POOL_JOBID"
   # signal the step's tasks without ending the step (fme writes ckpt.tar and exits 143); SIGTERM to srun itself
   # would make srun kill the step about a second later, before the checkpoint is written
-  step=\$(squeue -h -s -j "\$POOL_JOBID" -o "%i %j" | awk '\$2 == "$NAME" {print \$1; exit}')
+  # (squeue inside the job does not list srun steps; sacct does)
+  step=\$(sacct -n -P -s R -j "\$POOL_JOBID" -o JobID,JobName | awk -F'|' '\$2 == "$NAME" {print \$1}' | tail -1)
   if [ -n "\$step" ]; then scancel --signal=TERM "\$step"; echo "walltime: scancel --signal=TERM \$step" >> "\$RUN/job/starts.log"
   else kill -TERM \$spid; fi ) &
 wpid=\$!
