@@ -1,7 +1,7 @@
 # New campaign: release retrain from scratch — readiness checklist
 
 Started 2026-12-11. User 12-11 19:00: go (plan below, stage by stage). Status 12-11 20:25: stage 1+2 tasks QUEUED in pool/tasks; see LOG.md.
-Release being reproduced: B4e3+Se50 (+g277, rc3 with the R28 freezing ramp). Provenance of the original:
+Release being reproduced: B4e3+Se50 as shipped in public rc3: R28 freezing ramp [2.0, 8.0] ON, 277 K guard OFF (corrected 12-12: an earlier line said +g277; see ../2026-10-30-e3sm-hist-v2026.10.0/release-staging/public-rc3-verify_configs.txt). Provenance of the original:
 `../2026-10-30-e3sm-hist-v2026.10.0/notes/provenance/B4e3+Se50.yaml`.
 
 ## Plan (user)
@@ -33,7 +33,7 @@ Release being reproduced: B4e3+Se50 (+g277, rc3 with the R28 freezing ramp). Pro
        - atm from scratch (recipe of `configs/atm-S-prod-p2-3m-resA-s6.yaml`, E66S06);
        - deterministic ocean De50 (the frozen partner in the CFT) + stochastic ocean Se50 (`ocn-prod-{det,stoch}-2m-s1`);
        - coupled fine-tune like B4 (`runs/cpl-cft-B4/job/train.yaml` is the true config);
-       - inference settings: 277 K guard, freezing ramp, 250 m heat corrector.
+       - inference settings (public rc3): freezing ramp [2.0, 8.0] via the ocean stepper override, NO 277 K guard, 250 m heat corrector.
        Watch out for copied configs keeping the old experiment_dir.
 3. [x] (tools/make_task.sh, node-train.sh, env.sh) Port the launch scripts into `pool/tasks/*.sh`.
        - aws-ofi-nccl on LD_LIBRARY_PATH; without it multi-node steps are ~12% slower.
