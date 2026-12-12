@@ -1,6 +1,6 @@
 # New campaign: release retrain from scratch — readiness checklist
 
-Started 2026-12-11. User decision 12-11: **wait** — nothing below is to be started until the user says go.
+Started 2026-12-11. User 12-11 19:00: go (plan below, stage by stage). Status 12-11 20:25: stage 1+2 tasks QUEUED in pool/tasks; see LOG.md.
 Release being reproduced: B4e3+Se50 (+g277, rc3 with the R28 freezing ramp). Provenance of the original:
 `../2026-10-30-e3sm-hist-v2026.10.0/notes/provenance/B4e3+Se50.yaml`.
 
@@ -24,10 +24,10 @@ Release being reproduced: B4e3+Se50 (+g277, rc3 with the R28 freezing ramp). Pro
       - Check `/pscratch/sd/m/mahf708/e3sm-members/<case>/STAGE-VERIFY.txt` for VERIFY=PASS.
 
 ## Not ready (to do before the first training run)
-1. [ ] Revert the stray local edit in `pyproject.toml`.
+1. [x] Revert the stray local edit in `pyproject.toml`.
        It is an uncommitted `[tool.uv.workspace]` entry pointing at the old campaign's `release-staging/uvtest/samudrace`,
        and would break `uv sync` once that directory is deleted.
-2. [ ] Regenerate the configs on the new data paths `/pscratch/sd/m/mahf708/e3sm-members/<case>/run` and new experiment_dirs.
+2. [x] (make_configs.py) Regenerate the configs on the new data paths `/pscratch/sd/m/mahf708/e3sm-members/<case>/run` and new experiment_dirs.
        The old configs point at deleted paths (`/pscratch/.../v3.LR.historical_*/run`, 0201 `run-links`).
        Stages:
        - atm from scratch (recipe of `configs/atm-S-prod-p2-3m-resA-s6.yaml`, E66S06);
@@ -35,17 +35,17 @@ Release being reproduced: B4e3+Se50 (+g277, rc3 with the R28 freezing ramp). Pro
        - coupled fine-tune like B4 (`runs/cpl-cft-B4/job/train.yaml` is the true config);
        - inference settings: 277 K guard, freezing ramp, 250 m heat corrector.
        Watch out for copied configs keeping the old experiment_dir.
-3. [ ] Port the launch scripts into `pool/tasks/*.sh`.
+3. [x] (tools/make_task.sh, node-train.sh, env.sh) Port the launch scripts into `pool/tasks/*.sh`.
        - aws-ofi-nccl on LD_LIBRARY_PATH; without it multi-node steps are ~12% slower.
        - Tasks must resume from checkpoint, since pools end at 48 h walltime.
-4. [ ] Data checks (CPU data-loading test per member once staged):
+4. [x] (tools/data_check.py; 0201 stubs moved aside; 0301 split at the 2029-11-02 gap) Data checks (CPU data-loading test per member once staged):
        - 0201: the old setup read through `run-links` to skip 2056-04 stub files that crashed the loader.
          The CFS copy may contain them; end the time range before them or exclude them.
        - CFS 0301 is a newer, different run. Check its variables and metadata load cleanly;
          0201's newer EAM long_names once failed fme concat's strict metadata check.
 5. [ ] Environment: the venv Python lives in `~/.local/share/uv/python`. The home-quota cleanup must not delete it (or `~/.netrc`).
-6. [ ] GPU smoke test of each stage: 1 node, debug QOS, ~2-3 node-h total. Needs the user's OK.
-7. [ ] Queue tasks in `pool/tasks/` before the pools start; an idle pool bills.
+6. [x] (smoke/, ocean pass, atm pass incl. resume) GPU smoke test of each stage: 1 node, debug QOS, ~2-3 node-h total. Needs the user's OK.
+7. [x] Queue tasks in `pool/tasks/` before the pools start; an idle pool bills.
 
 ## Pools (submitted 12-11 06:05, waiting on priority)
 - 63017274: 24 nodes; 63017278: 12 nodes. Both e3sm_g, gpu regular, 48 h, neutral names.
