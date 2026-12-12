@@ -21,3 +21,10 @@
 - 12-11 21:05 walltime path: watcher now fires (atm smoke, 20:31 and 20:57) and the task waits so no done/ marker is written; resume from ckpt.tar verified twice (88 -> epoch 3, 118 -> epoch 3/4) on different nodes. SIGTERM to srun killed the step before fme's shutdown checkpoint (rc 137, partial .tmp; the regular ckpt.tar stayed intact). squeue inside a job does not list srun steps, so the step is now found with sacct and signalled with scancel --signal=TERM (CPU debug test: task got TERM, finished, exited 143). Commit da40ad1e8.
 - 12-11 21:05 QUEUED (regenerated on da40ad1e8; older task files in pool/tasks-retired/): 10/11/12-ocn-s1..s3 (1 node, 50 ep), 20/21/22-atm-s1..s3 (4 nodes, 10 ep). Pools 63017274/63017278 pending.
 - 12-11 21:05 evaluation (user asked whether it is needed): keep in-training validation (atm ~3% of an epoch; ocean inline 72-step inference every 5 epochs; gives epoch selection and early divergence warning; release-identical). After training run a trimmed gate set (atm alone 10 yr, ocean alone, coupled 1990/2005 free runs, one S2D check), not the full release suite.
+
+## 2026-12-11 ~21:00 — two more pools; deploy readiness
+- Submitted pools 63054853 and 63054854 (12 nodes, 48 h each, e3sm_g regular). Four pools pending now: 24+12+12+12 = 60 nodes.
+  The six queued tasks need 15 nodes (3x1 ocean + 3x4 atm), so whichever pool starts first can take all of them.
+  Pools that start later find nothing to run and sit idle until told to stop (`touch pool/DRAIN pool/EXIT`).
+- Readiness: all six tasks are on da40ad1e8; claims empty; no runs/ dirs yet; the legacy-path symlink resolves.
+  Staging is done: all six members have VERIFY=PASS (0051 and 0151 finished at 19:27 and 20:09).
