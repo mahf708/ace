@@ -153,3 +153,42 @@
   The new runs match Se50 at equal epochs, about 0.001 lower from e10, despite 0301 and the ramp in training.
   Se50 reached 0.1404 at e25, 0.1354 at e30, 0.1292 at e40 and 0.1247 at e50.
 - The noramp controls track the same curve (e4: 0.2275-0.2282 vs Se50 0.2262).
+
+## 2026-12-12 11:30: rc3 criteria under the new code; first atm gates (e1, e2)
+- rc3 tier 2 (28 members, ramp ON, torch 2.14), eval/results/rc3.md. Scored as a 1-node pool task (53-score-rc3); the CPU shared queue did not start it within 1 h.
+
+  | | new code | old (score.tsv 12-01, ramp off) |
+  |---|---|---|
+  | 1950-69 | +0.060 | |
+  | 1970-89 | -0.043 | |
+  | 1990-09 | -0.090 ± 0.014 | -0.090 |
+  | 2010-29 | +0.069 | |
+  | 2040-59 | -0.104 ± 0.012 | -0.093 |
+  | 0201 1990-09 | -0.035 | |
+  | 0201 2010-29 | +0.118 | |
+  | OHU ratio | 1.21 | 1.25 |
+  | (i) | FAIL | FAIL |
+  | (ii) | PASS | FAIL |
+  | (iii) | PASS | PASS |
+  | (iv) | PASS | PASS |
+  | score | 1.60 | 1.57 |
+
+  - Extra columns: Nino3.4 std ratio 0.76, peak period 2.7 yr (E3SM 5.6); OHU W m-2 by depth 0.44 / 0.12 / 0.04 (E3SM 0.39 / 0.10 / 0.00);
+    spurious ice 1 of 28 members (0.129 Mkm2); collapse 0.
+  - rc3 is reproduced within noise. The (ii) flip comes from OHU 1.21 vs 1.25, right at the 1.25 edge.
+- Atm gates, EMA e1 / e2 (52-atm-gates-e1e2, 60 configs rc=0; eval/results/gates-a<s>e<e>.json):
+
+  | seed | damping e1 / e2 | L6 day 1, e1 / e2 (K) | (iii) |
+  |---|---|---|---|
+  | s1 | 2.36 / 2.41 | +0.085 / +0.082 | FAIL, FAIL |
+  | s2 | 2.18 / 2.31 | +0.235 / +0.196 | FAIL, FAIL |
+  | s3 | 1.94 / 2.39 | +0.091 / +0.092 | PASS (e1), FAIL |
+  | s4 | 2.32 / 2.05 | +0.174 / +0.189 | FAIL, FAIL |
+  | s5 | 2.10 / 2.06 | +0.121 / +0.102 | FAIL, FAIL |
+
+  - atm-alone 10 yr: 0 collapse months everywhere.
+  - Compare the old E66 seeds S01-S10 at e1/e2 (old data.json gates): damping 1.69-2.39, L6 -0.013 to +0.164 (median ~0.06).
+    E66S06 (rc3's parent): e1 2.09 / +0.073, e2 2.29 / +0.074, e9 2.03 / +0.062.
+  - Damping is in the old range, at its upper end. L6 runs higher: seeds 2 and 4 reach +0.17 to +0.24, above every old seed
+    at e1/e2. The rc3 probe gives exactly the old value (+0.075), so the probe is consistent.
+    Too early to read: L6 moved with epochs in the old runs. Watch e3-e5.

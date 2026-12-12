@@ -1,0 +1,24 @@
+{
+ "tag": "a3e2",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/atm-s3/training_checkpoints/ema_ckpt_0002.tar",
+ "alone": {
+  "months": 120,
+  "collapse_months": 0,
+  "min_tau_ratio": 0.8831498685784864,
+  "min_lh_bias": -3.0472593180735217,
+  "last_t2m_bias": 0.02935819753243889
+ },
+ "probe": {
+  "days": 730,
+  "damping": 2.3852869272232056,
+  "toa": 2.384733699262142,
+  "t2m_per_k": 0.6417213082313538
+ },
+ "l6": {
+  "day1": 0.09230970935920557,
+  "day10": -0.07360234322518777,
+  "steps": 40,
+  "pass": true
+ },
+ "iii": "FAIL"
+}
