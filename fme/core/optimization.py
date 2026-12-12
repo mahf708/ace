@@ -196,6 +196,10 @@ class Optimization(OptimizationABC):
         Every rank has the same state keys, as every rank steps together.
         """
         gathered: dict[int, dict[str, Any]] = {}
+        # The gather allocates full-size buffers on the device; on cards
+        # filled by training, return the allocator's cached blocks first.
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         with gathered_parameter_shards(dst=0):
             for index, param in enumerate(self._indexed_parameters()):
                 shard = self._parameter_shards.get(param)
