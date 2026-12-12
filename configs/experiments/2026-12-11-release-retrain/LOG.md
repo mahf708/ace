@@ -126,3 +126,14 @@
 - 51-rc3-ens-tier2: all 28 members writing output, about 1.5 h in.
 - Atm epoch 2 done: val 0.2794-0.2806 (from 0.318-0.320).
 - Ocean epoch 17, best val ~0.153. Noramp controls at epochs 1-3 with val tracking the main runs.
+
+## 2026-12-12 09:50: training vs the rc3 parents; first atm gates queued
+- Atm val loss vs the rc3 atmosphere's parent E66S06, from W&B e3sm-aig/e3sm-exps-hist-v2026.10.0 run mufhvyyd.
+  Same val set (0101, 2045) and recipe:
+  - E66S06: e1 0.3201, e2 0.2810 (e9 0.2113, the epoch rc3 fine-tuned from).
+  - New seeds 1-5: e1 0.318-0.320, e2 0.279-0.281. Same curve within seed spread.
+- Ocean: Se50's per-epoch curve is not in W&B; its e50 checkpoint has best val 0.1247 and best inline-inference error 0.0643.
+  - New ocn-s1..s3 at e19: val 0.148-0.149, inference error 0.082-0.086.
+  - Not comparable at equal epochs. The inline inference here applies the ramp; Se50's did not.
+- Queued 52-atm-gates-e1e2 (60 configs: alone 10 yr, ±1 K probes, CO2 L6 for EMA e1 and e2 of all 5 seeds; 3 nodes, backfill).
+  Started 09:49 on 63017274.
