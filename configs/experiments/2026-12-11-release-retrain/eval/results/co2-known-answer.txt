@@ -1,0 +1,37 @@
+CO2 battery known answer (eval/co2.py --known-answer): old runs on CFS re-scored with this port
+
++4K Scft-B4-e3 (n=4), this port vs old (O/notes/lit-1206/sec-plus4k.md):
+  t2m_land           +0.866 [+0.856, +0.883]   old +0.87
+  t2m_ocn            +0.767 [+0.766, +0.767]   old +0.77
+  land_ocean_ratio   +1.130 [+1.117, +1.150]   old +1.13
+  t2m_glob           +0.800 [+0.796, +0.807]   old +0.80
+  UT_amp_glob        +1.408 [+1.405, +1.411]   old +1.41
+  UT_amp_trop        +1.908 [+1.898, +1.915]   old +1.91
+  dT_0               +0.291 [+0.288, +0.294]   old +0.29
+  dT0_trop           +0.197 [+0.188, +0.205]   old +0.20
+  dT0_ext            +0.336 [+0.330, +0.341]   old +0.34
+  pr_pct_per_K       +2.455 [+2.437, +2.489]   old +2.46
+  FLUT               +2.158 [+2.145, +2.179]   old +2.16
+  toa                +1.508 [+1.478, +1.533]   old +1.51
+  damping            +1.561 [+1.525, +1.584]   old +1.56
++4K Sprod-p2-3m-resA-s6-e9 (n=4), this port vs old (O/notes/lit-1206/sec-plus4k.md):
+  t2m_land           +0.866 [+0.862, +0.874]   old -
+  t2m_ocn            +0.772 [+0.770, +0.774]   old -
+  land_ocean_ratio   +1.122 [+1.117, +1.133]   old -
+  t2m_glob           +0.805 [+0.800, +0.808]   old -
+  UT_amp_glob        +1.360 [+1.351, +1.376]   old -
+  UT_amp_trop        +1.856 [+1.845, +1.863]   old -
+  dT_0               +0.282 [+0.279, +0.284]   old -
+  dT0_trop           +0.153 [+0.142, +0.167]   old -
+  dT0_ext            +0.342 [+0.336, +0.349]   old -
+  pr_pct_per_K       +2.584 [+2.567, +2.607]   old -
+  FLUT               +2.102 [+2.088, +2.113]   old -
+  toa                +1.540 [+1.511, +1.590]   old -
+  damping            +1.591 [+1.559, +1.640]   old -
+
+co2-clock hold 1990-2009 (B4e3, 1 transient + 2 held seeds), this port vs O/runs/co2-clock/REPORT.txt 1a:
+  T2m glob      E3SM +0.340 (old +0.340)  transient +0.281 (old +0.281)  held +0.212 (old +0.212)  share 0.25
+  T2m landfrac  E3SM +0.452 (old +0.452)  transient +0.365 (old +0.365)  held +0.262 (old +0.262)  share 0.28
+  T_0 global   E3SM -0.473 (old -0.474)  transient -0.275 (old -0.276)  held +0.050 (old +0.049)
+  (AIMIP mask, LANDFRAC >= 0.5 N of 60S: land E3SM +0.472, transient +0.394, held +0.275; A2 ratio 0.95; QBO SD ACE 1.08 vs E3SM 4.11)
+  E3SM piClim-histGHG fast land trend 1990-2024 (R_fast denominator): +0.048 +- 0.021 K/dec
