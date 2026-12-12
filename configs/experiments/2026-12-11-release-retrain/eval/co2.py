@@ -302,9 +302,9 @@ def aimip(hist_runs, held_runs, short=False, caches=None):
         md[f"T2m_{reg}_hist_minus_held"] = float(np.mean([r[k].mean() for r in H]) - np.mean([r[k].mean() for r in E]))
         md[f"T2m_{reg}_hist_minus_truth"] = float(np.mean([r[k].mean() for r in H]) - H[0][f"m_targ_Tat2m_{reg}"].mean())
     for v in ("T_0", "T_2", "T_6"):
-        g = lambda reds: np.mean([_band(r["lat"], r[f"zg_{v}"], -90, 90).mean() for r in reds])  # noqa: E731
+        g = lambda reds: np.mean([np.nanmean(_band(r["lat"], r[f"zg_{v}"], -90, 90)) for r in reds])  # noqa: E731  (last month may be empty)
         md[f"{v}_hist_minus_held"] = float(g(H) - g(E))
-        md[f"{v}_hist_minus_truth"] = float(g(H) - _band(H[0]["lat"], H[0][f"zt_{v}"], -90, 90).mean())
+        md[f"{v}_hist_minus_truth"] = float(g(H) - np.nanmean(_band(H[0]["lat"], H[0][f"zt_{v}"], -90, 90)))
     out["mean_diff"] = md
     del R
     for wn, (y0, y1) in wins.items():
