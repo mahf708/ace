@@ -58,10 +58,17 @@ with open(f"{EVAL}/selection.yaml") as _f:
 
 
 # ---------------------------------------------------------------------------------------------- checkpoints / systems
+# Old-campaign atmosphere checkpoints kept on CFS, usable as references (token -> path).
+OLD_ATM = {"E66S06e9": "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/atm-S-prod-p2-3m-resA-s6/"
+                       "training_checkpoints/ema_ckpt_0009.tar"}
+
+
 def atm_ckpt(tok: str) -> str:
-    """'rc3' or '<seed>e<epoch>'."""
+    """'rc3', '<seed>e<epoch>', or an OLD_ATM token (e.g. 'E66S06e9')."""
     if tok == "rc3":
         return f"{RC3}/checkpoints/atmosphere.tar"
+    if tok in OLD_ATM:
+        return OLD_ATM[tok]
     m = re.fullmatch(r"(\d+)e(\d+)", tok)
     if not m:
         raise ValueError(f"atmosphere token {tok!r}: want rc3 or <seed>e<epoch>")

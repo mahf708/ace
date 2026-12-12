@@ -41,7 +41,8 @@ def atm_alone(ckpt: str, years: float, t0: str = GATE_START) -> dict:
             "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ALONE_NAMES)}}
 
 
-def atm_gates(tok: str, only: set, years: float, days: float | None, cd: str, rd: str) -> list[str]:
+def atm_gates(tok: str, only: set, years: float, days: float | None, cd: str, rd: str,
+              l6_seeds: tuple = (1,)) -> list[str]:
     ckpt, tag, out = C.atm_ckpt(tok), f"a{tok}", []
     if "alone" in only:
         out.append(C.write_config(f"gate-{tag}-alone-10y", atm_alone(ckpt, years),
@@ -57,14 +58,18 @@ def atm_gates(tok: str, only: set, years: float, days: float | None, cd: str, rd
             out.append(C.write_config(f"sstprobe-{tag}-{p}", c, f"make_gates.py atm {tok}: fixed-SST probe {dk:+g} K, "
                                       f"{c['n_forward_steps']} steps, seed 950", cd, rd))
     if "l6" in only:
-        for arm, scale in (("co2x1.0", 1.0), ("co2x1.2", 1.2)):
-            c = atm_alone(ckpt, 1.0, L6_START)
-            c["n_forward_steps"] = int(round((days or 10) * C.ATM_STEPS_PER_DAY))
-            c["seed"] = 1  # the same noise in both arms: differences are the CO2 response
-            c["loader"]["dataset"]["base"]["overwrite"]["multiply_scalar"]["global_mean_co2"] = scale
-            c["data_writer"] = {"save_prediction_files": True, "save_monthly_files": False, "names": ["Tat2m", "TS"]}
-            out.append(C.write_config(f"l6-{tag}-{arm}", c, f"make_gates.py atm {tok}: CO2 probe L6 {arm}, "
-                                      f"{c['n_forward_steps']} steps from {L6_START}, seed 1", cd, rd))
+        # Seed 1 is the gate. Extra seeds (--l6-seeds) measure the noise spread of L6: l6-<tag>n<seed>-<arm>.
+        for seed in l6_seeds:
+            name = tag if seed == 1 else f"{tag}n{seed}"
+            for arm, scale in (("co2x1.0", 1.0), ("co2x1.2", 1.2)):
+                c = atm_alone(ckpt, 1.0, L6_START)
+                c["n_forward_steps"] = int(round((days or 10) * C.ATM_STEPS_PER_DAY))
+                c["seed"] = seed  # the same noise in both arms: differences are the CO2 response
+                c["loader"]["dataset"]["base"]["overwrite"]["multiply_scalar"]["global_mean_co2"] = scale
+                c["data_writer"] = {"save_prediction_files": True, "save_monthly_files": False,
+                                    "names": ["Tat2m", "TS"]}
+                out.append(C.write_config(f"l6-{name}-{arm}", c, f"make_gates.py atm {tok}: CO2 probe L6 {arm}, "
+                                          f"{c['n_forward_steps']} steps from {L6_START}, seed {seed}", cd, rd))
     return out
 
 
@@ -92,11 +97,13 @@ def main(argv=None) -> list[str]:
     ap.add_argument("--days", type=float, default=None, help="probe/L6 length in days (default 730 / 10)")
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
+    ap.add_argument("--l6-seeds", default="1", help="comma list of L6 noise seeds (1 = the gate itself)")
     a = ap.parse_args(argv)
     out = []
     for t in a.tok:
         if a.kind == "atm":
-            out += atm_gates(t, set(a.only.split(",")), a.years, a.days, a.configs_dir, a.runs_dir)
+            out += atm_gates(t, set(a.only.split(",")), a.years, a.days, a.configs_dir, a.runs_dir,
+                             tuple(int(x) for x in a.l6_seeds.split(",")))
         elif a.kind == "ocn":
             out += ocn_gate(t, a.years, a.configs_dir, a.runs_dir)
         else:

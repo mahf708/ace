@@ -25,6 +25,7 @@ Old sources, same formulas:
 """
 import argparse
 import glob
+import re
 import json
 import os
 import sys
@@ -153,6 +154,12 @@ def atm(tok: str, runs: str, short: bool) -> dict:
     q = l6(tag, runs)
     if q:
         out["l6"] = q
+    # extra L6 noise seeds (make_gates.py --l6-seeds): l6-<tag>n<seed>-*
+    seeds = sorted({int(m[1]) for d in glob.glob(f"{runs}/l6-{tag}n*-co2x1.2")
+                    if (m := re.search(rf"l6-{re.escape(tag)}n(\d+)-co2x1.2$", d))})
+    d1 = ([q["day1"]] if q else []) + [r["day1"] for k in seeds if (r := l6(f"{tag}n{k}", runs))]
+    if len(d1) > 1:
+        out["l6_seeds"] = {"n": len(d1), "day1": d1, "mean": float(np.mean(d1)), "sd": float(np.std(d1, ddof=1))}
     dmp, d1 = out.get("probe", {}).get("damping"), out.get("l6", {}).get("day1")
     if dmp is not None and d1 is not None and not out["probe"].get("short"):
         out["iii"] = "PASS" if abs(d1) <= L6_THRESHOLD and DAMPING_BAND[0] <= dmp <= DAMPING_BAND[1] else "FAIL"
@@ -307,7 +314,9 @@ def line(res: dict) -> str:
                 f"{al.get('min_tau_ratio', float('nan')):.2f} | damping {pr.get('damping', float('nan')):.2f} "
                 f"({pr.get('days', '-')} d) toa {pr.get('toa', float('nan')):.2f} | L6 day1 "
                 f"{l.get('day1', float('nan')):+.3f} K day{l.get('steps', 0) // 4} {l.get('day10', float('nan')):+.3f} K"
-                f" | (iii) {res.get('iii', '-')}")
+                f" | (iii) {res.get('iii', '-')}"
+                + (f" | L6 day1 over {res['l6_seeds']['n']} seeds {res['l6_seeds']['mean']:+.3f} "
+                   f"sd {res['l6_seeds']['sd']:.3f}" if "l6_seeds" in res else ""))
     if t.startswith("cpl-"):
         return (f"{t:28s} yrs {res.get('years', 0)} SST bias last {res.get('sst_bias_last', float('nan')):+.2f} "
                 f"rmse {res.get('sst_rmse_mean', float('nan')):.2f} G3 {res.get('g3_mean', float('nan')):+.1f} "
