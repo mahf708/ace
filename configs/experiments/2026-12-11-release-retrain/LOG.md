@@ -43,3 +43,10 @@
 - Atm configs have `inference: []` (inherited from the release config), so there's no inline inference score and best_inference_error stays inf.
   The gates are scored separately afterwards.
 - Ocean: epoch 8 of 50, best val about 0.188 for all three seeds.
+
+## 2026-12-12 04:15 — stopped idle pool 63054853
+- 63054853 (12 nodes) started 03:15 with nothing to run: all 8 tasks were already claimed. It sat idle for 1 h, so I gave it a per-pool DRAIN+EXIT.
+  It exited cleanly at 04:15 after 59 min.
+- 63054854 (12 nodes) is still pending. It's the only pool left to resume the atm runs if they hit the 48 h walltime (~Dec 13 22:00).
+  If it starts early it will be idle as well.
+- Ocean at epoch 10 (best val ~0.177); atm in epoch 2.
