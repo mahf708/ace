@@ -221,3 +221,9 @@
 - Old E66 S01-S10 at e3: damping 1.43-2.36 (same spread as ours), L6 day1 0.005-0.110, median ~0.07. Ours are 0.075-0.189, median 0.122. So L6 day1 is ~+0.05 K above the old seeds at e1, e2 and e3. The scorer reproduces rc3's +0.075, so the difference is in training. Under investigation.
 - Queued 57-ocn-gates-e10e20 (ocean-alone 10 yr: ocn-s1..3 e10/e20, noramp s1..3 e10; 3 nodes). These were overdue under EVAL-PLAN §5.
 - rc3 S2D sets are running: 55 on 63054854, 56 on 63072727.
+
+## 2026-12-12 13:55 — L6 diagnosis; seed sweep queued
+- A subagent compared the new atm training against E66S06: the stepper config, normalization (incl. CO2), dataset_info and history in the checkpoints are identical. The gate configs and EMA use match too.
+- The only data difference is the 0301 member. Old: the scratch 0301 (git 29e99ad251), 0.13-0.39 K colder in global TS than 0101/0201. New: CFS 0301c (git 0603a967ef), within -0.16..+0.10 K of them.
+- Hypothesis (unproven): with three members of similar climate at identical CO2, CO2 becomes a cleaner "clock" signal, so the network leans on it more and L6 rises. Seed noise could also explain part of it.
+- Queued 58-l6-seed-sweep (4 nodes): L6 with noise seeds 2-8 for a1..a5e3, rc3, E66S06e9, plus seed 1 for E66S06e9. It tells noise from shift.
