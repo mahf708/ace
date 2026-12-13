@@ -56,6 +56,7 @@ def _get_sampler(
     dataset: DatasetABC,
     sample_with_replacement_dataset_size: int | None,
     train: bool,
+    without_repeats: bool = False,
 ) -> torch.utils.data.Sampler:
     dist = Distributed.get_instance()
     if sample_with_replacement_dataset_size is not None:
@@ -64,6 +65,7 @@ def _get_sampler(
         sampler: torch.utils.data.Sampler = dist.get_replacement_sampler(
             len(dataset),
             sample_with_replacement_dataset_size,
+            without_repeats=without_repeats,
         )
     else:
         sampler = dist.get_sampler(dataset, shuffle=train)
@@ -110,7 +112,12 @@ def get_gridded_data(
 
     dist = Distributed.get_instance()
 
-    sampler = _get_sampler(dataset, config.sample_with_replacement, train)
+    sampler = _get_sampler(
+        dataset,
+        config.sample_with_replacement,
+        train,
+        without_repeats=config.sample_without_repeats,
+    )
 
     if _force_forkserver or (config.zarr_engine_used and config.num_data_workers > 0):
         # GCSFS and S3FS are not fork-safe, so we need to use forkserver

@@ -306,7 +306,7 @@ class Distributed:
         )
 
     def get_replacement_sampler(
-        self, dataset_size: int, total_num_samples: int
+        self, dataset_size: int, total_num_samples: int, without_repeats: bool = False
     ) -> DataParallelReplacementSampler:
         """
         Sampler that draws ``total_num_samples`` with replacement per epoch,
@@ -319,6 +319,7 @@ class Distributed:
             num_replicas=self._distributed.total_data_parallel_ranks,
             rank=self._distributed.data_parallel_rank,
             seed=self._seed,
+            without_repeats=without_repeats,
         )
 
     def local_batch_size(self, batch_size: int) -> int:
