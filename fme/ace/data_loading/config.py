@@ -36,6 +36,9 @@ class DataLoaderConfig:
         sample_with_replacement: If provided, the dataset will be
             sampled randomly with replacement to the given size each period,
             instead of retrieving each sample once (either shuffled or not).
+        sample_without_repeats: With sample_with_replacement, draw each period's
+            samples from shuffled passes over the dataset that continue from
+            period to period, so no sample repeats before all have been used.
         time_buffer: How many more continuous timesteps to load in memory than the
             required number of timesteps for a single batch. Setting this to greater
             than 0 should improve data loading performance, however, it also decreases
@@ -78,6 +81,7 @@ class DataLoaderConfig:
         default_factory=lambda: AugmentationConfig()
     )
     sample_with_replacement: int | None = None
+    sample_without_repeats: bool = False
     time_buffer: int = 0
     time_buffer_pool_size: int = 1
 
@@ -103,6 +107,11 @@ class DataLoaderConfig:
         return self.dataset.available_labels
 
     def __post_init__(self):
+        if self.sample_without_repeats and self.sample_with_replacement is None:
+            raise ValueError(
+                "sample_without_repeats needs sample_with_replacement (the number "
+                "of samples per period)."
+            )
         dist = Distributed.get_instance()
         if self.batch_size % dist.total_data_parallel_ranks != 0:
             raise ValueError(
