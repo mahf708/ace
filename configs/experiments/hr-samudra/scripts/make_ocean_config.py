@@ -172,6 +172,12 @@ def main():
         "channel loss weights of the LR release ocean (ocn-prod-stoch-2m), in place of "
         "the dynamic channel weights",
     )
+    p.add_argument(
+        "--widths",
+        default="280,380,480,520",
+        help="channel widths of the four levels (Samudra 2's by default); the "
+        "stochastic ensemble needs narrower ones to fit 40 GB cards at 0.25 deg",
+    )
     p.add_argument("--batch-size", type=int, default=4, help="one sample per GPU")
     args = p.parse_args()
     meta = json.loads((args.prepared / "segments.json").read_text())
@@ -280,7 +286,7 @@ def main():
                     "builder": {
                         "type": "Samudra",
                         "config": {
-                            "ch_width": [280, 380, 480, 520],
+                            "ch_width": [int(w) for w in args.widths.split(",")],
                             "dilation": [1, 2, 4, 8],
                             "n_layers": [1, 1, 1, 1],
                             "norm": "instance",
