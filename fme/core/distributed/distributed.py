@@ -290,34 +290,107 @@ class Distributed:
         if self.has_spatial_parallelism:
             raise SpatialParallelismNotImplemented(msg)
 
+    # ---- ensemble parallelism -------------------------------------------------
+    @property
+    def ensemble_parallel_size(self) -> int:
+        """Ranks that share one training sample, each running one ensemble member
+        (``FME_ENSEMBLE_PARALLEL``, default 1). Consecutive ranks form a group;
+        their training samplers give them the same samples, and the stepper
+        gathers the members to compute the ensemble loss (see
+        ``SingleModuleStepper._accumulate_loss``).
+        """
+        size = int(os.environ.get("FME_ENSEMBLE_PARALLEL", "1"))
+        if size < 1:
+            raise ValueError(f"FME_ENSEMBLE_PARALLEL must be >= 1, got {size}")
+        if size > 1:
+            self.require_no_spatial_parallelism(
+                "ensemble parallelism is not supported with spatial parallelism"
+            )
+            if self.total_data_parallel_ranks % size != 0:
+                raise ValueError(
+                    f"FME_ENSEMBLE_PARALLEL={size} must divide the "
+                    f"{self.total_data_parallel_ranks} data-parallel ranks"
+                )
+        return size
+
+    @property
+    def ensemble_member_rank(self) -> int:
+        """Which member of its ensemble group this rank runs."""
+        return self.data_parallel_rank % self.ensemble_parallel_size
+
+    def _ensemble_group(self) -> "torch.distributed.ProcessGroup | None":
+        size = self.ensemble_parallel_size
+        if size == 1:
+            return None
+        if getattr(self, "_ensemble_groups", None) is None:
+            # collective: every rank creates every group, in the same order
+            world = torch.distributed.get_world_size()
+            self._ensemble_groups = [
+                torch.distributed.new_group(list(range(start, start + size)))
+                for start in range(0, world, size)
+            ]
+        return self._ensemble_groups[self.rank // size]
+
+    def gather_ensemble(self, tensor: torch.Tensor) -> torch.Tensor:
+        """Concatenate the ensemble group's members along dimension 1.
+
+        Only this rank's member keeps its autograd graph; the others are
+        constants, so each rank's backward pass gives the gradient through its
+        own member, and the group's gradients sum to the full-ensemble gradient.
+        """
+        group = self._ensemble_group()
+        if group is None:
+            return tensor
+        parts = [torch.empty_like(tensor) for _ in range(self.ensemble_parallel_size)]
+        torch.distributed.all_gather(parts, tensor.detach().contiguous(), group=group)
+        parts[self.ensemble_member_rank] = tensor
+        return torch.cat(parts, dim=1)
+
+    def _sampler_replicas(self, paired: bool) -> tuple[int, int]:
+        size = self.ensemble_parallel_size if paired else 1
+        return (
+            self.total_data_parallel_ranks // size,
+            self.data_parallel_rank // size,
+        )
+
     def get_sampler(
         self,
         dataset: torch.utils.data.Dataset,
         shuffle: bool,
         drop_last: bool = False,
+        ensemble_paired: bool = False,
     ) -> torch.utils.data.Sampler:
+        """``ensemble_paired``: ranks of one ensemble group get the same samples."""
+        num_replicas, rank = self._sampler_replicas(ensemble_paired)
         return torch.utils.data.DistributedSampler(
             dataset,
             shuffle=shuffle,
-            num_replicas=self._distributed.total_data_parallel_ranks,
-            rank=self._distributed.data_parallel_rank,
+            num_replicas=num_replicas,
+            rank=rank,
             seed=self._seed,
             drop_last=drop_last,
         )
 
     def get_replacement_sampler(
-        self, dataset_size: int, total_num_samples: int, without_repeats: bool = False
+        self,
+        dataset_size: int,
+        total_num_samples: int,
+        without_repeats: bool = False,
+        ensemble_paired: bool = False,
     ) -> DataParallelReplacementSampler:
         """
         Sampler that draws ``total_num_samples`` with replacement per epoch,
         split across data-parallel ranks so that each rank draws different
         samples.
         """
+        num_replicas, rank = self._sampler_replicas(ensemble_paired)
         return DataParallelReplacementSampler(
             dataset_size=dataset_size,
-            total_num_samples=total_num_samples,
-            num_replicas=self._distributed.total_data_parallel_ranks,
-            rank=self._distributed.data_parallel_rank,
+            total_num_samples=total_num_samples
+            * num_replicas
+            // self.total_data_parallel_ranks,
+            num_replicas=num_replicas,
+            rank=rank,
             seed=self._seed,
             without_repeats=without_repeats,
         )
