@@ -274,3 +274,8 @@
 - atm e4 gates (damping / L6 d1): s1 2.36/+0.114, s2 1.96/+0.166, s3 2.12/+0.058 PASS (iii), s4 1.82/+0.120, s5 1.00/+0.078 with 1 collapse month (tau ratio 0.60).
   - L6 at e4 vs old E66 e4 range 0.015-0.107: s1, s2, s4 above; s3, s5 inside. s5 damping falling.
 - Held-out rc3 S2D done (134/134); queued 53-score-s2d-rc3-oos (1 node) and 57-ocn-gates-nr-e20 (1 node).
+
+## 2026-12-12 20:10 — per-epoch tracking added
+- EVAL-PLAN amendment: every atm epoch gets the CO2 core set (make_co2.py --core) and a coupled 10-yr screen with the rc3 ocean; full CO2 battery at e6 and e10.
+- Queued 59-co2core-e4 (260 configs, 4 nodes) and 59-cpl-screen-e1e4 (20 coupled screens a1-5 x e1-4 with orc3, 3 nodes).
+- eval/.gitignore now excludes restore/old-runs (26 GB): a `git add eval/` had started indexing it.

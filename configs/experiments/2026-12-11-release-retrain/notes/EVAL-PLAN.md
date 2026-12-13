@@ -54,3 +54,8 @@ If no pair meets the bar, rc3 stays the release and the retrain is reported as a
 ## Amendments
 
 - 2026-12-12, sign-off (user): the plan and the §3 bar are approved as written. Near misses are judged holistically, not mechanically. When a call is close (for example, an ACC Δ just under −0.02 or a damping value just outside 1.8-2.2), we weigh all the evidence with an open mind instead of failing it on one number. Every such judgment is logged with its reasons.
+- 2026-12-12 20:10, per-epoch tracking (user: "track other metrics per epoch"). For every atm epoch, in addition to the A1 gates:
+  - (a) the CO2 core set `make_co2.py <s>e<E> --core`: step x1.2/x2/x4 + SST+1 K, +4 K, ERF x1/x1.25; ~7 GPU-h per atmosphere;
+  - (b) a coupled 10-yr screen with the rc3 ocean, `make_gates.py cpl a<s>e<E>-orc3`: SST bias, RMSE, ENSO, ice.
+  - The full CO2 battery (adds AIMIP 1990-2029 and ERF x0.5-x4) runs at e6 and e10.
+  - These are tracking metrics, not gates. They feed the holistic judgment at stage B.
