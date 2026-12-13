@@ -121,6 +121,8 @@ def erf(tok, cd, rd, smoke):
         for tag, k in ERF_K.items():
             if smoke and tag not in ("x1", "x1p25", "x4"):
                 continue
+            if ERF_ARMS and tag not in ERF_ARMS:
+                continue
             c = {"n_forward_steps": int(round(years * 365 * C.ATM_STEPS_PER_DAY)), "forward_steps_in_memory": 20,
                  "checkpoint_path": C.atm_ckpt(tok), "logging": dict(C.LOGGING), "loader": pic_loader(),
                  "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ERF_NAMES)},
@@ -150,6 +152,10 @@ def p4k(tok, cd, rd, smoke):
     return out
 
 
+ERF_ARMS: tuple = ()  # --erf-arms: restrict the ERF multipliers (empty = all)
+# Per-epoch core set (EVAL-PLAN amendment 2026-12-12): the cheap tests, ERF only at x1 and x1.25 (~7 GPU-h per atmosphere).
+CORE = {"only": "erf,p4k,step", "erf_arms": "x1,x1p25"}
+
 TESTS = {"aimip": aimip, "erf": erf, "p4k": p4k, "step": step}  # longest first: list order = pool order
 
 
@@ -158,9 +164,15 @@ def main(argv=None) -> list[str]:
     ap.add_argument("tok", nargs="+")
     ap.add_argument("--only", default=",".join(TESTS))
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--erf-arms", default="", help="comma list of ERF arms, e.g. x1,x1p25 (default all)")
+    ap.add_argument("--core", action="store_true", help="the per-epoch core set: --only erf,p4k,step --erf-arms x1,x1p25")
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
     a = ap.parse_args(argv)
+    global ERF_ARMS
+    if a.core:
+        a.only, a.erf_arms = CORE["only"], CORE["erf_arms"]
+    ERF_ARMS = tuple(x for x in a.erf_arms.split(",") if x)
     only = a.only.split(",")
     out = []
     for name, fn in TESTS.items():
