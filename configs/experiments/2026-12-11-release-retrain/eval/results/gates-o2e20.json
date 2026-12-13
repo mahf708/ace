@@ -1,0 +1,13 @@
+{
+ "tag": "o2e20",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-s2/training_checkpoints/ema_ckpt_0020.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-o2e20-alone-10y",
+ "years": 10,
+ "share_all": 236.9074197572055,
+ "share_y1_5": 87.37643250799255,
+ "share_y6_10": 97.31622958718653,
+ "bias_by_decade": [
+  0.042236328125
+ ],
+ "bias": 0.042236328125
+}

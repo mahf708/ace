@@ -1,0 +1,13 @@
+{
+ "tag": "onr3e10",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-noramp-s3/training_checkpoints/ema_ckpt_0010.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-onr3e10-alone-10y",
+ "years": 10,
+ "share_all": 258.0040012759151,
+ "share_y1_5": 93.5351237860468,
+ "share_y6_10": -16.759336281286235,
+ "bias_by_decade": [
+  0.11104736477136612
+ ],
+ "bias": 0.11104736477136612
+}
