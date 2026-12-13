@@ -346,3 +346,4 @@
   - Coupled e6 (RMSE / Nino3.4 SD ratio / spurious ice): a1 1.097 FAIL (RMSE only; second epoch just over rc3+0.05) / 0.56 / 0; a2 0.956 PASS / 0.48; a3 1.010 PASS / 0.80 (first new-seed screen at rc3's 0.79); a4 0.995 PASS / 0.51 (first pass since e1); a5 3.49 FAIL (9 collapse months, ice 6.4).
   - Mini-S2D e6, paired d vs rc3 (lower90): a1 +0.008 (-0.046), a2 +0.026 (-0.022), a3 -0.036 (-0.091), a4 -0.050 (-0.133), a5 -0.490.
   - Still running: 54-atm-gates-e6, 59-co2-e6 (full battery).
+- 12-13 04:14 check-in. Pool 63099750 (12 nodes) STARTED 03:44; 63099749 (24) still pending. A1 e6 (damping / L6 d1): a1 2.12/.115, a2 1.98/.139, a3 2.05/.060 (iii) PASS, a4 1.95/.100 (fails L6 by a hair), a5 0.88/.082 (9 collapse months). 59-co2-e6 still running. ocn-s e52, noramp e35-38; atm e7 in progress. No errors. Idle: 9/4/9/6/12/12 nodes.
