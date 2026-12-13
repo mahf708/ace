@@ -1,0 +1,14 @@
+{
+ "tag": "o1e30-r",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-s1/training_checkpoints/ema_ckpt_0030.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-o1e30-alone-10y-r",
+ "inference_settings": "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+ "years": 10,
+ "share_all": 466.5110614977864,
+ "share_y1_5": 82.90613244670692,
+ "share_y6_10": 137.63845716045893,
+ "bias_by_decade": [
+  0.089813232421875
+ ],
+ "bias": 0.089813232421875
+}

@@ -317,3 +317,8 @@
 - S2D: bar3 statistics are reported (JSON + md). G3 now reads the 1990 start (0.760, was 0.968 from 0201).
 - rc3 vs the old no-ramp set: d -0.020, lower90 -0.052, P 0.49, so neither rule holds. The reference matters: candidates are compared to rc3 re-measured under this code, as registered.
 - co2.py: S_X labelled (old RR1 constant), S_X' scaled by ERF, hist-held reported directly, x1.25 LW share and land/ERF, sst1 ocean-air and d46-60 rows, ERF SEs. The a5e3 x1.25 ERF disagrees between seeds (-1.60 ± 3.31): its ERF numbers are not meaningful.
+- 12-12 22:20 check-in.
+  - Ocean-alone gates re-run with the release override (`-r`, ramp [2,8], noise 1.0), SST bias K: orc3 +0.03; o1 e10/20/30 -0.04/+0.14/+0.09; o2 +0.09/+0.01/+0.07; o3 +0.25/+0.04/+0.00; onr1 e10/20 +0.06/+0.07; onr2 +0.05/+0.05; onr3 -0.03/+0.13. Same checkpoint shifts up to 0.09 K between legacy and -r runs: one 10-yr A2 run is noise at this level; A2 is a sanity screen, not a ranking.
+  - Coupled 10-yr screens vs rc3 ocean (stage C), SST RMSE / Nino3.4 SD ratio: rc3 PASS 1.021/0.79. a1 e1-e4 PASS 0.96-1.02, Nino 0.24-0.59. a2 e1 PASS, e2 FAIL (spurious ice 0.129), e3 FAIL (ice 0.73, RMSE 1.29), e4 PASS 1.023/0.72. a3 e1 FAIL (RMSE 1.12, bias +0.55), e2-e4 PASS 0.97-0.99, Nino 0.36-0.48. ENSO amplitude is the weak spot so far: every new-seed screen is below rc3's 0.79. a4/a5 e1-e4 still running.
+  - Training: atm s1/s2/s4/s5 at e5, s3 at e4. ocn-s1..s3 at e40, noramp at e24-26. Queued 57-ocn-gates-e40 (-r).
+  - Pools 63099749 (24) and 63099750 (12) still pending.

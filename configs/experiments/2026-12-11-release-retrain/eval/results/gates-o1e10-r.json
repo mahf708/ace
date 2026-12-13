@@ -1,0 +1,14 @@
+{
+ "tag": "o1e10-r",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-s1/training_checkpoints/ema_ckpt_0010.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-o1e10-alone-10y-r",
+ "inference_settings": "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+ "years": 10,
+ "share_all": -30.253124184469872,
+ "share_y1_5": 46.92502843133231,
+ "share_y6_10": 66.49883980564756,
+ "bias_by_decade": [
+  -0.03920593112707138
+ ],
+ "bias": -0.03920593112707138
+}

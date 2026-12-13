@@ -1,0 +1,14 @@
+{
+ "tag": "onr2e10-r",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-noramp-s2/training_checkpoints/ema_ckpt_0010.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-onr2e10-alone-10y-r",
+ "inference_settings": "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+ "years": 10,
+ "share_all": 376.06483226542986,
+ "share_y1_5": 95.66967019488905,
+ "share_y6_10": 117.16649883982997,
+ "bias_by_decade": [
+  0.05391235277056694
+ ],
+ "bias": 0.05391235277056694
+}
