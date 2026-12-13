@@ -59,6 +59,8 @@ def _get_sampler(
     without_repeats: bool = False,
 ) -> torch.utils.data.Sampler:
     dist = Distributed.get_instance()
+    # under ensemble parallelism the ranks of a group train on the same samples
+    paired = train and dist.ensemble_parallel_size > 1
     if sample_with_replacement_dataset_size is not None:
         # Spatial co-ranks share the data-parallel rank and the seed, so they
         # draw the same samples (test_replacement_sampler_spatial_coranks).
@@ -66,9 +68,10 @@ def _get_sampler(
             len(dataset),
             sample_with_replacement_dataset_size,
             without_repeats=without_repeats,
+            ensemble_paired=paired,
         )
     else:
-        sampler = dist.get_sampler(dataset, shuffle=train)
+        sampler = dist.get_sampler(dataset, shuffle=train, ensemble_paired=paired)
     return sampler
 
 

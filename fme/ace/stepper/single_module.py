@@ -42,6 +42,7 @@ from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.dataset.schedule import IntSchedule
 from fme.core.dataset.utils import encode_timestep
 from fme.core.dataset_info import DatasetInfo, MissingDatasetInfo
+from fme.core.distributed import Distributed
 from fme.core.distributed.parameter_sharding import gathered_parameter_shards
 from fme.core.ema import load_ema_params_if_available
 from fme.core.generics.inference import PredictFunction
@@ -1963,6 +1964,7 @@ class TrainStepper(
             self._stepper.build_corrector_loss(config.corrector_loss),
         )
         self._channel_weights: DynamicChannelWeights | None = None
+        self._member_generator: torch.Generator | None = None
         if config.dynamic_channel_weights is not None:
             self._channel_weights = config.dynamic_channel_weights.build(
                 self._stepper.loss_names
@@ -2027,6 +2029,11 @@ class TrainStepper(
         if torch.any(regularizer_loss > 0):
             optimization.accumulate_loss(regularizer_loss)
         metrics["loss"] = optimization.get_accumulated_loss().detach()
+        if self._training and Distributed.get_instance().ensemble_parallel_size > 1:
+            # undo the gradient-sync scaling of _step_loop for the logged loss
+            metrics["loss"] = (
+                metrics["loss"] / Distributed.get_instance().ensemble_parallel_size
+            )
         optimization.step_weights()
         if self._training and self._channel_weights is not None:
             assert self._first_step_losses is not None
@@ -2068,6 +2075,17 @@ class TrainStepper(
             data.get_start(self._prognostic_names, self.n_ic_timesteps), data
         )
         n_ensemble = self._config.n_ensemble
+        dist = Distributed.get_instance()
+        ensemble_parallel = self._training and dist.ensemble_parallel_size > 1
+        generator = None
+        if ensemble_parallel:
+            if dist.ensemble_parallel_size != n_ensemble:
+                raise ValueError(
+                    f"FME_ENSEMBLE_PARALLEL={dist.ensemble_parallel_size} must "
+                    f"equal stepper_training.n_ensemble={n_ensemble}"
+                )
+            n_ensemble = 1  # this rank's member; the group gathers the rest
+            generator = self._ensemble_member_generator(dist)
         input_batch_data = input_data.as_batch_data()
         if input_batch_data.labels != data.labels:
             raise ValueError(
@@ -2076,26 +2094,65 @@ class TrainStepper(
             )
         input_ensemble_data = input_data.as_batch_data().broadcast_ensemble(n_ensemble)
         forcing_ensemble_data = data.broadcast_ensemble(n_ensemble)
-        input_forcing_scale = None
-        if self._training and len(self._config.forcing_jitter) > 0:
-            input_forcing_scale = draw_forcing_scale(
-                self._config.forcing_jitter, data.time.sizes["sample"], n_ensemble
-            )
-        output_generator = self._stepper.predict_generator(
-            input_ensemble_data.data,
-            forcing_ensemble_data.data,
-            n_forward_steps,
-            optimization,
-            labels=input_ensemble_data.labels,
-            data_mask=forcing_ensemble_data.data_mask,
-            stepper_state=input_ensemble_data.stepper_state,
-            input_forcing_scale=input_forcing_scale,
-        )
         loss_target = (
             self._stepper.prescribe_target_sst(target_data.data)
             if self._config.prescribe_sst_in_loss_target
             else target_data.data
         )
+        with use_generator(generator):
+            input_forcing_scale = None
+            if self._training and len(self._config.forcing_jitter) > 0:
+                input_forcing_scale = draw_forcing_scale(
+                    self._config.forcing_jitter, data.time.sizes["sample"], n_ensemble
+                )
+            output_generator = self._stepper.predict_generator(
+                input_ensemble_data.data,
+                forcing_ensemble_data.data,
+                n_forward_steps,
+                optimization,
+                labels=input_ensemble_data.labels,
+                data_mask=forcing_ensemble_data.data_mask,
+                stepper_state=input_ensemble_data.stepper_state,
+                input_forcing_scale=input_forcing_scale,
+            )
+            return self._step_loop(
+                output_generator,
+                loss_target,
+                data,
+                optimization,
+                metrics,
+                n_forward_steps,
+                n_loss_steps,
+                n_ensemble,
+                ensemble_parallel,
+            )
+
+    def _ensemble_member_generator(self, dist: Distributed) -> torch.Generator:
+        """A noise generator of this rank's own: the ranks of an ensemble group
+        share the seed, so their members would otherwise be identical.
+        """
+        if self._member_generator is None:
+            self._member_generator = torch.Generator()
+            self._member_generator.manual_seed(
+                dist.get_seed()
+                + 7919 * (dist.ensemble_member_rank + 1)
+                + 104729 * (dist.data_parallel_rank // dist.ensemble_parallel_size)
+            )
+        return self._member_generator
+
+    def _step_loop(
+        self,
+        output_generator,
+        loss_target: TensorMapping,
+        data: BatchData,
+        optimization: OptimizationABC,
+        metrics: dict[str, float],
+        n_forward_steps: int,
+        n_loss_steps: int,
+        n_ensemble: int,
+        ensemble_parallel: bool,
+    ) -> tuple[list[EnsembleTensorDict], dict[str, ChannelLossInfo] | None]:
+        dist = Distributed.get_instance()
         output_list: list[EnsembleTensorDict] = []
         output_iterator = iter(output_generator)
         weighted_sums: dict[str, torch.Tensor] = {}
@@ -2122,8 +2179,15 @@ class TrainStepper(
                 target_step = add_ensemble_dim(
                     {k: v.select(self.TIME_DIM, step) for k, v in loss_target.items()}
                 )
+                loss_gen, loss_deltas = gen_step, deltas
+                if ensemble_parallel:
+                    # the full ensemble, with only this rank's member differentiable
+                    loss_gen = {k: dist.gather_ensemble(v) for k, v in gen_step.items()}
+                    loss_deltas = {
+                        k: dist.gather_ensemble(v) for k, v in deltas.items()
+                    }
                 step_total_loss = self._accumulate_step_loss(
-                    gen_step=gen_step,
+                    gen_step=loss_gen,
                     target_step=target_step,
                     step=step,
                     data_mask=data.data_mask,
@@ -2131,9 +2195,13 @@ class TrainStepper(
                     metrics=metrics,
                     weighted_sums=weighted_sums,
                     total_counts=total_counts,
-                    deltas=deltas,
+                    deltas=loss_deltas,
                 )
             if optimize_step:
+                if ensemble_parallel:
+                    # data-parallel gradient sync averages over every rank; the
+                    # group's members must be summed, not averaged
+                    step_total_loss = step_total_loss * dist.ensemble_parallel_size
                 optimization.accumulate_loss(step_total_loss)
         return output_list, _finalize_per_channel_losses(weighted_sums, total_counts)
 
