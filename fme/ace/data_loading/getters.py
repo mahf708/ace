@@ -59,11 +59,8 @@ def _get_sampler(
 ) -> torch.utils.data.Sampler:
     dist = Distributed.get_instance()
     if sample_with_replacement_dataset_size is not None:
-        dist.require_no_spatial_parallelism(
-            "sample_with_replacement is not supported with spatial "
-            "parallelism. Spatial co-ranks would draw different samples, "
-            "producing corrupted data after scatter_spatial reassembly."
-        )
+        # Spatial co-ranks share the data-parallel rank and the seed, so they
+        # draw the same samples (test_replacement_sampler_spatial_coranks).
         sampler: torch.utils.data.Sampler = dist.get_replacement_sampler(
             len(dataset),
             sample_with_replacement_dataset_size,

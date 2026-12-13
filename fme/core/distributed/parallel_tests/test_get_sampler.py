@@ -135,3 +135,28 @@ def test_get_sampler_seed_reproducibility():
     second = list(dist.get_sampler(dataset, shuffle=True))
 
     assert first == second
+
+
+@pytest.mark.parallel
+def test_replacement_sampler_spatial_coranks():
+    """Ranks that hold tiles of the same sample draw the same indices, and
+    data-parallel ranks draw different ones, so sampling with replacement is
+    safe under spatial parallelism."""
+    set_seed(0)
+    dist = Distributed.get_instance()
+    n_dp = dist.total_data_parallel_ranks
+    sampler = dist.get_replacement_sampler(1000, 16 * n_dp)
+    sampler.set_epoch(3)
+    indices = list(sampler)
+    assert len(indices) == 16
+    if not torch.distributed.is_initialized():
+        return
+    entries: list = [None] * torch.distributed.get_world_size()
+    torch.distributed.all_gather_object(entries, (dist.data_parallel_rank, indices))
+    by_rank: dict[int, list[list[int]]] = {}
+    for rank, rank_indices in entries:
+        by_rank.setdefault(rank, []).append(rank_indices)
+    for draws in by_rank.values():
+        assert all(draw == draws[0] for draw in draws)
+    if len(by_rank) > 1:
+        assert by_rank[0][0] != by_rank[1][0]
