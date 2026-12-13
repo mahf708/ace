@@ -51,3 +51,5 @@ fine-tunes; energy-corrector tuning; CO2 jitter/pinning; lower inference noise; 
 
 Agree with the plan except the coupled fine-tune: defer it. Assess the retrained system without CFT first, then revisit.
 The user doubts both the value of CFT and of a deterministic training ocean. Recorded in notes/EVAL-PLAN.md amendments.
+
+Note: agy produced no output (stalled 1.5 h waiting on its own background task) and was stopped at ~09:00; this synthesis rests on codex, copilot and opus.
