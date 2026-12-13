@@ -7,6 +7,13 @@ Scorer: eval/co2.py; per-checkpoint tables in eval/results/co2-<tag>.md; referen
 CAVEAT: rc3 and E66S06e9 are epoch-9 checkpoints (rc3 also has the coupled fine-tune); ours are epoch 3. Part of every
 difference below may be epoch, not recipe. Re-run at later epochs before concluding.
 
+CORRECTED 12-12 22:30 after review (notes/review/2026-12-12-co2/SYNTHESIS.md):
+- The right comparator for an atmosphere-only checkpoint is E66S06e9, not rc3 (rc3 includes the CFT; e.g. step x1.2
+  land d46-60 is 0.96 for rc3 vs 0.39 for E66S06e9).
+- S_X subtracts a constant radiative term measured on old B4e3 (0.087 K/dec, eval/co2.py), so it is not a measurement
+  for new checkpoints. Read hist-held and the ERF-scaled S_X' instead.
+- s5's AIMIP trend and x1.25 ERF (-1.60 +/- 3.31) are noise-limited; do not read them.
+
 | metric | E3SM | rc3 | E66S06e9 | a1e3 | a2e3 | a3e3 | a4e3 | a5e3 |
 |---|---|---|---|---|---|---|---|---|
 | AIMIP 1990-2029 land T2m trend (K/dec) | 0.412 | 0.407 | 0.415 | 0.391 | 0.372 | 0.407 | 0.294 | 0.405 |
@@ -26,8 +33,11 @@ difference below may be epoch, not recipe. Re-run at later epochs before conclud
 Reading (provisional, epoch 3):
 - Worse:
   - The new atmospheres lean more on CO2 and less on SST over land. The fast CO2 land response is 1.5-3x rc3's (d1-3).
-  - The land response to an SST change is weaker: 0.04-0.21 K/K at d8-14 vs 0.27-0.30, and +4K land 0.32-0.74 vs 0.87 (E3SM 1.38).
-  - So the "clock" mostly reflects weak land-SST coupling, consistent with the higher L6.
+  - The response to an SST change is weaker and slower, over land AND ocean (so not land-specific):
+    sst1 land d8-14 0.04-0.21 K/K vs 0.27-0.30; sst1 ocean-air d8-14 0.46-0.52 vs 0.61-0.63; +4K land 0.32-0.74 vs 0.87 (E3SM 1.38).
+  - At d46-60, a1e3/a3e3 catch up with E66S06e9 (sst1 land 0.82/1.03 vs 0.86): slower adjustment more than missing coupling.
+  - L6 fell on all 5 seeds from e3 to e4, so part of this is epoch. Old E66 e3 seeds were still lower (0.005-0.110):
+    a residual shift remains; the 0301c data change is a plausible cause, unproven.
 - Better or similar:
   - The AIMIP land trend matches E3SM for s1, s3 and s5. s2 is slightly low; s4 is low (0.29).
   - ERF at x1.25 is closer to E3SM: 4 of 5 are inside the F1 band (rc3 fails it).
