@@ -57,6 +57,21 @@ MPAS_FLUXES = {  # what MPAS receives, under the atmosphere's names and signs
 }
 
 
+HFDS = {  # net heat flux into the ocean, as in the LR release ocean
+    "shortWaveHeatFlux": 1.0,
+    "longWaveHeatFluxDown": 1.0,
+    "longWaveHeatFluxUp": 1.0,
+    "latentHeatFlux": 1.0,
+    "sensibleHeatFlux": 1.0,
+    "seaIceHeatFlux": 1.0,
+    "icebergHeatFlux": 1.0,
+    "snowFluxLf": -1.0,
+    "iceRunoffFluxLf": -1.0,
+}
+ROLLOUT = 4  # training rollout, in 5-day steps
+INFERENCE_STEPS = 36  # 180 days, so validation-year forecasts stay in that year
+
+
 def stream(directory: str, pattern: str, window: dict | None, **extra) -> dict:
     out = {"data_path": directory, "file_pattern": pattern, **extra}
     if window is not None:
@@ -71,7 +86,11 @@ def merged(
     # several fields at once: one at a time is limited by the filesystem's latency
     cdf5 = {"engine": "cdf5", "mask_and_scale": True, "read_threads": 8}
     if eam_fluxes:
-        fluxes = {"overwrite": {"add_scalar": {"sst": 273.15}}}
+        # hfds, the heat flux MPAS received, only drives the heat-content corrector
+        fluxes = {
+            "overwrite": {"add_scalar": {"sst": 273.15}},
+            "combine": {"hfds": dict(HFDS)},
+        }
     else:
         fluxes = MPAS_FLUXES
     streams = [
@@ -103,23 +122,29 @@ def merged(
     return streams
 
 
-def rollout_starts(
-    first: str, train_stop: str, n: int = 8, steps: int = 73
-) -> list[str]:
-    """Evenly spaced starts on the 5-day axis, with rollouts inside the training years.
+def shift(time: str, days: float) -> str:
+    units, cal = "days since 0001-01-01", "noleap"
+    t = cftime.date2num(
+        cftime.datetime.strptime(time, "%Y-%m-%dT%H:%M:%S", cal), units, cal
+    )
+    return cftime.num2date(t + days, units, cal).strftime("%Y-%m-%dT%H:%M:%S")
 
-    One start per GPU: two on a 40 GB card run out of memory.
+
+def rollout_starts(first: str, stop: str, n: int, steps: int) -> list[str]:
+    """Evenly spaced starts (n of them) on the 5-day axis from ``first``, each
+    with a rollout of ``steps`` ending by ``stop``. One start per GPU: two on a
+    40 GB card run out of memory.
     """
     units, cal = "days since 0001-01-01", "noleap"
     t0, t1 = (
         cftime.date2num(
             cftime.datetime.strptime(x, "%Y-%m-%dT%H:%M:%S", cal), units, cal
         )
-        for x in (first, train_stop)
+        for x in (first, stop)
     )
     last = int((t1 - t0) // 5) - steps
     if last < n:
-        raise SystemExit(f"the last segment is too short for {n} one-year rollouts")
+        raise SystemExit(f"too short for {n} rollouts of {steps} steps")
     dates = cftime.num2date(
         [t0 + 5 * (i * last // (n - 1)) for i in range(n)], units, cal
     )
@@ -156,22 +181,33 @@ def main():
     # the year ending in the last segment is complete if it reaches 27 December
     year = int(last["stop"][:4]) - (last["stop"][5:10] < "12-27")
     val = year - 2
-    train_stop = f"{val - 1:04d}-12-31T00:00:00"
+    # sample start times: a rollout may not reach into the next split
+    val_start = f"{val:04d}-01-01T00:00:00"
+    test_start = f"{val + 1:04d}-01-01T00:00:00"
+    train_stop = shift(val_start, -5 * ROLLOUT - 1)
     val_window = {
-        "start_time": f"{val:04d}-01-01T00:00:00",
-        "stop_time": f"{val:04d}-12-31T00:00:00",
+        "start_time": val_start,
+        "stop_time": shift(test_start, -5 * ROLLOUT - 1),
     }
+    # the run's first month holds the cold start of the 5-day means
+    y0, m0 = int(segments[0]["start"][:4]), int(segments[0]["start"][5:7])
+    train_start = f"{y0 + m0 // 12:04d}-{m0 % 12 + 1:02d}-01T00:00:00"
     if last["start"] >= val_window["start_time"]:
         raise SystemExit("a gap falls inside the held-out years; adjust the splits")
     parts = []
     for s in segments:
-        if s["start"] < train_stop:
+        start = max(s["start"], train_start)
+        if start < train_stop and start < s["stop"]:
             stop = min(s["stop"], train_stop)
-            parts.append(
-                merged(s, case, {"start_time": s["start"], "stop_time": stop}, eam)
-            )
+            parts.append(merged(s, case, {"start_time": start, "stop_time": stop}, eam))
     train = [{"concat": [part[i] for part in parts]} for i in range(len(parts[0]))]
-    starts = rollout_starts(last["start"], train_stop, n=max(args.batch_size, 2))
+    # inline forecasts from the validation year, ending inside it
+    starts = rollout_starts(
+        shift(val_start, 5),
+        test_start,
+        n=max(args.batch_size, 2),
+        steps=INFERENCE_STEPS,
+    )
     config = {
         "experiment_dir": "OVERRIDE_ME",
         "save_checkpoint": True,
@@ -188,7 +224,7 @@ def main():
                 "name": "inference",
                 "weight": 1.0,
                 "epochs": {"start": 4, "step": 5},
-                "n_forward_steps": 73,
+                "n_forward_steps": INFERENCE_STEPS,
                 "forward_steps_in_memory": 1,
                 "loader": {
                     "start_indices": {"times": starts},
@@ -231,12 +267,12 @@ def main():
             "use_gradient_accumulation": True,
             "kwargs": {"weight_decay": 0.01, "fused": True},
         },
-        "stepper_training": {"n_forward_steps": 4, "loss": {"type": "MSE"}},
+        "stepper_training": {"n_forward_steps": ROLLOUT, "loss": {"type": "MSE"}},
         "stepper": {
             "input_masking": {
                 "mask_value": 0,
                 "fill_value": 0.0,
-                "exclude_names_and_prefixes": ["LANDFRAC"],
+                "exclude_names_and_prefixes": ["LANDFRAC"] + (["hfds"] if eam else []),
             },
             "step": {
                 "type": "single_module",
@@ -278,6 +314,7 @@ def main():
                                 "remove_negative_ocean_fraction": False,
                                 "sea_ice_thickness_name": "iceVolumeTotal",
                                 "zero_where_ice_free_names": ["iceVolumeTotal"],
+                                "freezing_excess_ramp": [2.0, 8.0],
                             },
                         },
                     },
@@ -285,6 +322,20 @@ def main():
             },
         },
     }
+    if eam:
+        # the LR release ocean's heat-content constraint: the column heat change
+        # follows the heat flux MPAS received (hfds), corrected with a profile
+        step = config["stepper"]["step"]["config"]
+        step["corrector_forcing_names"] = ["hfds"]
+        step["corrector"]["config"]["ocean_heat_content_correction"] = {
+            "method": "additive_profile",
+            "temperature_prefix": "temperatureCoarsened_",
+            "profile": "exponential",
+            "e_folding_depth": 250.0,
+            "density": 1026.0,
+            "specific_heat": 3996.0,
+            "constant_unaccounted_heating": 0.0,
+        }
     if not args.lr_recipe:
         builder = config["stepper"]["step"]["config"]["builder"]["config"]
         builder["zonally_periodic_upsample"] = True
@@ -327,7 +378,7 @@ def main():
         )
     header = (
         f"# Generated by scripts/make_ocean_config.py from {args.prepared}.\n"
-        f"# {case}: train {segments[0]['start'][:10]} .. {train_stop[:10]} in "
+        f"# {case}: train {train_start[:10]} .. {train_stop[:10]} in "
         f"{len(parts)} gap-free segment(s), "
         f"{'EAM' if eam else 'MPAS'} fluxes, validation {val}, test {val + 1}-{year}"
         f"{', stochastic' if args.stochastic else ''}.\n"
