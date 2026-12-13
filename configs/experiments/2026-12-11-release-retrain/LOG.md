@@ -322,3 +322,11 @@
   - Coupled 10-yr screens vs rc3 ocean (stage C), SST RMSE / Nino3.4 SD ratio: rc3 PASS 1.021/0.79. a1 e1-e4 PASS 0.96-1.02, Nino 0.24-0.59. a2 e1 PASS, e2 FAIL (spurious ice 0.129), e3 FAIL (ice 0.73, RMSE 1.29), e4 PASS 1.023/0.72. a3 e1 FAIL (RMSE 1.12, bias +0.55), e2-e4 PASS 0.97-0.99, Nino 0.36-0.48. ENSO amplitude is the weak spot so far: every new-seed screen is below rc3's 0.79. a4/a5 e1-e4 still running.
   - Training: atm s1/s2/s4/s5 at e5, s3 at e4. ocn-s1..s3 at e40, noramp at e24-26. Queued 57-ocn-gates-e40 (-r).
   - Pools 63099749 (24) and 63099750 (12) still pending.
+- 12-12 23:00 coupled screens a4/a5 e1-e4 (rc3 ocean), SST RMSE / spurious open-ocean ice max (Mkm2):
+  - a4: e1 PASS 1.049; e2 FAIL 2.17/3.3; e3 FAIL 2.70/4.8; e4 FAIL 2.64/4.0.
+  - a5: e1 PASS 0.953; e2 FAIL 2.21/4.2; e3 FAIL 3.17/4.1 (2 collapse months, SST bias -1.9); e4 FAIL 4.93/9.3 (tropical SST -6.5 K in yr 9-10).
+  - Where: the spurious ice is in the Southern Ocean, 50-61 S (pred SST 274-276 K vs truth 277-279 K); a5e2 already has 2.7 Mkm2 at month 7, so the atmosphere drives it quickly. a2e3's smaller event (0.9) is NH 47-69 N.
+  - The atm-alone A1 gates did not flag a4 (e4 damping 1.82, no collapse); a5 was flagged (falling damping, collapse month at e4). The coupled screen is the discriminating stage.
+  - Context, old campaign (same cpl gate, data.json runs[E66].gates cpl/*): of E66 S01-S10, S05 and S09 were catastrophic (g3 down to -30, SST bias -9 K), S04 and S08 had multi-epoch excursions, S06 (rc3's parent) and S07 were cleanest. So 2 bad seeds of 5 is in line with the recipe; seed selection was always part of it. a1 and a3 look like the S06/S07 type so far.
+- Dashboard: per-epoch tracking panel (A1 table + damping/L6/T2m-per-K plots with the old E66 S01-S10 band, coupled and ocean tables, CO2/S2D tables). Old E66 gates snapshotted to eval/ref/old-e66-gates.json.
+- Queued e5: 54-atm-gates-e5 (30 configs), 59-co2core-e5 (260), 59-cpl-screen-e5 (5). notes/CO2-BATTERY-E3.md corrected per review.
