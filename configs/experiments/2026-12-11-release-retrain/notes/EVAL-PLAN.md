@@ -59,3 +59,8 @@ If no pair meets the bar, rc3 stays the release and the retrain is reported as a
   - (b) a coupled 10-yr screen with the rc3 ocean, `make_gates.py cpl a<s>e<E>-orc3`: SST bias, RMSE, ENSO, ice.
   - The full CO2 battery (adds AIMIP 1990-2029 and ERF x0.5-x4) runs at e6 and e10.
   - These are tracking metrics, not gates. They feed the holistic judgment at stage B.
+- 2026-12-12 21:30, decisions after the CO2 review round (notes/review/2026-12-12-co2/SYNTHESIS.md), made before any coupled result from a retrained ocean or a selected atmosphere was read:
+  - §3 item 3 (S2D non-inferiority): report the exact paired-bootstrap statistics (point Δ, one-sided 90% lower bound, P(Δ ≥ -0.02)). The working bar is option 2: Δ̂ ≥ -0.02 and lower90 ≥ -0.05. As written, P(Δ ≥ -0.02) ≥ 0.9 needs Δ̂ ≈ +0.01 at the measured bootstrap SD of ~0.023. The final call is holistic (user: "always judge holistically as well as report exact metrics").
+  - §3 item 2 (L6 ≤ 0.10): kept as registered. Every candidate also reports the pathway guards: +4K land K/K, ERF(x1.25) vs the 1.32-2.18 band, fast land/ERF, the AIMIP T_0 pathway, and sst1 land d8-14 and d46-60. The judgment is holistic.
+  - Ocean epoch: e50 is the default. e75/e100 replace it only if demonstrably better under identical inference settings: coupled SST RMSE lower by more than 1 paired SE in ≥ 2 of 3 seeds, with no degradation in the Nino3.4 SD ratio (≥ e50's - 0.03), spurious ice or the Sept Arctic ice response. Ties go to the earlier epoch. All candidates are counted.
+  - Per-epoch tracking adds a mini-S2D (May starts subset, 3 members, 12 months, minimal output; rc3 on the same subset). It is a tracking metric, not a gate. Its raw outputs are deleted after scoring to keep scratch clean.

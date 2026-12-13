@@ -304,3 +304,9 @@
   - vs the matched in-sample set -0.07.
   - Nov pooled 0.82 (only n=9/9/6 Nov starts).
 - CO2 review round done: notes/review/2026-12-12-co2/SYNTHESIS.md. Code fixes are delegated (A2 inference override, coupled-screen rule, S2D bar3 stats, G3 key, co2.py rows). Three decisions are asked of the user (skill-bar statistic, L6 guards, ocean epoch rule).
+
+## 2026-12-12 21:30 — user decisions on the review round (EVAL-PLAN amendment)
+- Skill bar: report exact stats; working rule Δ̂ ≥ -0.02 and lower90 ≥ -0.05; holistic.
+- L6 ≤ 0.10 kept, with pathway guards reported; holistic.
+- Ocean: e50 default; a later epoch only if demonstrably better.
+- Mini-S2D per epoch approved ("careful not to pollute scratch"). Note: the rc3 A set uses 292 GB (eval/s2d/runs/rc3).
