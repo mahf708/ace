@@ -342,3 +342,7 @@
 - 12-13 01:14 check-in. Queued 57-ocn-gates-nr-e30. Atm e6 due ~01:40; ocn-s e47; noramp e30-33. No errors; 46 idle nodes; pools 63099749/50 pending.
 - 12-13 ~02:25 atm e6 in all 5 runs. Queued 54-atm-gates-e6 (30), 59-co2-e6 (320: core + full aimip/erf battery, 6 nodes), 59-cpl-screen-e6 (5), 59-mini-s2d-e6 (60, 8 nodes). Noramp e30 ocean gates (-r) SST bias: -0.01/-0.01/-0.01.
 - 12-13 02:45 ocn-s1..3 reached e50 (Se50-equivalent; the default pick) and stopped (rc=0); re-armed toward 100 (done markers -> pool/done-retired/*.e50). Queued 57-ocn-gates-e50.
+- 12-13 03:14 check-in (scored ~03:40). Ocean e50 (-r) SST bias +0.02/+0.00/+0.00 (orc3 +0.03). ocn-s1..3 resumed 02:52 from ckpt.tar at e50 (lr 1e-4 unchanged).
+  - Coupled e6 (RMSE / Nino3.4 SD ratio / spurious ice): a1 1.097 FAIL (RMSE only; second epoch just over rc3+0.05) / 0.56 / 0; a2 0.956 PASS / 0.48; a3 1.010 PASS / 0.80 (first new-seed screen at rc3's 0.79); a4 0.995 PASS / 0.51 (first pass since e1); a5 3.49 FAIL (9 collapse months, ice 6.4).
+  - Mini-S2D e6, paired d vs rc3 (lower90): a1 +0.008 (-0.046), a2 +0.026 (-0.022), a3 -0.036 (-0.091), a4 -0.050 (-0.133), a5 -0.490.
+  - Still running: 54-atm-gates-e6, 59-co2-e6 (full battery).
