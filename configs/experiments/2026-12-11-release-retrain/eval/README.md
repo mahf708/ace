@@ -169,6 +169,46 @@ Port of the old campaign's seasonal-to-decadal hindcast evaluation (map: `notes/
   Nov pooled (n=24) 0.82 [0.71, 0.89], d vs old B4e3-S -0.003. Cost: assembly ~110 s per member set on a login node
   (16 processes), scoring ~1 min.
 
+### 5c. Mini-S2D (per-epoch tracking): `s2d/make_mini.py`, `s2d/score_mini.py`
+
+    python -I eval/s2d/make_mini.py --make-ic                     # once: 3-sample ICs -> restore/old-runs/s2d/ic/A3 (548 MB)
+    python -I eval/s2d/make_mini.py rc3 --task 59                  # 12 configs + pending-tasks/59-mini-s2d-rc3.sh (3 nodes, 1 round)
+    E=3; python -I eval/s2d/make_mini.py a1e$E-orc3,a2e$E-orc3,a3e$E-orc3,a4e$E-orc3,a5e$E-orc3 --task 59 --task-name mini-s2d-e$E
+    python -I eval/s2d/score_mini.py <system> [--ref rc3] [--keep-raw]   # -> s2d/mini/<system>/nino34.nc, results/mini-s2d-<system>.{json,md}
+
+- **Design (EVAL-PLAN amendment 12-12 21:30; a tracking metric, not a gate):** 12 May starts every 3 years 1982-2015
+  (inside the full set's scored May window 1980-2015; includes the 1982/1997/2015 El Ninos and the 1988 La Nina),
+  3 members = samples 0-2 of the variant-A IC, 12 months (74 coupled steps); everything else = `make_s2d.s2d_config`
+  (system's inference settings, 0101 forcing, seed 101). Outputs: ocean monthly-mean `sst` only, no atmosphere files,
+  no global-mean series. fme still writes initial_condition.nc / restart.nc / diagnostics (~220 MB per start): the
+  task's janitor (added around make_task.py's srun) deletes them as soon as a run has DONE.
+- **Score:** Nino3.4 as `assemble.py`; ACC of the ensemble mean vs HadISST (`ref/s2d-baseline/data/obs.nc`) per lead
+  as `s2d_gates.obs_scores` (in-sample; `_cv` leave-one-start-out), windows L1-3 and L4-9 = mean of per-lead ACCs;
+  spread/skill x sqrt((m+1)/m) (median L3-12, mean L4-9); paired difference vs rc3's mini set (bootstrap over the 12
+  starts, 1000 draws, seed 20261212 as bar3): diff, 95 % interval, lower90, P(d >= -0.02). With a complete full set of
+  the same system it also reports the full set on the same 12 starts (members 0-2 and 10). Check: `scores()` on the
+  full rc3 set (36 May starts, 24 leads) gives 0.7291 / G2 May 0.8088 = `results/s2d-rc3.json`.
+  Deviations: 12 starts, 3 members, 12 leads (valid-start check over 12 months), no W4 CV; the 3 members' noise draws
+  differ from the full set's members 0-2 (batch 3 vs 10). The subset is ENSO-event rich, so its ACC is higher than
+  the 36-start value: compare systems only through the paired difference vs rc3.
+- **Reduce:** `score_mini.py` keeps `s2d/mini/<system>/nino34.nc` (~3 KB: start x lead x member, GPU s, bytes) and
+  the result JSON, then deletes everything in `s2d/mini/runs/<system>/<start>/` except DONE and timing.txt (so a
+  re-queued task does not re-run; refuses any path outside `s2d/mini/runs/`); `--keep-raw` skips this.
+- **Validation (12-12, rc3, debug jobs 63100550/63100551, e3sm_g; `results/mini-s2d-rc3.md`):** mini May Nino3.4 ACC
+  L4-9 0.887 (L1-3 0.947) vs the full rc3 set on the same 12 starts 0.879 (members 0-2) / 0.899 (all 10): mini - full
+  (members 0-2) +0.009 [-0.026, +0.053], mini - full (10) -0.012 [-0.089, +0.039]; the full 36-start value is 0.729
+  (the subset is event-rich). A 10-member run with the same code reproduces the full set's lead 1 bit for bit, and the
+  3-sample IC copies give bit-identical values, so the mini - full differences are noise draws (batch 3 vs 10).
+  Spread/skill: 1.62 (median L3-12) vs 1.07 for the full set's members 0-2. The reason: with seed 101 at every start,
+  member k gets the same noise sequence at every start, so each member has a persistent offset (mini L4-9 -0.46 /
+  +0.78 / -0.32 K; full set up to +-0.6 K). The pipeline's spread counts these offsets. About each member's own
+  climatology the spread/skill is 1.07 (full: 0.92 for members 0-2, 0.80 for all 10). Read the mini spread/skill as
+  indicative only. ACC is unaffected, because constant offsets cancel in the anomalies.
+- **Cost / footprint (measured):** 697 s per start on one GPU (74 steps ~8 s each + ~105 s start-up) = 2.3 GPU-h per
+  system (full set ~90 GPU-h); 12 starts = one round on 3 nodes (~12 min wall). A run peaks at 231 MB; after the
+  janitor 10.2 MB per start (ocean sst monthly file); after `score_mini.py` an 18 KB `nino34.nc` + 2 x 12 tiny stubs.
+  A 10-member batch costs 26.5 s per step (3.3x).
+
 ## 6. CO2-response battery: `make_co2.py`, `co2.py`
 
     python -I eval/make_co2.py 1e3 rc3 E66S06e9          # 64 configs per atmosphere: aimip 4, erf 12, p4k 8, step 40
