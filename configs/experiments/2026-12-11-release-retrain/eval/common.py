@@ -114,8 +114,20 @@ def _g277(c):
     c["ocean_stepper_override"]["corrector"]["config"]["sea_ice_fraction_correction"]["max_sst_for_sea_ice"] = 277.0
 
 
+def _hfds_offset(v):
+    def f(c):
+        c["ocean_forcings_from_atmosphere_offsets"] = {"hfds": v}
+    return f
+
+
+# Flux-definition correction (notes/review/2026-12-13-ohu/audit/README.md): the coupled hfds formula exceeds E3SM's own
+# dOHC/dt by an amount that shrinks with forcing; fit on E3SM training years only (members 0101, 0201) as
+# offset per m2 of ocean = -0.2025 + 0.2356 ln(CO2/280). fx<start> = that form averaged over the run's 40 years (no-code
+# stand-in for a CO2-dependent offset; use each only with its own start).
+HFDS_FIX = {"fx1950": -0.166, "fx1990": -0.124, "fx2040": -0.063}
+
 # Each variant edits a copy of the checkpoint_path block.
-VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277}
+VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277, **{k: _hfds_offset(v) for k, v in HFDS_FIX.items()}}
 
 
 def ocean_stepper_override(variant: str = "") -> dict:
