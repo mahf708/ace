@@ -516,6 +516,13 @@ def stack_list_of_tensor_dicts(
     return stack_dict
 
 
+def _concat_members(parts: list[TensorMapping]) -> TensorDict:
+    """Concatenate ensembles computed separately along the ensemble dimension."""
+    if len(parts) == 1:
+        return dict(parts[0])
+    return {k: torch.cat([p[k] for p in parts], dim=1) for k in parts[0]}
+
+
 def process_ensemble_prediction_generator_list(
     output_list: list[EnsembleTensorDict],
 ) -> EnsembleTensorDict:
@@ -2077,15 +2084,23 @@ class TrainStepper(
         n_ensemble = self._config.n_ensemble
         dist = Distributed.get_instance()
         ensemble_parallel = self._training and dist.ensemble_parallel_size > 1
+        # under ensemble parallelism, passes without gradients (train evaluation,
+        # validation) run the members one after another on each rank: their
+        # samples are not shared within a group, and both members at once do not
+        # fit where ensemble parallelism is needed
+        n_sequential = 1
         generator = None
-        if ensemble_parallel:
+        if dist.ensemble_parallel_size > 1:
             if dist.ensemble_parallel_size != n_ensemble:
                 raise ValueError(
                     f"FME_ENSEMBLE_PARALLEL={dist.ensemble_parallel_size} must "
                     f"equal stepper_training.n_ensemble={n_ensemble}"
                 )
-            n_ensemble = 1  # this rank's member; the group gathers the rest
-            generator = self._ensemble_member_generator(dist)
+            if ensemble_parallel:
+                generator = self._ensemble_member_generator(dist)
+            else:
+                n_sequential = n_ensemble
+            n_ensemble = 1  # members per network call
         input_batch_data = input_data.as_batch_data()
         if input_batch_data.labels != data.labels:
             raise ValueError(
@@ -2100,23 +2115,29 @@ class TrainStepper(
             else target_data.data
         )
         with use_generator(generator):
-            input_forcing_scale = None
-            if self._training and len(self._config.forcing_jitter) > 0:
-                input_forcing_scale = draw_forcing_scale(
-                    self._config.forcing_jitter, data.time.sizes["sample"], n_ensemble
+            output_generators = []
+            for _ in range(n_sequential):
+                input_forcing_scale = None
+                if self._training and len(self._config.forcing_jitter) > 0:
+                    input_forcing_scale = draw_forcing_scale(
+                        self._config.forcing_jitter,
+                        data.time.sizes["sample"],
+                        n_ensemble,
+                    )
+                output_generators.append(
+                    self._stepper.predict_generator(
+                        input_ensemble_data.data,
+                        forcing_ensemble_data.data,
+                        n_forward_steps,
+                        optimization,
+                        labels=input_ensemble_data.labels,
+                        data_mask=forcing_ensemble_data.data_mask,
+                        stepper_state=input_ensemble_data.stepper_state,
+                        input_forcing_scale=input_forcing_scale,
+                    )
                 )
-            output_generator = self._stepper.predict_generator(
-                input_ensemble_data.data,
-                forcing_ensemble_data.data,
-                n_forward_steps,
-                optimization,
-                labels=input_ensemble_data.labels,
-                data_mask=forcing_ensemble_data.data_mask,
-                stepper_state=input_ensemble_data.stepper_state,
-                input_forcing_scale=input_forcing_scale,
-            )
             return self._step_loop(
-                output_generator,
+                output_generators,
                 loss_target,
                 data,
                 optimization,
@@ -2142,7 +2163,7 @@ class TrainStepper(
 
     def _step_loop(
         self,
-        output_generator,
+        output_generators: list,
         loss_target: TensorMapping,
         data: BatchData,
         optimization: OptimizationABC,
@@ -2154,7 +2175,7 @@ class TrainStepper(
     ) -> tuple[list[EnsembleTensorDict], dict[str, ChannelLossInfo] | None]:
         dist = Distributed.get_instance()
         output_list: list[EnsembleTensorDict] = []
-        output_iterator = iter(output_generator)
+        output_iterators = [iter(g) for g in output_generators]
         weighted_sums: dict[str, torch.Tensor] = {}
         total_counts: dict[str, int] = {}
         for step in range(n_forward_steps):
@@ -2166,15 +2187,22 @@ class TrainStepper(
                 contextlib.nullcontext() if optimize_step else torch.no_grad()
             )
             with grad_context:
-                step_output = next(output_iterator)
-                gen_step = unfold_ensemble_dim(
-                    step_output.output, n_ensemble=n_ensemble
+                step_outputs = [next(it) for it in output_iterators]
+                gen_step = _concat_members(
+                    [
+                        unfold_ensemble_dim(o.output, n_ensemble=n_ensemble)
+                        for o in step_outputs
+                    ]
                 )
                 output_list.append(gen_step)
                 # Deltas come from the StepOutput, never the StepDiagnostics carriage.
-                deltas = unfold_ensemble_dim(
-                    dict(step_output.corrector_diagnostics.delta),
-                    n_ensemble=n_ensemble,
+                deltas = _concat_members(
+                    [
+                        unfold_ensemble_dim(
+                            dict(o.corrector_diagnostics.delta), n_ensemble=n_ensemble
+                        )
+                        for o in step_outputs
+                    ]
                 )
                 target_step = add_ensemble_dim(
                     {k: v.select(self.TIME_DIM, step) for k, v in loss_target.items()}
