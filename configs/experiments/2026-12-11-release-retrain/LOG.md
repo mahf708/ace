@@ -289,3 +289,9 @@
 - The lr is constant (AdamW 1e-4, no scheduler), so continuing from epoch 50 is the same as a 100-epoch run. EMA checkpoints are saved every epoch, so e50 (Se50-equivalent), e75 (Se50 per-member exposure) and e100 can all be evaluated.
 - The running processes loaded max_epochs 50, so each stops cleanly at e50 (~Sun 02:30; noramp ~Sun 14:00). Its pool task is then re-armed (done -> done-retired, claim removed) so it resumes from ckpt.tar to 100.
 - e100 is expected ~Mon 06:00 for ocn-s*, at ~0.56 h/epoch on 1 node.
+
+## 2026-12-12 20:25 — held-out S2D scoring needs a port; noramp e20 gates
+- 53-score-s2d-rc3-oos failed (rc=1): score_s2d.py/assemble.py expect the 78 E3SM variant-A inits, while the held-out sets have 45/45/44 starts scored against the member's own truth (old W1 design). The done marker was moved to done-retired (.rc1). A subagent is porting the old W1/OOS scorer.
+- noramp e20 ocean-alone SST bias: s1 +0.03, s2 +0.03, s3 +0.15 (s3 fails, as at e10).
+- 59-co2core-e4 and 59-cpl-screen-e1e4 started 20:00 on 63072727.
+- New pools 63099749/63099750 pending (Priority). The Opus review of the CO2 findings is in notes/review/2026-12-12-co2/opus.md; codex/agy/copilot are still running.
