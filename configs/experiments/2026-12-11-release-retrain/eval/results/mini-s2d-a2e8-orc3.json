@@ -1,0 +1,200 @@
+{
+ "system": "a2e8-orc3",
+ "written": "2026-12-13 13:15",
+ "design": "12 May starts 1982-2015 every 3 yr, 3 members (IC samples 0-2), 12 months (eval/s2d/make_mini.py)",
+ "partial": false,
+ "indices_file": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/s2d/mini/a2e8-orc3/nino34.nc",
+ "scores": {
+  "n": 12,
+  "n_members": 3.0,
+  "starts_scored": [
+   1982,
+   1985,
+   1988,
+   1991,
+   1994,
+   1997,
+   2000,
+   2003,
+   2006,
+   2009,
+   2012,
+   2015
+  ],
+  "bias": [
+   0.6097,
+   0.4686,
+   0.2017,
+   -0.3858,
+   -0.6147,
+   -0.5769,
+   -0.2297,
+   -0.0031,
+   0.1628,
+   0.0529,
+   -0.1316,
+   -0.5079
+  ],
+  "acc": [
+   0.9598,
+   0.9754,
+   0.9469,
+   0.939,
+   0.9166,
+   0.9276,
+   0.9309,
+   0.9069,
+   0.9105,
+   0.8762,
+   0.8373,
+   0.6771
+  ],
+  "ssr": [
+   0.3576,
+   1.334,
+   2.113,
+   1.7764,
+   1.5743,
+   1.2656,
+   1.3137,
+   1.0988,
+   1.117,
+   1.0023,
+   1.1354,
+   1.0993
+  ],
+  "acc_L1-3": 0.9607,
+  "acc_L4-9": 0.9219,
+  "ssr_median_L3_12": 1.2005,
+  "ssr_L4_9": 1.3576,
+  "ssr_memclim": [
+   0.3263,
+   1.0438,
+   1.3483,
+   1.1176,
+   0.8254,
+   0.8459,
+   0.9124,
+   0.8161,
+   0.8052,
+   0.7819,
+   0.8723,
+   1.0059
+  ],
+  "ssr_memclim_median_L3_12": 0.8591,
+  "ssr_memclim_L4_9": 0.8871,
+  "member_offset_L4_9_K": [
+   -0.5737,
+   0.4794,
+   0.0943
+  ],
+  "acc_cv": [
+   0.9598,
+   0.9754,
+   0.9469,
+   0.939,
+   0.9166,
+   0.9276,
+   0.9309,
+   0.9069,
+   0.9105,
+   0.8762,
+   0.8373,
+   0.6771
+  ],
+  "ssr_cv": [
+   0.3278,
+   1.2228,
+   1.9369,
+   1.6284,
+   1.4431,
+   1.1601,
+   1.2043,
+   1.0072,
+   1.024,
+   0.9188,
+   1.0408,
+   1.0077
+  ],
+  "acc_cv_L1-3": 0.9607,
+  "acc_cv_L4-9": 0.9219,
+  "ssr_cv_median_L3_12": 1.1005,
+  "ssr_cv_L4_9": 1.2445
+ },
+ "metric": "May-start Nino3.4 ACC of the ensemble mean vs HadISST, in-sample (cv = leave-one-start-out), window = mean of per-lead ACCs (eval/s2d/score_mini.py)",
+ "reference": "rc3",
+ "paired_vs_ref": {
+  "L1-3": {
+   "diff": 0.0137,
+   "lo95": -0.0096,
+   "hi95": 0.0468,
+   "lower90": -0.0017,
+   "p_diff_ge_m0.02": 0.997,
+   "boot_sd": 0.0159,
+   "n_starts": 12,
+   "n_boot": 1000
+  },
+  "L4-9": {
+   "diff": 0.0347,
+   "lo95": -0.0246,
+   "hi95": 0.1438,
+   "lower90": -0.0078,
+   "p_diff_ge_m0.02": 0.963,
+   "boot_sd": 0.0485,
+   "n_starts": 12,
+   "n_boot": 1000
+  }
+ },
+ "paired_vs_ref_cv": {
+  "L1-3": {
+   "diff": 0.0137,
+   "lo95": -0.0096,
+   "hi95": 0.0468,
+   "lower90": -0.0017,
+   "p_diff_ge_m0.02": 0.997,
+   "boot_sd": 0.0159,
+   "n_starts": 12,
+   "n_boot": 1000
+  },
+  "L4-9": {
+   "diff": 0.0347,
+   "lo95": -0.0246,
+   "hi95": 0.1438,
+   "lower90": -0.0078,
+   "p_diff_ge_m0.02": 0.963,
+   "boot_sd": 0.0485,
+   "n_starts": 12,
+   "n_boot": 1000
+  }
+ },
+ "ref_scores": {
+  "n": 12,
+  "acc_L1-3": 0.947,
+  "acc_L4-9": 0.8872,
+  "acc_cv_L4-9": 0.8872,
+  "ssr_median_L3_12": 1.617
+ },
+ "full_set_check": null,
+ "cost": {
+  "gpu_seconds_per_start_mean": 702.1667,
+  "gpu_hours": 2.3406,
+  "gpu_seconds_by_start": [
+   703.0,
+   703.0,
+   703.0,
+   703.0,
+   697.0,
+   697.0,
+   697.0,
+   698.0,
+   706.0,
+   707.0,
+   706.0,
+   706.0
+  ],
+  "mb_per_start_before_janitor": 231.3282,
+  "mb_per_start_at_scoring": 10.1828
+ },
+ "deleted_raw_bytes": 122191908,
+ "kept_bytes": 18148
+}

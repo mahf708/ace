@@ -377,3 +377,11 @@
 - Ocean-alone gates e60 (-r): SST bias +0.01/+0.04/+0.03 (e50 +0.02/+0.00/+0.00); no gain from e50 to e60.
 - 12-13 11:20 ocn-noramp-s3 stopped at e50 (old max_epochs in the running config); re-armed (train.yaml max_epochs 100; done marker -> done-retired/*.e50). noramp-s1/s2 at e47/48.
 - 12-13 12:20 check-in. Atm e8 in all runs: queued 54-atm-gates-e8, 59-co2core-e8, 59-cpl-screen-e8, 59-mini-s2d-e8. ocn-noramp-s2 stopped at e50 -> re-armed (max_epochs 100). a3e6-o1e50 full suite complete (S2D 78/78, tier-2 28/28): queued CPU scoring 53-score-s2d-a3e6-o1e50 and 53-score-ens-a3e6-o1e50 (score.py rc3 a3e6-orc3 a3e6-o1e50).
+- 12-13 ~13:45 a3e6-o1e50 full suite scored (atm a3 e6 + our ocn-s1 e50):
+  - S2D: May L4-9 ACC 0.745 (rc3 0.729, d +0.016 [-0.036,+0.075], bar3 PASS), Nov 0.818 (rc3 0.786; best Nov so far), L13-24 May d +0.050. G2 0.90 PASS, G4 0 collapse, G3 0.585. Raw output deleted (292 GB; DONE/timing + skill kept).
+  - Tier-2 ensemble: score 2.40 (a3e6-orc3 1.11, rc3 1.60). (ii) OHU FAIL: ratio 1.52 (0-700 1.30, 700-2000 1.62; 1990 start 0.74 vs E3SM 0.49 W m-2). Spurious open-ocean ice 9/28 members > 0.1 Mkm2 (max 0.71): 0201 2/4, 1950 5/8, 1990 2/8, 2040 0/8; with the rc3 ocean the same atmosphere has 0/28. Nino3.4 std 0.59, peak 3.1 yr. Trends mixed: 1990-2009 n=4 +0.017, 1970-1989 +0.019 (better), 2010-2029 n=8 +0.114 (worse).
+  - Reading: o1e50 is good at seasonal range but drifts in 40-yr coupled runs (excess heat uptake, Southern Ocean ice). The 10-yr screens only hinted (arc3-o1e50 n105 ice 0.16). The ocean-only -r gates do not catch it (no coupled feedback). Ocean selection must use long coupled runs; rc3's ocean (old Se50) stays the reference.
+- A1 e8 (damping / L6 day1 / (iii)): a1 2.17/.117 FAIL, a2 1.86/.123 FAIL, a3 1.92/.074 PASS, a4 1.16/.097 FAIL, a5 2.05/.085 PASS (no collapse; a5 recovered from e7's 116 collapse months). a3 L6 day10 0.74 (rc3 0.17).
+- Coupled e8 (orc3): a1 1.04 PASS, a2 0.95 PASS (Nino 0.68), a3 0.99 PASS (Nino 0.74), a4 FAIL catastrophically (SST bias -4.7 K, ice 20.5 Mkm2), a5 FAIL (RMSE 1.28, ice 0.57).
+- Mini-S2D e8 L4-9 d vs rc3: a1 +0.008, a2 +0.035, a3 +0.005 (wide), a4 -0.384, a5 +0.020.
+- ocn-noramp-s1 stopped at e50 -> re-armed (max_epochs 100). Queued 57-ocn-gates-nr-e50.
