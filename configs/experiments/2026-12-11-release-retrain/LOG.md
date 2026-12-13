@@ -375,3 +375,4 @@
   - ENSO: Nino3.4 std ratio 0.61 vs rc3 0.76 (G3 0.615 vs 0.760), peak period 2.9 vs 2.7 yr (E3SM 5.6). The long ensemble shows the a3e6 atmosphere alone weakens ENSO amplitude; the 6-seed 10-yr screens (-0.04 +- 0.11) were too short to see it. This is the main regression vs rc3.
 - A1 CO2 core e7 (fast land d1-3 K/100ppm; ERF x1.25; +4K damping): a1 0.172/1.50/1.91, a2 0.219/1.39/1.82, a3 0.124/1.53/2.00 (sst1 d8-14 0.312), a4 0.189/1.38/1.60, a5 0.143/-/0.72. a3 stays closest to E3SM's pathway.
 - Ocean-alone gates e60 (-r): SST bias +0.01/+0.04/+0.03 (e50 +0.02/+0.00/+0.00); no gain from e50 to e60.
+- 12-13 11:20 ocn-noramp-s3 stopped at e50 (old max_epochs in the running config); re-armed (train.yaml max_epochs 100; done marker -> done-retired/*.e50). noramp-s1/s2 at e47/48.
