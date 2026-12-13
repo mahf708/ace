@@ -265,3 +265,12 @@
   - This is the EVAL-PLAN §3 reference: the bar for May L4-9 is ≥ 0.709 (rc3 - 0.02).
 - Ocean-alone gates e30, SST bias: s1 +0.09, s2 +0.02, s3 +0.01. s3 now passes; s1 is just over the +0.07 limit after passing at e10/e20, so the gate fluctuates from epoch to epoch at this size.
 - Held-out rc3 S2D 128/134. CO2 battery 84/448; it shares nodes with the PPE backfill.
+
+## 2026-12-12 19:35 — CO2 battery (e3) and atm e4 gates scored
+- CO2 battery: notes/CO2-BATTERY-E3.md. rc3 reproduces all old values. At e3 the new atmospheres:
+  - lean more on CO2 and less on SST over land: fast CO2 land response 1.5-3x rc3; land response to SST 0.04-0.21 vs 0.27-0.30 K/K; +4K land 0.32-0.74 vs 0.87;
+  - match the E3SM AIMIP land trend for s1/s3/s5, and have ERF x1.25 and +4K damping closer to E3SM than rc3.
+  - Caveat: references are e9.
+- atm e4 gates (damping / L6 d1): s1 2.36/+0.114, s2 1.96/+0.166, s3 2.12/+0.058 PASS (iii), s4 1.82/+0.120, s5 1.00/+0.078 with 1 collapse month (tau ratio 0.60).
+  - L6 at e4: all but s3 are above old E66 e4 range 0.015-0.107 except s5. s5 damping falling.
+- Held-out rc3 S2D done (134/134); queued 53-score-s2d-rc3-oos (1 node) and 57-ocn-gates-nr-e20 (1 node).
