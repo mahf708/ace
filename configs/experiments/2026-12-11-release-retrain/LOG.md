@@ -295,3 +295,12 @@
 - noramp e20 ocean-alone SST bias: s1 +0.03, s2 +0.03, s3 +0.15 (s3 fails, as at e10).
 - 59-co2core-e4 and 59-cpl-screen-e1e4 started 20:00 on 63072727.
 - New pools 63099749/63099750 pending (Priority). The Opus review of the CO2 findings is in notes/review/2026-12-12-co2/opus.md; codex/agy/copilot are still running.
+
+## 2026-12-12 21:15 — rc3 held-out S2D scored (W1 design ported)
+- eval/s2d/score_oos.py (port of O/scripts/deep_w1/score.py). Known answer: old W1 summary reproduced 30/30 (B4e3-S pooled May 0.853 [0.795, 0.896]).
+- rc3 held-out (0051/0151/0251, own-member truth), May Nino3.4 ACC_cv L4-9:
+  - pooled 0.865 [0.816, 0.903], per member 0.83/0.88/0.89, passes the W1 test;
+  - vs the old B4e3-S on the same starts +0.013;
+  - vs the matched in-sample set -0.07.
+  - Nov pooled 0.82 (only n=9/9/6 Nov starts).
+- CO2 review round done: notes/review/2026-12-12-co2/SYNTHESIS.md. Code fixes are delegated (A2 inference override, coupled-screen rule, S2D bar3 stats, G3 key, co2.py rows). Three decisions are asked of the user (skill-bar statistic, L6 guards, ocean epoch rule).
