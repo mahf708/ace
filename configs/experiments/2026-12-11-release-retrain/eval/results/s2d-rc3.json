@@ -1,6 +1,6 @@
 {
  "set": "rc3",
- "written": "2026-12-12 20:40",
+ "written": "2026-12-12 20:50",
  "partial": false,
  "n_starts": 78,
  "leads_scored": 24,
@@ -3644,5 +3644,5 @@
    "ssr_13-24": 0.2944979047798744
   }
  ],
- "elapsed_s": 119
+ "elapsed_s": 132
 }

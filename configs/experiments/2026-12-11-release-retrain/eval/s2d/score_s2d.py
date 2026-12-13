@@ -139,6 +139,11 @@ def md(J):
         d = g["G1"]["detail"]
         L.append(f"| G1 skill vs {J['reference']} | {'PASS' if g['G1']['pass'] else 'FAIL'} | L4-9 d {d['4-9']['diff']:+.3f} "
                  f"[{d['4-9']['lo']:+.3f}, {d['4-9']['hi']:+.3f}]; L13-24 d {d['13-24']['diff']:+.3f} |")
+    if "bar3" in g:  # EVAL-PLAN §3 item 3 statistics (reported; the decision is holistic)
+        b = g["bar3"]["insample"]
+        L.append(f"| bar3 non-inferiority vs {J['reference']} (May L4-9) | reported | d {b['diff']:+.3f}, lower90 "
+                 f"{b['lower90']:+.3f}, P(d >= -0.02) {b['p_diff_ge_m0.02']:.2f}; rule d>=-0.02 & lower90>=-0.05: "
+                 f"{b['rule_point_lb']}; rule P>=0.9: {b['rule_p90']} |")
     if "G2" in g:
         L.append(f"| G2 spread/skill | {'PASS' if g['G2']['pass'] else 'FAIL'} | {g['G2']['median_ssr_obs']} "
                  f"(May/Nov {g['G2']['median_ssr_obs_by_start']}); per-member pm {g['G2']['median_ssr_member']} |")
