@@ -29,7 +29,7 @@ EPOCH_KEYS = {
     "inf_sst_bias": "inference/time_mean/bias/sst",
     "epoch_s": "epoch_total_seconds",
 }
-MAX_EPOCHS = {"atm": 10, "ocn": 50}
+MAX_EPOCHS = {"atm": 10, "ocn": 100}
 BATCHES = {"atm": 8217}
 
 
@@ -107,6 +107,87 @@ def fmt(x, nd=4):
     return "–" if x is None else f"{x:.{nd}f}"
 
 
+def _cell(txt, ok):
+    cls = {True: "#e3f4ea", False: "#fbe3e4", None: "#f3f3f3"}[ok]
+    return f'<td style="background:{cls}">{txt}</td>'
+
+
+def tracking_html(R):
+    """Per-epoch tables from eval/results: atm gates, coupled screens, ocean-alone gates, CO2 tables."""
+    out = []
+    # atmosphere A1 gates
+    eps = range(1, 11)
+    hdr = "".join(f"<th>e{e}</th>" for e in eps)
+    rows = []
+    for ref in ("arc3", "aE66S06e9"):
+        g = R.get(f"gates-{ref}")
+        if g:
+            pr = g.get("probe")
+            txt = (f"damping {pr['damping']:.2f}, T2m/K {pr['t2m_per_k']:.2f}, " if pr else "") + f"L6 day1 {g['l6']['day1']:.3f}" \
+                + (f", criterion (iii) {g['iii']}" if "iii" in g else "")
+            rows.append(f"<tr><td><code>{ref[1:]}</code> (ref)</td><td colspan=10>{txt}</td></tr>")
+    for s in range(1, 6):
+        cells = []
+        for e in eps:
+            g = R.get(f"gates-a{s}e{e}")
+            if not g:
+                cells.append("<td></td>"); continue
+            d, l6, col = g["probe"]["damping"], g["l6"]["day1"], g["alone"]["collapse_months"]
+            txt = f"{d:.2f} / {l6:.3f}" + (f" <b>c{col}</b>" if col else "")
+            cells.append(_cell(txt, g.get("iii") == "PASS"))
+        rows.append(f"<tr><td>atm-s{s}</td>{''.join(cells)}</tr>")
+    out.append("<h3>A1 atmosphere gates: damping (W m-2 K-1, band 1.8-2.2) / L6 day 1 (K, &le; 0.10)</h3>"
+               "<div class='sub'>Green = criterion (iii) PASS. <b>cN</b> = N collapse months in the 10-yr atm-alone run. "
+               "Plots below: grey band = old E66 S01-S10 range per epoch (same gates, previous campaign).</div>"
+               f"<table><thead><tr><th>run</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+               "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px'>"
+               "<div id='t_damp' style='height:300px'></div><div id='t_l6' style='height:300px'></div>"
+               "<div id='t_t2k' style='height:300px'></div></div>")
+    # coupled screens
+    rows = []
+    g = R.get("gates-cpl-rc3")
+    if g:
+        rows.append(f"<tr><td><code>rc3</code> (ref)</td><td colspan=10>{g.get('screen')}, SST RMSE {g['sst_rmse_mean']:.3f}, "
+                    f"Nino3.4 SD ratio {g.get('stage_c', {}).get('nino_std_ratio', float('nan')):.2f}</td></tr>")
+    for s in range(1, 6):
+        cells = []
+        for e in eps:
+            g = R.get(f"gates-cpl-a{s}e{e}-orc3")
+            if not g:
+                cells.append("<td></td>"); continue
+            sc = g.get("stage_c", {})
+            cells.append(_cell(f"{g['sst_rmse_mean']:.3f} / {sc.get('nino_std_ratio', float('nan')):.2f}", g.get("screen") == "PASS"))
+        rows.append(f"<tr><td>a{s} + rc3 ocean</td>{''.join(cells)}</tr>")
+    out.append("<h3>C coupled 10-yr screens with the rc3 ocean: SST RMSE (K) / Nino3.4 SD ratio vs E3SM</h3>"
+               "<div class='sub'>Green = stage-C PASS (complete, stable, no collapse, spurious ice &le; 0.10 Mkm2, RMSE &le; rc3 + 0.05).</div>"
+               f"<table><thead><tr><th>system</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>")
+    # ocean-alone
+    oeps = range(10, 101, 10)
+    rows = []
+    g = R.get("gates-orc3-r")
+    if g:
+        rows.append(f"<tr><td><code>rc3 ocean</code> (ref)</td><td colspan=10>SST bias {g['bias']:+.2f} K</td></tr>")
+    for pre, lab in (("o", "ocn-s"), ("onr", "ocn-noramp-s")):
+        for s in range(1, 4):
+            cells = []
+            for e in oeps:
+                g = R.get(f"gates-{pre}{s}e{e}-r")
+                cells.append(_cell(f"{g['bias']:+.2f}", None) if g else "<td></td>")
+            rows.append(f"<tr><td>{lab}{s}</td>{''.join(cells)}</tr>")
+    out.append("<h3>A2 ocean-alone 10-yr gates (rc3 inference settings): SST bias (K)</h3>"
+               "<div class='sub'>One 10-yr run per cell; the same checkpoint moves by up to 0.09 K between runs, so this is a sanity screen, not a ranking.</div>"
+               f"<table><thead><tr><th>run</th>{''.join(f'<th>e{e}</th>' for e in oeps)}</tr></thead><tbody>{''.join(rows)}</tbody></table>")
+    co2 = sorted(k[4:] for k in R if k.startswith("co2-") and k != "co2-known-answer")
+    if co2:
+        out.append("<h3>CO2-response battery</h3><div class='sub'>Per-checkpoint tables (eval/co2.py): "
+                   + ", ".join(f"<a href='co2/{t}.md.txt'>{t}</a>" for t in co2)
+                   + ". Reading and caveats: <code>notes/CO2-BATTERY-E3.md</code>.</div>")
+    other = [k for k in R if k.startswith("s2d-")]
+    if other:
+        out.append("<h3>S2D</h3><div class='sub'>" + ", ".join(f"<a href='s2d/{k}.md.txt'>{k}</a>" for k in other if not k.endswith("answer")) + "</div>")
+    return "".join(out)
+
+
 def build(out):
     runs, pools, results = load_runs(), load_pools(), load_results()
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -143,7 +224,7 @@ def build(out):
     atm_ep = min((len(r["epochs"]) for r in runs.values() if r["kind"] == "atm"), default=0)
     ocn_ep = min((len(r["epochs"]) for r in runs.values() if r["kind"] == "ocn"), default=0)
     tiles = [("Atmosphere seeds", sum(r["kind"] == "atm" for r in runs.values()), f"all past epoch {atm_ep} of 10"),
-             ("Ocean seeds", sum(r["kind"] == "ocn" for r in runs.values()), f"all past epoch {ocn_ep} of 50"),
+             ("Ocean seeds", sum(r["kind"] == "ocn" for r in runs.values()), f"all past epoch {ocn_ep} of 100"),
              ("Pool nodes running", n_run, f"{n_free} idle"),
              ("Gate results", len(results), "rc3 reference first")]
     tiles_html = "".join(f'<div class="tile"><div class="k">{esc(k)}</div><div class="v">{esc(v)}</div>'
@@ -151,7 +232,9 @@ def build(out):
     res_html = "<p>No gate results yet. The rc3 reference battery runs first (same code and environment as the retrain);" \
                " each new epoch's screening results appear here as they land.</p>"
     if results:
-        res_html = "<ul>" + "".join(f"<li><code>{esc(k)}</code>: {esc(json.dumps(v)[:300])}</li>" for k, v in results.items()) + "</ul>"
+        res_html = tracking_html(results)
+    oldf = os.path.join(C, "eval", "ref", "old-e66-gates.json")
+    data["old_e66"] = json.load(open(oldf))["runs"] if os.path.exists(oldf) else {}
 
     page = f"""<!doctype html>
 <html lang="en">
@@ -165,7 +248,7 @@ def build(out):
 <body>
 <header class="page">
   <h1>E3SM historical emulator: clean retrain of the rc3 release</h1>
-  <div class="sub">From-scratch stochastic ACE (5 seeds, 10 epochs) and stochastic Samudra (3 seeds, 50 epochs) on members
+  <div class="sub">From-scratch stochastic ACE (5 seeds, 10 epochs) and stochastic Samudra (3 seeds + 3 no-ramp controls, 100 epochs; e50 is the default pick) on members
   0101, 0201 and 0301, with the release configuration (correctors, sea-ice ramp); then coupled and judged against rc3
   with the same gates. Updated <b>{now}</b> (hourly). Branch <code>e3sm/exps/final-hist-v2026.10.0</code>,
   campaign <code>configs/experiments/2026-12-11-release-retrain</code>. Previous campaign:
@@ -217,6 +300,33 @@ for (const kind of ["atm", "ocn"]) {{
     xaxis: {{title: "epoch"}}, yaxis: {{title: "loss"}}, margin: {{t: 40, r: 10, b: 40, l: 50}}, legend: {{font: {{size: 10}}}}}},
     {{responsive: true, displaylogo: false}});
 }}
+
+const OLD = D.old_e66 || {{}};
+const tk = [["t_damp", "probe/damping", r => r.probe.damping, "damping (W m-2 K-1)"],
+            ["t_l6", "l6/day1", r => r.l6.day1, "L6 day 1 (K)"],
+            ["t_t2k", "probe/t2m_per_k", r => r.probe.t2m_per_k, "T2m per K SST"]];
+for (const [div, ok, f, lab] of tk) {{
+  const tr = [];
+  const lo = [], hi = [], xs = [];
+  for (let e = 1; e <= 10; e++) {{
+    const v = Object.values(OLD).map(r => (r[e] || {{}})[ok]).filter(v => v !== null && v !== undefined);
+    if (v.length) {{ xs.push(e); lo.push(Math.min(...v)); hi.push(Math.max(...v)); }}
+  }}
+  tr.push({{x: xs, y: lo, mode: "lines", line: {{width: 0}}, showlegend: false, hoverinfo: "skip"}});
+  tr.push({{x: xs, y: hi, mode: "lines", line: {{width: 0}}, fill: "tonexty", fillcolor: "rgba(0,0,0,0.12)", name: "old E66 S01-S10"}});
+  for (let s = 1; s <= 5; s++) {{
+    const x = [], y = [];
+    for (let e = 1; e <= 10; e++) {{ const r = D.results["gates-a" + s + "e" + e]; if (r) {{ x.push(e); y.push(f(r)); }} }}
+    tr.push({{x, y, name: "atm-s" + s, mode: "lines+markers", line: {{color: PAL[s - 1]}}}});
+  }}
+  for (const [ref, dash] of [["arc3", "dash"], ["aE66S06e9", "dot"]]) {{
+    const r = D.results["gates-" + ref];
+    let v = null; try {{ v = f(r); }} catch (e) {{}}
+    if (r && v !== null && v !== undefined) tr.push({{x: [1, 10], y: [v, v], name: ref.slice(1), mode: "lines", line: {{color: "#000", dash, width: 1}}}});
+  }}
+  Plotly.newPlot(div, tr, {{title: lab, xaxis: {{title: "epoch", dtick: 1}}, margin: {{t: 36, r: 10, b: 40, l: 50}},
+    legend: {{font: {{size: 9}}}}}}, {{responsive: true, displaylogo: false}});
+}}
 </script>
 </body>
 </html>
@@ -227,9 +337,21 @@ for (const kind of ["atm", "ocn"]) {{
     json.dump(data, open(os.path.join(tmp, "data.json"), "w"), default=str)
     if os.path.exists(os.path.join(OLD_WEB, "common.css")):
         shutil.copy(os.path.join(OLD_WEB, "common.css"), os.path.join(tmp, "common.css"))
+    for sub, pat in (("co2", "co2-*.md"), ("s2d", "s2d-*.md")):
+        os.makedirs(os.path.join(tmp, sub), exist_ok=True)
+        for f in glob.glob(os.path.join(C, "eval", "results", pat)):
+            shutil.copy(f, os.path.join(tmp, sub, os.path.basename(f)[len(sub) + 1:] if sub == "co2" else os.path.basename(f)) + ".txt")
     for f in os.listdir(tmp):
-        os.chmod(os.path.join(tmp, f), 0o664)
-        os.replace(os.path.join(tmp, f), os.path.join(out, f))
+        src, dst = os.path.join(tmp, f), os.path.join(out, f)
+        if os.path.isdir(src):
+            os.chmod(src, 0o775)
+            for g in os.listdir(src):
+                os.chmod(os.path.join(src, g), 0o664)
+            if os.path.isdir(dst):
+                shutil.rmtree(dst)
+        else:
+            os.chmod(src, 0o664)
+        os.replace(src, dst)
     os.rmdir(tmp)
     print(f"wrote {out}/index.html ({len(runs)} runs, {len(pools)} pools, {len(results)} results)")
 
