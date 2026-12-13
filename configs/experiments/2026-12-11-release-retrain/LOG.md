@@ -358,3 +358,14 @@
   - Review 12-13 (notes/review/2026-12-13-next/SYNTHESIS.md) step 1: added make_gates.py --cpl-seeds; queued 59-cpl-replicates-1 (21 runs: a3e6-o1e50 seeds 101-106; rc3, a3e6-orc3, arc3-o1e50 seeds 102-106) to measure screen noise and test the pair. a3e6 suite: S2D 64/78, tier-2 8/28.
 - 12-13 ~09:00 user: CFT (stage G) deferred; assess without CFT first. Plan amendment in notes/EVAL-PLAN.md (replicated screens, a3e6+o1e50 pair, a3 + <=1 seed to e15 decided at e10).
 - 12-13 ~09:10 (user: autonomous, plans approved): queued the full suite for the actual pair a3e6-o1e50: 55-s2d-a3e6-o1e50 (78 starts x 10) and 55-ens-a3e6-o1e50-tier2 (28 members). Same scoring/cleanup as a3e6-orc3.
+- 12-13 ~09:40 replicated coupled screens (6 noise seeds each, 10 yr, seeds 101-106; paired by seed):
+  | system | SST RMSE mean (sd) [range] | Nino3.4 SD ratio mean (sd) | pass | paired vs rc3: dRMSE (SE); dNino (SE) |
+  | rc3 | 0.981 (0.028) [0.947, 1.021] | 0.74 (0.17) | 6/6 | - |
+  | a3e6-orc3 | 0.995 (0.030) | 0.70 (0.12) | 6/6 | +0.013 (0.014); -0.04 (0.11) |
+  | arc3-o1e50 | 0.994 (0.021) | 0.83 (0.23) | 5/6 (n105 spurious ice 0.16) | +0.013 (0.013); +0.09 (0.10) |
+  | a3e6-o1e50 | 0.988 (0.031) | 0.56 (0.13) | 6/6 | +0.007 (0.017); -0.18 (0.06) |
+  - Screen noise: single-run RMSE sd ~0.03. rc3's seed-101 screen (1.021), the stage-C reference, is its worst of 6; the "rc3 + 0.05" rule anchored on it is lenient vs the 0.981 mean. Future screen comparisons are paired over seeds.
+  - On SST RMSE all three new combinations tie rc3 (within 1 SE).
+  - ENSO amplitude: the pair a3e6+o1e50 is weaker than rc3 by 0.18 +- 0.06 (3 SE), while each half alone is within noise (-0.04, +0.09). A combination effect: rc3's CFT atmosphere was trained against an ocean; the no-CFT a3e6 with the new ocean loses ENSO amplitude. Pair is also slightly cold (last-year bias -0.08 vs +0.00). The tier-2 ensembles (40 yr x 28) will measure Nino3.4 SD properly; scoring for a3e6-orc3 queued, pair running.
+  - A1 e7: a1 1.98/.096, a2 2.07/.128, a3 1.99/.069, a4 1.90/.104, a5 collapsed (damping 0.01, 116 collapse months).
+- Queued 53-score-s2d-a3e6-orc3 and 53-score-ens-a3e6-orc3 (CPU), 57-ocn-gates-e60.
