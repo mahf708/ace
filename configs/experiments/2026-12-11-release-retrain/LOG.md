@@ -310,3 +310,10 @@
 - L6 ≤ 0.10 kept, with pathway guards reported; holistic.
 - Ocean: e50 default; a later epoch only if demonstrably better.
 - Mini-S2D per epoch approved ("careful not to pollute scratch"). Note: the rc3 A set uses 292 GB (eval/s2d/runs/rc3).
+
+## 2026-12-12 22:00 — review code fixes landed (1dc53229d, d26472a1f)
+- Ocean-alone gates now use rc3's shipped ocean override for every ocean (new runs gate-o<tok>-alone-10y-r; old results kept as legacy, made without override). Debug 63100382 ok. Queued 57-ocn-gates-ramp-rerun (16 gates, 2 nodes).
+- The coupled screen implements the stage-C rule (complete, stability, collapse, spurious ice, RMSE ≤ rc3 + 0.05; else INCOMPLETE). It also reports Nino3.4 SD ratio and OHU by depth. cpl-rc3 PASS: RMSE 1.021, Nino SD ratio 0.79.
+- S2D: bar3 statistics are reported (JSON + md). G3 now reads the 1990 start (0.760, was 0.968 from 0201).
+- rc3 vs the old no-ramp set: d -0.020, lower90 -0.052, P 0.49, so neither rule holds. The reference matters: candidates are compared to rc3 re-measured under this code, as registered.
+- co2.py: S_X labelled (old RR1 constant), S_X' scaled by ERF, hist-held reported directly, x1.25 LW share and land/ERF, sst1 ocean-air and d46-60 rows, ERF SEs. The a5e3 x1.25 ERF disagrees between seeds (-1.60 ± 3.31): its ERF numbers are not meaningful.
