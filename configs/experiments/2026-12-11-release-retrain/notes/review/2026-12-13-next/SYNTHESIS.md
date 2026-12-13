@@ -46,3 +46,8 @@ pending (agy.md). Claims marked VERIFIED were checked against the files.
 Checkpoint averaging / soups / LR anneal; ocean-only or joint CFT; chained CFT; piControl / volcanic / new-data
 fine-tunes; energy-corrector tuning; CO2 jitter/pinning; lower inference noise; >15 epochs blind; selecting by val loss
 (2045 overlaps a trend window) or on scored S2D starts; ranking by mini-S2D or single 10-yr screens (filters only).
+
+## User decision (2026-12-13 ~09:00)
+
+Agree with the plan except the coupled fine-tune: defer it. Assess the retrained system without CFT first, then revisit.
+The user doubts both the value of CFT and of a deterministic training ocean. Recorded in notes/EVAL-PLAN.md amendments.

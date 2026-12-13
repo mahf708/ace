@@ -356,3 +356,4 @@
   - Coupled e7 (rc3 ocean; RMSE / Nino SD ratio): a1 1.02 PASS / 0.93; a2 1.05 PASS / 0.77; a3 1.01 PASS / 0.61; a4 0.93 PASS / 0.53; a5 2.40 FAIL (118 collapse months, ice 2.5). First epoch with 4/5 seeds passing; Nino ratio swings +-0.2 between epochs of one seed (a3 0.80 -> 0.61, a1 0.56 -> 0.93): single-screen noise.
   - Mini-S2D e7 paired d vs rc3 (lower90): a1 -0.027 (-0.063), a2 -0.017 (-0.059), a3 +0.022 (-0.030), a4 +0.037 (-0.000), a5 -0.099.
   - Review 12-13 (notes/review/2026-12-13-next/SYNTHESIS.md) step 1: added make_gates.py --cpl-seeds; queued 59-cpl-replicates-1 (21 runs: a3e6-o1e50 seeds 101-106; rc3, a3e6-orc3, arc3-o1e50 seeds 102-106) to measure screen noise and test the pair. a3e6 suite: S2D 64/78, tier-2 8/28.
+- 12-13 ~09:00 user: CFT (stage G) deferred; assess without CFT first. Plan amendment in notes/EVAL-PLAN.md (replicated screens, a3e6+o1e50 pair, a3 + <=1 seed to e15 decided at e10).
