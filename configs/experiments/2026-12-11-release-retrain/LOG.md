@@ -240,3 +240,10 @@
 - eval/make_co2.py + eval/co2.py (README §6; references in eval/ref/co2-reference.md). Four tests: AIMIP-style 1990-2029 on prescribed SST with transient vs held CO2 (radiative/shortcut split; RR1 radiative arm as a constant 0.087 K/dec), CO2 step x1.2/x2/x4 for 60 d, ERF x1.25/x4 for 10 yr, +4 K at fixed CO2.
 - Known answer: old +4K B4e3 (n=4) and co2-clock 1990-2009 arms re-scored exactly. No old ERF or AIMIP-W40 output survives. The smoke test (63091604) reproduced the B4e3 step response (+0.110 day 1-3, growth 3.69). It also gave x4 ERF +19.2 W/m2 in year 1 vs old 13.9 over 10 yr, still to be checked by the full runs.
 - Queued 59-co2-a1e3-a2e3 (4 nodes), 59-co2-a3e3-a4e3 (4), 59-co2-arc3-aE66S06e9-a5e3 (6); ~3 h wall each, ~5.5 node-h per atmosphere.
+
+## 2026-12-12 17:20 — atm e4; rc3 S2D set done; gates queued
+- atm e4 val: s1 0.2458, s2 0.2449, s3 0.2446, s4 0.2451, s5 0.2447. Ocean e33 ~0.1316; noramp e16-19.
+- 55-s2d-rc3 done (78/78). Queued 53-score-s2d-rc3 (1 node, CPU). The held-out set (56) is at 96/134.
+- Queued 54-atm-gates-e4 (30 configs, 2 nodes) and 57-ocn-gates-e30 (3 configs, 1 node).
+- CO2 battery: 28/448 configs done.
+- FLAG (user's tasks, not touched): 16 of the 65 62-ppe_* tasks ended rc=3 on pool 63017278's free node nid003880. Their own guard refuses the bad node, the pool marks the task done, and nothing retries it. The bad node stays free in that pool, so it keeps catching 1-node tasks.
