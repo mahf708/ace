@@ -223,6 +223,9 @@ def main():
         # ramped: at a fixed 0.999 a short run's average is still the random start
         "ema": {"decay": 0.999, "faster_decay_at_start": True},
         "max_epochs": args.epochs,
+        # the default 1000 samples of end-of-epoch evaluation cost a large part
+        # of an HR epoch
+        "train_evaluation_samples": 64,
         "checkpoint_save_epochs": {"step": 10},
         "ema_checkpoint_save_epochs": {"step": 10},
         "inference": [
