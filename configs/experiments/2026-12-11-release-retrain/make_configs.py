@@ -40,7 +40,7 @@ STATS = HERE / "stats/ocean-eam5d-oceanmask-v3"
 ATM_SEEDS = [1, 2, 3, 4, 5]
 OCN_SEEDS = [1, 2, 3]
 ATM_EPOCHS = 10
-OCN_EPOCHS = 50
+OCN_EPOCHS = 100  # 50 at launch; raised 12-12 (user). Constant lr, no scheduler: training on = resuming at 50
 FREEZING_RAMP = [2.0, 8.0]
 
 PATH_MAP = {

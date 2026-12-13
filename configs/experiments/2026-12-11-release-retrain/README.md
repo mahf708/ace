@@ -13,8 +13,8 @@ https://portal.nersc.gov/cfs/m5451/mahf708/hist-v2026.10-retrain/
 | run | what | config source | epochs |
 |---|---|---|---|
 | `atm-s1` .. `atm-s5` | stochastic ACE (release recipe), seeds 1-5 | release `atm-S-prod-p2-3m-resA-s6` | 10 |
-| `ocn-s1` .. `ocn-s3` | stochastic Samudra (release recipe) + freezing ramp in training, seeds 1-3 | release `ocn-prod-stoch-2m-s1` | 50 |
-| `ocn-noramp-s1` .. `s3` | control: the same ocean without the ramp in training (exactly Se50's recipe) | same | 50 |
+| `ocn-s1` .. `ocn-s3` | stochastic Samudra (release recipe) + freezing ramp in training, seeds 1-3 | release `ocn-prod-stoch-2m-s1` | 100 (EMA checkpoint every epoch; Se50 = epoch 50) |
+| `ocn-noramp-s1` .. `s3` | control: the same ocean without the ramp in training (exactly Se50's recipe) | same | 100 |
 
 - **Training data:** E3SM members 0101, 0201, 0301.
   - 0301 is the CFS realization, NOT the old scratch 0301 the release was trained on.

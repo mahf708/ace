@@ -6,7 +6,7 @@ seed: 3
 validate_using_ema: true
 ema:
   decay: 0.999
-max_epochs: 50
+max_epochs: 100
 checkpoint_save_epochs:
   step: 1
 ema_checkpoint_save_epochs:

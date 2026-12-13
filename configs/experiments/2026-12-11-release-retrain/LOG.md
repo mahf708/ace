@@ -283,3 +283,9 @@
 ## 2026-12-12 20:10 — two more pools submitted (user OK)
 - 63099749 (24 nodes, 48 h) and 63099750 (12 nodes, 48 h), pending (Priority). They cover the case where atm e10 (due ~Sun 19:45) slips past the end of the training pools (Sun 22:15), plus the selection stages (coupled screens, S2D, tier 2, held-out) and the PPE backfill into Tuesday.
 - Ocean runs reach max_epochs 50 ~Sun 02:30; plan: stop at 50, judge on e40/e50 gates and coupled screens, resume to 75 if still improving.
+
+## 2026-12-12 20:30 — ocean training extended to 100 epochs (user)
+- make_configs.py OCN_EPOCHS 50 -> 100. The regenerated configs differ only in max_epochs. The runs' frozen job/train.yaml are updated the same way (verified: only max_epochs differs).
+- The lr is constant (AdamW 1e-4, no scheduler), so continuing from epoch 50 is the same as a 100-epoch run. EMA checkpoints are saved every epoch, so e50 (Se50-equivalent), e75 (Se50 per-member exposure) and e100 can all be evaluated.
+- The running processes loaded max_epochs 50, so each stops cleanly at e50 (~Sun 02:30; noramp ~Sun 14:00). Its pool task is then re-armed (done -> done-retired, claim removed) so it resumes from ckpt.tar to 100.
+- e100 is expected ~Mon 06:00 for ocn-s*, at ~0.56 h/epoch on 1 node.
