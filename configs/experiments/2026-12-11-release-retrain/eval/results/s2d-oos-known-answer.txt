@@ -1,0 +1,11 @@
+W1 held-out S2D known answer (eval/s2d/score_oos.py --known-answer, 2026-12-12 20:36)
+inputs: old assembled sets + truths copied from CFS hist-v2026.10/runs/deep/w1-generalisation (eval/ref/s2d-baseline/w1, md5 in MD5SUMS); old output: w1/scores/{summary.txt,score.json}
+summary.txt lines identical: 30 / 30 (port 30 lines)
+max |port - old| over every window ACC_cv, CI bound and paired diff in score.json: 9.82e-16
+
+B4e3-S      nino34  May in-sample 0101 n=39 L4-9 0.94 [0.90,0.97] L13-24 0.56 | 0051 n=36 L4-9 0.81 [0.68,0.89] d -0.13 [-0.26,-0.03] | 0151 n=33 L4-9 0.87 [0.79,0.93] d -0.07 [-0.15,+0.00] | 0251 n=29 L4-9 0.88 [0.77,0.94] d -0.04 [-0.17,+0.04] | POOLED n=98 L4-9 0.85 [0.80,0.90] vs matched in-sample d -0.08 [-0.14,-0.03] L13-24 0.38 [0.25,0.51] d -0.11 [-0.31,+0.09]
+B4e3-S      nino34  Nov in-sample 0101 n=39 L4-9 0.79 [0.68,0.87] L13-24 0.43 | 0051 n=35 L4-9 0.78 [0.65,0.87] d +0.04 [-0.12,+0.19] | 0151 n=33 L4-9 0.64 [0.49,0.76] d -0.10 [-0.25,+0.04] | 0251 n=29 L4-9 0.76 [0.61,0.86] d +0.04 [-0.11,+0.20] | POOLED n=97 L4-9 0.73 [0.65,0.79] vs matched in-sample d -0.01 [-0.10,+0.08] L13-24 0.38 [0.25,0.49] d -0.01 [-0.18,+0.15]
+E66S06e9-J  nino34  May in-sample 0101 n=39 L4-9 0.92 [0.85,0.95] L13-24 0.45 | 0051 n=36 L4-9 0.76 [0.61,0.86] d -0.15 [-0.32,-0.01] | 0151 n=33 L4-9 0.82 [0.70,0.89] d -0.11 [-0.23,-0.01] | 0251 n=29 L4-9 0.84 [0.72,0.92] d -0.07 [-0.19,+0.03] | POOLED n=98 L4-9 0.80 [0.74,0.86] vs matched in-sample d -0.11 [-0.18,-0.05] L13-24 0.36 [0.22,0.50] d -0.04 [-0.22,+0.15]
+E66S06e9-J  nino34  Nov in-sample 0101 n=39 L4-9 0.76 [0.62,0.86] L13-24 0.30 | 0051 n=35 L4-9 0.73 [0.59,0.83] d +0.03 [-0.17,+0.22] | 0151 n=33 L4-9 0.54 [0.37,0.70] d -0.15 [-0.35,+0.05] | 0251 n=29 L4-9 0.69 [0.55,0.81] d -0.03 [-0.20,+0.15] | POOLED n=97 L4-9 0.66 [0.57,0.73] vs matched in-sample d -0.04 [-0.16,+0.06] L13-24 0.29 [0.18,0.40] d +0.04 [-0.14,+0.20]
+PREREG W1 B4e3+Se50: pooled held-out May Nino3.4 L4-9 ACC_cv 0.853 [0.795,0.896] (n=98, members 0051,0151,0251) vs in-sample 0.940 (registered 0.94); threshold 0.840, CI floor 0.80 -> HELD
+PREREG W1 E66s6e9+O3e4 (J): pooled held-out May Nino3.4 L4-9 ACC_cv 0.804 [0.739,0.857] (n=98, members 0051,0151,0251) vs in-sample 0.917 (own in-sample P (0101) computed here); threshold 0.817, CI floor 0.80 -> FALSIFIED: pooled < in-sample - 0.10; 

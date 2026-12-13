@@ -6,6 +6,8 @@ s2d_cand/s2d_extra.py + fixes_r28/score.py); see eval/README.md "S2D".
                                                                                                reads 78 x 3.4 GB)
     python -I eval/s2d/score_s2d.py --known-answer          re-score the surviving old rc3 sets (no assembly)
     python -I eval/s2d/score_s2d.py smoke-rc3 --runs-dir eval/s2d/smoke/runs/rc3 --partial      (smoke test)
+    python -I eval/s2d/score_s2d.py rc3-oos [--ref old:B4e3-S]   held-out members 0051/0151/0251: dispatched to
+                                                               score_oos.py (W1 design, each member's own truth)
 
 SET: a set of eval/s2d/runs/ (rc3, a1e10-o2e50, rc3-oos0051, ...), or old:<name> for the assembled old sets copied to
 eval/ref/s2d-baseline/old-sets/ (old:A-B4e3-S = rc3 without the ramp, code 0ed963e9d, seed 101; old:A-B4e3-S-r28det =
@@ -277,6 +279,11 @@ def main():
         return known_answer(a.skip_tables)
     if not a.set:
         ap.error("SET required")
+    if a.set.endswith("-oos") or "-oos0" in a.set:  # held-out members: W1 design, own truth (score_oos.py)
+        import score_oos
+        system = a.set.split("-oos")[0]
+        members = (a.set.split("-oos")[1],) if a.set.split("-oos")[1] else score_oos.HELD
+        return score_oos.score_new(system, members, a.ref or "old:B4e3-S", a.nproc, a.partial, a.skip_assemble)
     if a.runs_dir:
         RUNDIR[a.set] = os.path.abspath(a.runs_dir)
     ref = a.ref or ("rc3" if a.set != "rc3" and complete("rc3") else "old:A-B4e3-S")

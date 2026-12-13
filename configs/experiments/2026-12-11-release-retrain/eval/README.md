@@ -126,6 +126,40 @@ Port of the old campaign's seasonal-to-decadal hindcast evaluation (map: `notes/
   ~3.5 h wall); W1 oos (134 starts) ~155 GPU-h. Output ~3.4 GB per start (~270 GB per set). Scoring: one CPU node
   (assemble reads every start's monthly files), then ~5 min.
 
+### 5b. Held-out members (W1 / OOS): `s2d/score_oos.py`
+
+    python -I eval/s2d/score_s2d.py rc3-oos            # = score_oos.py rc3: assemble rc3-oos{0051,0151,0251}, score
+    python -I eval/s2d/score_oos.py rc3 [--ref old:B4e3-S] [--skip-assemble]   # -> results/s2d-rc3-oos.{json,md}
+    python -I eval/s2d/score_oos.py --known-answer     # old W1 sets re-scored -> results/s2d-oos-known-answer.txt
+
+- **Design (port of `O/scripts/deep_w1/score.py`, W1 11-30, prereg `O/notes/PREREG-DEEP-20261130.md` W1):** the oos
+  sets start variant-P hindcasts from the never-trained members 0051/0151/0251, so truth is each member's OWN E3SM
+  trajectory (`O/scripts/deep_w1/prep.py truth`), not HadISST / the FOSIRL baseline; `score_s2d.py`'s variant-A path
+  (78 E3SM inits) does not apply and `score_s2d.py <sys>-oos` dispatches here. Assembly per start (leads from
+  `valid_time`, count checks of `assemble_seasons.py`): nino34, sst6060, spg, gmt, lmt, sia_nh, t300. Scores per index
+  and start month (May/Nov): ensemble-mean ACC_cv (leave-one-start-out climatology), bias, RMSE_cv, SSR_cv, fair CRPSS_cv,
+  persistence ACC_cv per lead; window ACC_cv L1-3 / 4-9 / 13-24 with start-resampling bootstrap CIs (5000, seed
+  20261130); POOLED = members' cv anomalies concatenated, stratified bootstrap; paired diff vs the matched in-sample
+  (0101) variant-P set on the same start years; W1 criterion: pooled May Nino3.4 L4-9 >= 0.94 - 0.10 and CI not
+  entirely below 0.80. Bootstrap vectorised (same RNG draws in the same order as the old loop).
+- **Port additions:** paired diff vs a reference held-out system on identical starts (`--ref`, default `old:B4e3-S` =
+  the old W1 sets P<m>-B4e3-S, rc3 networks without the ramp; separate RNG so the old block is unaffected); the matched
+  in-sample set for a new system is the OLD `P-B4e3-S` (no 0101 variant-P set of the new system exists).
+- **Inputs:** `ref/s2d-baseline/w1/{truth,assembled,scores}` = copies of CFS `hist-v2026.10/runs/deep/w1-generalisation`
+  (md5 `w1/MD5SUMS`; gitignored); old summary committed as `ref/s2d-baseline/tables/w1-summary.txt`. The old raw W1
+  ocean outputs are gone (only atmosphere files survive on CFS), so assembly is checked against the old sets by values
+  only (lead 1-3 means of 198005/198111 of rc3-oos0051 within ~0.1 K of old B4e3-S). Not ported: the 12-07 OOS-S2D
+  tendency-ocean design (`O/scripts/p1207/oos*`, one member per start year, moving-block bootstrap): its runs and
+  scores do not survive.
+- **Known answer (12-12):** the old W1 `summary.txt` reproduced line for line (30/30), max |diff| over every window
+  ACC_cv / CI bound / paired diff in the old `score.json` 1e-15: B4e3-S pooled May Nino3.4 L4-9 0.853 [0.795, 0.896],
+  per member 0.81 / 0.87 / 0.88, in-sample 0.94 (HELD); J 0.804 [0.739, 0.857] (FALSIFIED).
+- **rc3 (12-12, `results/s2d-rc3-oos.md`):** starts 45/45/44 (May 36/36/35, Nov 9 each; scored May n 36/33/29 = old).
+  Pooled May Nino3.4 L4-9 0.865 [0.816, 0.903] (W1 criterion passes), per member 0.83 / 0.88 / 0.89; vs old B4e3-S
+  on the same starts +0.013 [+0.00, +0.03]; vs matched old in-sample -0.07 [-0.12, -0.02]; L13-24 0.45 [0.31, 0.56].
+  Nov pooled (n=24) 0.82 [0.71, 0.89], d vs old B4e3-S -0.003. Cost: assembly ~110 s per member set on a login node
+  (16 processes), scoring ~1 min.
+
 ## 6. CO2-response battery: `make_co2.py`, `co2.py`
 
     python -I eval/make_co2.py 1e3 rc3 E66S06e9          # 64 configs per atmosphere: aimip 4, erf 12, p4k 8, step 40
