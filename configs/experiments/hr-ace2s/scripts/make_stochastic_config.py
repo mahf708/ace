@@ -11,9 +11,9 @@ the loss target. The network, its sharding over 4 GPUs and the data reading stay
 those of the HR config.
 
 The held fields come from the gap-free ocean segments of prepare_ocean.py (the
-hr-samudra experiment): one time-augmented dataset per segment, so no atmosphere
-sample needs an ocean record that does not exist. An epoch is a fixed number of
-samples drawn with replacement.
+hr-samudra experiment), as written by prepare_held.py: one time-augmented dataset
+per segment, so no atmosphere sample needs an ocean record that does not exist.
+An epoch is a fixed number of samples drawn with replacement.
 
     python make_stochastic_config.py HIST.yaml OCEAN_PREPARED OUT.yaml \
         [--epochs 10] [--samples-per-epoch 2000] [--experiment-dir DIR]
@@ -48,23 +48,13 @@ ROLLOUT_LENGTHS = [  # the release's
 
 
 def source(segment_dir: str, case: str) -> dict:
-    """The held ocean fields of one gap-free segment."""
-    cdf5 = {"engine": "cdf5", "mask_and_scale": True}
+    """The held ocean fields of one gap-free segment (written by prepare_held.py)."""
     return {
-        "merge": [
-            {
-                "data_path": f"{segment_dir}/derived",
-                "file_pattern": f"{case}.mpaso.hist.am.fmeDerivedFields.*.nc",
-                **cdf5,
-                "overwrite": {"add_scalar": {"sst": 273.15}},
-            },
-            {
-                "data_path": f"{segment_dir}/ice",
-                "file_pattern": f"{case}.mpassi.hist.am.fmeSeaiceDerivedFields.*.nc",
-                **cdf5,
-                "rename": {"iceAreaTotal": "ocean_sea_ice_fraction"},
-            },
-        ]
+        "data_path": f"{segment_dir}/held",
+        "file_pattern": "held5d.*.nc",
+        "mask_and_scale": True,
+        "rename": {"iceAreaTotal": "ocean_sea_ice_fraction"},
+        "overwrite": {"add_scalar": {"sst": 273.15}},
     }
 
 
@@ -125,8 +115,11 @@ def main():
     members = []
     for s in segments:
         start = max(t0, s["start"])
-        # held fields exist up to 5 days after the segment's last ocean record
-        stop = min(t1, iso(parse(s["stop"]) + datetime.timedelta(days=5, hours=-6)))
+        # held fields exist up to 5 days after the segment's last ocean record,
+        # and the stop is the last sample start: leave room for the longest rollout
+        longest = max(o["steps"] for o in ROLLOUT_LENGTHS)
+        covered = parse(s["stop"]) + datetime.timedelta(days=5, hours=-6)
+        stop = min(t1, iso(covered - datetime.timedelta(hours=6 * longest)))
         if start >= stop:
             continue
         base = copy.deepcopy(train_base)
