@@ -279,3 +279,7 @@
 - EVAL-PLAN amendment: every atm epoch gets the CO2 core set (make_co2.py --core) and a coupled 10-yr screen with the rc3 ocean; full CO2 battery at e6 and e10.
 - Queued 59-co2core-e4 (260 configs, 4 nodes) and 59-cpl-screen-e1e4 (20 coupled screens a1-5 x e1-4 with orc3, 3 nodes).
 - eval/.gitignore now excludes restore/old-runs (26 GB): a `git add eval/` had started indexing it.
+
+## 2026-12-12 20:10 — two more pools submitted (user OK)
+- 63099749 (24 nodes, 48 h) and 63099750 (12 nodes, 48 h), pending (Priority). They cover the case where atm e10 (due ~Sun 19:45) slips past the end of the training pools (Sun 22:15), plus the selection stages (coupled screens, S2D, tier 2, held-out) and the PPE backfill into Tuesday.
+- Ocean runs reach max_epochs 50 ~Sun 02:30; plan: stop at 50, judge on e40/e50 gates and coupled screens, resume to 75 if still improving.
