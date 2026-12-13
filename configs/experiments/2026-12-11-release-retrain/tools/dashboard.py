@@ -161,6 +161,24 @@ def tracking_html(R):
     out.append("<h3>C coupled 10-yr screens with the rc3 ocean: SST RMSE (K) / Nino3.4 SD ratio vs E3SM</h3>"
                "<div class='sub'>Green = stage-C PASS (complete, stable, no collapse, spurious ice &le; 0.10 Mkm2, RMSE &le; rc3 + 0.05).</div>"
                f"<table><thead><tr><th>system</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>")
+    # mini-S2D
+    rows = []
+    for s in range(1, 6):
+        cells = []
+        for e in eps:
+            g = R.get(f"mini-s2d-a{s}e{e}-orc3")
+            if not g:
+                cells.append("<td></td>"); continue
+            pv = g["paired_vs_ref"]["L4-9"]
+            ok = True if pv["diff"] >= -0.02 and pv["lower90"] >= -0.05 else (False if pv["lower90"] < -0.10 else None)
+            cells.append(_cell(f"{pv['diff']:+.3f} ({pv['lower90']:+.3f})", ok))
+        rows.append(f"<tr><td>a{s} + rc3 ocean</td>{''.join(cells)}</tr>")
+    if any("<td style" in r for r in rows):
+        out.append("<h3>Mini-S2D: May Nino3.4 ACC L4-9, paired difference vs rc3 (one-sided 90% lower bound)</h3>"
+                   "<div class='sub'>12 May starts 1982-2015, 3 members, 12 months (eval/s2d/make_mini.py). rc3 on the same starts: 0.887. "
+                   "Green: d &ge; -0.02 and lower90 &ge; -0.05 (the EVAL-PLAN bar-3 rule, applied to the mini set); red: lower90 &lt; -0.10. "
+                   "The CIs are wide (about +-0.1): a tracker, not a decision.</div>"
+                   f"<table><thead><tr><th>system</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>")
     # ocean-alone
     oeps = range(10, 101, 10)
     rows = []
