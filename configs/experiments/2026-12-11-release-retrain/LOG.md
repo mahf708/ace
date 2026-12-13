@@ -394,3 +394,4 @@
   - Constant offsets trade OHU for SST trends (O: -0.12/-0.25 gave OHU 0.99/0.96 but 1990 trends -0.106/-0.130).
   - Plan (SYNTHESIS): 1) CPU budget audit and a flux-definition fix from E3SM training years (subagent started); 2) read the 6 queued ocean ensembles; 3) paired coupled test of the fix; 4) only then OHU-targeted training/CFT with ENSO/S2D guards.
 - Queued 55-ens-arc3-onr{1,2,3}e50-tier2 (rc3 atm x noramp oceans; Se50 was trained without the ramp; ocn-s* with it).
+- 12-13 ~15:45 (user asked whether a3 is still best): queued tier-2 ensembles 55-ens-a2e8-orc3-tier2 and 55-ens-a3e8-orc3-tier2 to measure ENSO amplitude, trends and TOA/OHU for the two leading seeds before the e10 extension choice.
