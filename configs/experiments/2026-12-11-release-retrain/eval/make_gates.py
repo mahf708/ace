@@ -93,11 +93,16 @@ def ocn_gate(tok: str, years: float, cd: str, rd: str) -> list[str]:
                            cd, rd)]
 
 
-def cpl_gate(system: str, years: float, cd: str, rd: str) -> list[str]:
+def cpl_gate(system: str, years: float, cd: str, rd: str, seeds: tuple = (101,)) -> list[str]:
+    # Seed 101 is the screen itself (cpl-<SYSTEM>-10y). Extra noise seeds replicate it for paired noise estimates:
+    # cpl-<SYSTEM>-n<seed>-10y, scored as `gates.py cpl <SYSTEM>-n<seed>`.
     s = C.parse_system(system)
-    c = coupled_config(s, GATE_MEMBER, GATE_START, years, 101, monthly=CPL_MONTHLY)
-    return [C.write_config(f"cpl-{system}-10y", c, f"make_gates.py cpl {system}: coupled screen, {years:g} yr, seed 101",
-                           cd, rd)]
+    out = []
+    for seed in seeds:
+        c = coupled_config(s, GATE_MEMBER, GATE_START, years, seed, monthly=CPL_MONTHLY)
+        name = f"cpl-{system}-10y" if seed == 101 else f"cpl-{system}-n{seed}-10y"
+        out.append(C.write_config(name, c, f"make_gates.py cpl {system}: coupled screen, {years:g} yr, seed {seed}", cd, rd))
+    return out
 
 
 def main(argv=None) -> list[str]:
@@ -110,6 +115,7 @@ def main(argv=None) -> list[str]:
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
     ap.add_argument("--l6-seeds", default="1", help="comma list of L6 noise seeds (1 = the gate itself)")
+    ap.add_argument("--cpl-seeds", default="101", help="comma list of coupled-screen noise seeds (101 = the screen itself)")
     a = ap.parse_args(argv)
     out = []
     for t in a.tok:
@@ -119,7 +125,7 @@ def main(argv=None) -> list[str]:
         elif a.kind == "ocn":
             out += ocn_gate(t, a.years, a.configs_dir, a.runs_dir)
         else:
-            out += cpl_gate(t, a.years, a.configs_dir, a.runs_dir)
+            out += cpl_gate(t, a.years, a.configs_dir, a.runs_dir, tuple(int(x) for x in a.cpl_seeds.split(",")))
     for p in out:
         print(p)
     return out
