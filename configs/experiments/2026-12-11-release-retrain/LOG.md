@@ -385,3 +385,4 @@
 - Coupled e8 (orc3): a1 1.04 PASS, a2 0.95 PASS (Nino 0.68), a3 0.99 PASS (Nino 0.74), a4 FAIL catastrophically (SST bias -4.7 K, ice 20.5 Mkm2), a5 FAIL (RMSE 1.28, ice 0.57).
 - Mini-S2D e8 L4-9 d vs rc3: a1 +0.008, a2 +0.035, a3 +0.005 (wide), a4 -0.384, a5 +0.020.
 - ocn-noramp-s1 stopped at e50 -> re-armed (max_epochs 100). Queued 57-ocn-gates-nr-e50.
+- 12-13 14:20 check-in: noramp e50 ocean gates (-r) SST bias -0.00/-0.02/+0.01 (noramp e40 +0.00/-0.01/+0.01). Atm in epoch 9; ocn-s e69-70; noramp e51-55. 59-co2core-e8 running. Proposal of 40-yr coupled checks for arc3-o{1,2,3}e50 awaits the user.
