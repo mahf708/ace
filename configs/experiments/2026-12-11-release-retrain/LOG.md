@@ -357,3 +357,4 @@
   - Mini-S2D e7 paired d vs rc3 (lower90): a1 -0.027 (-0.063), a2 -0.017 (-0.059), a3 +0.022 (-0.030), a4 +0.037 (-0.000), a5 -0.099.
   - Review 12-13 (notes/review/2026-12-13-next/SYNTHESIS.md) step 1: added make_gates.py --cpl-seeds; queued 59-cpl-replicates-1 (21 runs: a3e6-o1e50 seeds 101-106; rc3, a3e6-orc3, arc3-o1e50 seeds 102-106) to measure screen noise and test the pair. a3e6 suite: S2D 64/78, tier-2 8/28.
 - 12-13 ~09:00 user: CFT (stage G) deferred; assess without CFT first. Plan amendment in notes/EVAL-PLAN.md (replicated screens, a3e6+o1e50 pair, a3 + <=1 seed to e15 decided at e10).
+- 12-13 ~09:10 (user: autonomous, plans approved): queued the full suite for the actual pair a3e6-o1e50: 55-s2d-a3e6-o1e50 (78 starts x 10) and 55-ens-a3e6-o1e50-tier2 (28 members). Same scoring/cleanup as a3e6-orc3.
