@@ -396,3 +396,14 @@
 - Queued 55-ens-arc3-onr{1,2,3}e50-tier2 (rc3 atm x noramp oceans; Se50 was trained without the ramp; ocn-s* with it).
 - 12-13 ~15:45 (user asked whether a3 is still best): queued tier-2 ensembles 55-ens-a2e8-orc3-tier2 and 55-ens-a3e8-orc3-tier2 to measure ENSO amplitude, trends and TOA/OHU for the two leading seeds before the e10 extension choice.
 - 12-13 15:20 check-in. CO2 core e8 (fast land d1-3 K/100ppm / sst1 land d8-14 / ERF x1.25 / +4K damping): a1 0.204/0.220/1.51/1.98, a2 0.204/0.207/1.35/1.72, a3 0.128/0.277/1.42/1.91, a4 0.181/0.153/0.43/1.12, a5 0.143/0.282/1.36/1.76. a3 keeps the E3SM-like pathway (E3SM: fast small, ERF 1.84, damping 1.93); a2's +4K damping fell to 1.72. Queued 57-ocn-gates-e70. All 8 new tier-2 ensembles are running (0/28 done each). Atm in late epoch 9; ocn-s e70-71, noramp e53-56. OHU audit subagent still working.
+- 12-13 ~16:10 OHU step 1 done (notes/review/2026-12-13-ohu/audit/README.md, CPU subagent, verified against O/LOG 2848):
+  - On E3SM truth (members 0101, 0201), the coupled hfds formula exceeds E3SM's own dOHC/dt (corrector metric, W m-2 of Earth) by:
+    - 1950s +0.12/+0.13;
+    - 1990-2009 +0.11 (0.507 vs 0.399, x1.27);
+    - 2010s +0.07/+0.09;
+    - 2040-59 +0.04.
+  - The gap shrinks with forcing, so no constant offset closes it in both periods. A form linear in ln(CO2/280) fitted on training years only does: hfds offset per m2 ocean = -0.2025 + 0.2356 ln(CO2/280); held-out residuals within 0.012.
+  - Freshwater enthalpy explains the MPAS training flux, not the coupled formula; ice/snow storage < 0.01.
+  - The fme/coupled/stepper.py:328-336 docstring ("+0.5 W/m2", fit to MPAS) has the wrong sign for the configured formula, which includes -Lf*PRECST. Fitting it as written would add heat.
+  - Scorer vs corrector metric: OHU differs by 0.005-0.045, but E3SM is scored the same way, so the ratio moves by about 1%. No scorer change.
+- Step 3 queued: inference variants fx1950/fx1990/fx2040 (eval/common.py HFDS_FIX: constant hfds offsets -0.166/-0.124/-0.063, the CO2 form averaged over each start's 40 years, each used only with its own start). Tier-2 starts 1950 (8), 1990 (8), 2040 (8) for rc3, a3e6-orc3, a3e6-o1e50, same seeds as the unfixed members (paired): 55-ens-{rc3,a3e6-orc3,a3e6-o1e50}-vfx (6 nodes each). Decision rule (SYNTHESIS step 3): keep it if the absolute OHU error falls at every start and the SST trend error does not worsen by more than 1 SE, with no worse Nino3.4 SD, spurious ice or drift. Prior: O's coupled -0.12 offset (R) fixed OHU but worsened 1990 SST trends (O/LOG 2870). If that repeats, the remaining error is excess deep heat uptake / too little surface warming, which needs training (step 4).
