@@ -17,6 +17,9 @@ Old sources (O = common.OLD_EXP), same formulas unless stated:
          Radiative vs shortcut (analyze.py M1): S_X = [hist-held](net) - [hist-held](RR1e2); RR1e2 (CO2 input pinned,
          fixed RRTMG pathway) cannot be re-run (checkpoint and reroute code are not in this repo), so its measured W40
          land value enters as a constant, R_RAD_RR1 = 0.087 K/dec (0.162 - 0.075, LOG 12-08 07:14/07:30). The
+         S_X and the radiative share are therefore NOT measured for a new checkpoint (labelled so in the md); added
+         12-12: [hist-held] itself, and S_X' = [hist-held] - 0.087 x ERF355(this) / ERF355(B4e3 = 1.33), the RR1
+         constant scaled by this checkpoint's measured x1.25 ERF (still an assumption, not a measurement). The
          stratospheric marker is the registered K2 test (M5): T_0 cooling C = -trend of global annual T_0; RIGHT
          PATHWAY if |C_held| <= 0.25 C_truth and C_hist >= 0.5 C_truth (the radiative pathway of the CO2 input is
          active and carries the cooling). R_fast (WR iii) = W35 land [hist-held] / E3SM piClim-histGHG fast trend
@@ -56,6 +59,8 @@ CFS_RUNS = "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs"
 CACHE = "co2_reduce.npz"
 CACHE_VERSION = 1
 R_RAD_RR1 = 0.087  # K/dec, W40 land [hist-held] of RR1e2 (old campaign; see docstring)
+ERF355_B4E3 = 1.33  # W m-2, old B4e3 (rc3 atmosphere) x1.25 ERF, years 2-10: scales R_RAD_RR1 to another checkpoint
+RR1_NOTE = "uses old RR1 radiative constant; not measured for this checkpoint"
 RNG_SEED = 20261208
 WINDOWS = {"W40": (1990, 2029), "W35": (1990, 2024), "W20": (1990, 2009)}
 ZV = ["T_0", "T_1", "T_2", "T_3", "T_4", "T_5", "T_6", "T_7", "U_0", "U_4", "Tat2m"]
@@ -563,13 +568,17 @@ def erf(name, short=False):
         if not ds:
             continue
         r = {kk: float(np.mean([x[kk] for x in ds])) for kk in ds[0]}
+        for kk in ("ntoa", "t2m_land", "flut", "marine"):  # SE of the seed mean (2 seeds: |d1 - d2| / 2)
+            r[f"{kk}_se"] = float(np.std([x[kk] for x in ds], ddof=1) / np.sqrt(len(ds))) if len(ds) > 1 else float("nan")
         r.update(k=kv, n_seeds=len(ds), per_doubling=r["ntoa"] / np.log2(kv), sw=-r["fsutoa"], lw=-r["flut"],
                  land_per_ln=r["t2m_land"] / np.log(kv))
         rows[k] = r
     out = {"rungs": rows, "years": "whole run (short)" if short else "2-10"}
     g = E3SM["erf"]
     if "x1p25" in rows:
-        out["ERF355"] = rows["x1p25"]["ntoa"]
+        x = rows["x1p25"]
+        out.update(ERF355=x["ntoa"], ERF355_se=x["ntoa_se"], lw_share_x1p25=x["lw"] / x["ntoa"],
+                   land_per_erf_x1p25=x["t2m_land"] / x["ntoa"], marine_air_50_x1p25=x["marine"])
     if "x1p5" in rows:
         x = rows["x1p5"]
         out.update(ERF426=x["ntoa"], lw_share=x["lw"] / x["ntoa"], land_per_erf=x["t2m_land"] / x["ntoa"],
@@ -664,6 +673,11 @@ def score(tok, runs, short=False):
     p = p4k(lambda pp, sd: f"{runs}/co2-p4k-{tag}-{pp}-s{sd}", short)
     if p:
         out["p4k"] = p
+    sp = out.get("aimip", {}).get("split")
+    if sp and "ERF355" in out.get("erf", {}):
+        rr = R_RAD_RR1 * out["erf"]["ERF355"] / ERF355_B4E3
+        sp.update(R_rad_scaled=rr, S_X_scaled=sp["co2"] - rr, S_X_scaled_share=(sp["co2"] - rr) / sp["X_hist"],
+                  S_X_scaled_note=f"R_RAD_RR1 x ERF355(this) / {ERF355_B4E3} (ERF355 of B4e3); assumption, not measured")
     out["old"] = OLD.get(tok, {})
     return out
 
@@ -692,10 +706,16 @@ def report(res):
         row("aimip", f"{mw} global T2m trend hist", w["glob"]["hist"], None, w["glob"]["truth"])
         row("aimip", f"{mw} land trend kept with CO2 held (held/hist)", w["land"]["held_kept"], oa.get("W40_held_kept"))
         row("aimip", f"{mw} CO2-input share of land trend", w["land"]["co2_share"], oa.get("W40_co2_share"))
+        for reg in ("land", "glob"):
+            row("aimip", f"{mw} {reg} T2m [hist-held] (K/dec, +- SE)", f"{w[reg]['co2']:+.3f} +- {w[reg]['co2_se']:.3f}")
         sp = a["split"]
-        row("aimip", "radiative share (RR1 const / hist)", sp["rad_share"], oa.get("rad_share"))
-        row("aimip", f"shortcut S_X (K/dec), share [WR(ii) >= 0.20: {sp['WR_ii']}]", f"{sp['S_X']:+.3f} ({sp['S_X_share']:.2f})",
+        row("aimip", f"radiative share (RR1 const / hist) [{RR1_NOTE}]", sp["rad_share"], oa.get("rad_share"))
+        row("aimip", f"shortcut S_X (K/dec), share [WR(ii) >= 0.20: {sp['WR_ii']}] [{RR1_NOTE}]",
+            f"{sp['S_X']:+.3f} ({sp['S_X_share']:.2f})",
             f"{oa.get('S_X', float('nan')):+.3f} ({oa.get('S_X_share', float('nan')):.2f})" if oa else None)
+        if "S_X_scaled" in sp:
+            row("aimip", f"shortcut S_X' = [hist-held] - 0.087 x ERF355/{ERF355_B4E3} (K/dec), share [RR1 scaled by "
+                "this ckpt's ERF355; not measured]", f"{sp['S_X_scaled']:+.3f} ({sp['S_X_scaled_share']:.2f})")
         if "T_0" in a["K2"]:
             k = a["K2"]["T_0"]
             row("aimip", f"strat marker T_0: hist cooling / E3SM; held cooling ({k['verdict']})",
@@ -728,6 +748,16 @@ def report(res):
                 if wn in x:
                     row("step", f"{arm} land {wn} ({unit}, n={x['n_ics']})", f"{x[wn]:+.3f} +- {x[wn + '_se']:.3f}", o.get(wn),
                         E3SM["step"]["fast_land_per_100ppm_x1p25"] if (arm == "co2x1.2" and wn == "d46_60") else None)
+        for arm in ("co2x1.2", "sst1"):  # ocean-cell T2m (LANDFRAC < 0.01, |lat| < 60)
+            x, o = s["arms"].get(arm, {}), os_.get(arm, {})
+            unit = "K/K SST" if arm == "sst1" else "K/100 ppm"
+            for wn in ("d1_3", "d8_14", "d46_60"):
+                if f"ocn_{wn}" in x:
+                    row("step", f"{arm} ocean T2m {wn} ({unit}, n={x['n_ics']})",
+                        f"{x['ocn_' + wn]:+.3f} +- {x['ocn_' + wn + '_se']:.3f}", o.get(f"ocn_{wn}"))
+        x = s["arms"].get("sst1", {})
+        if "d8_14" in x and "d46_60" in x:
+            row("step", "sst1 land adjustment fraction d8-14 / d46-60", x["d8_14"] / x["d46_60"])
         if "growth_d8_14_over_d1_3" in s:
             row("step", "co2x1.2 growth d8-14 / d1-3", s["growth_d8_14_over_d1_3"], os_.get("q3"))
         for arm, lin in s.get("linearity_per_100ppm_ratio_to_x1.2", {}).items():
@@ -738,12 +768,18 @@ def report(res):
     if e:
         oe, ee = old.get("erf", {}), E3SM["erf"]
         for k, r in e["rungs"].items():
-            row("erf", f"{k} ERF (W m-2); fast land T2m (K)", f"{r['ntoa']:+.2f}; {r['t2m_land']:+.3f}",
+            row("erf", f"{k} ERF (W m-2); fast land T2m (K) (+- SE, {r['n_seeds']} seeds)",
+                f"{r['ntoa']:+.2f} +- {r.get('ntoa_se', float('nan')):.2f}; {r['t2m_land']:+.3f} +- "
+                f"{r.get('t2m_land_se', float('nan')):.3f}",
                 f"{oe[k]['ntoa']:+.2f}; {oe[k]['t2m_land']:+.3f}" if k in oe else None,
                 f"{ee[k]['ntoa']:+.2f}; {ee[k]['t2m_land']:+.3f}" if k in ee else None)
         row("erf", f"F1 (ERF355 1.46-2.18, ERF426 2.47-3.70): {e.get('F1', 'n/a')}", e.get("ERF355"), oe.get("x1p25", {}).get("ntoa"), ee["x1p25"]["ntoa"], 2)
         if "ERF4x" in e:
             row("erf", "4xCO2 ERF (ClimateBench 6.5-9.0)", e["ERF4x"], oe.get("x4", {}).get("ntoa"), ee["F4x_gregory"], 2)
+        if "lw_share_x1p25" in e:
+            row("erf", "x1.25: LW share; land/ERF (K per W m-2); marine air", f"{e['lw_share_x1p25']:.2f}; "
+                f"{e['land_per_erf_x1p25']:.3f}; {e['marine_air_50_x1p25']:+.3f}",
+                None, f"-; {ee['x1p25']['t2m_land'] / ee['x1p25']['ntoa']:.3f}; -")
         if "lw_share" in e:
             row("erf", "x1.5: LW share; land/ERF (K per W m-2); marine air", f"{e['lw_share']:.2f}; {e['land_per_erf']:.3f}; {e['marine_air_50']:+.3f}",
                 None, f"{ee['x1p5']['lw_share']:.2f}; {ee['x1p5']['land_per_erf']:.3f}; {ee['x1p5']['marine']:+.3f}")

@@ -1,4 +1,4 @@
-# S2D rc3 (2026-12-12 17:16)
+# S2D rc3 (2026-12-12 20:40)
 
 Set: rc3 (78 starts); reference: old:A-B4e3-S.
 Pipeline: eval/s2d/score_s2d.py (port of the old S2D skill pipeline; eval/README.md S2D).
@@ -15,7 +15,7 @@ Pipeline: eval/s2d/score_s2d.py (port of the old S2D skill pipeline; eval/README
 |---|---|---|
 | G1 skill vs old:A-B4e3-S | PASS | L4-9 d -0.020 [-0.073, +0.018]; L13-24 d -0.094 |
 | G2 spread/skill | PASS | 0.8998 (May/Nov [0.8088, 0.9907]); per-member pm 0.6581 |
-| G3 free-run ENSO | reported | 0.9681450793650807 |
+| G3 free-run ENSO | reported | 0.7603890538838838 |
 | G4 collapse | PASS | 0 members flagged of 78 starts |
 | G5 shock (reported) | - | lead-1 bias vs HadISST May 0.5414 / Nov 0.4449 K |
 

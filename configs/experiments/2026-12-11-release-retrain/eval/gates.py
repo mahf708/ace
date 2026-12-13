@@ -1,7 +1,9 @@
 """Score the screening gates written by eval/make_gates.py (port of the old campaign's gate scorers).
 
     python -I eval/gates.py atm <tok> [...]       a<tok>: alone 10 yr, +-1 K damping probe, CO2 L6
-    python -I eval/gates.py ocn <tok> [...]       o<tok>: ocean alone 10 yr
+    python -I eval/gates.py ocn <tok> [...]       o<tok>-r: ocean alone 10 yr, release ocean settings (gate-o<tok>-alone-10y-r)
+    python -I eval/gates.py ocn --legacy <tok>    o<tok>: the 12-12 runs without stepper override (gate-o<tok>-alone-10y;
+                                                  each checkpoint's own training corrector: orc3 / noramp without ramp)
     python -I eval/gates.py cpl <SYSTEM> [...]    cpl-<SYSTEM>-10y coupled screen
     common flags: --runs-dir D (default eval/runs), --results-dir D (default eval/results), --short (score runs shorter than the gate design: probes use
                   every day instead of days 365-730; smoke tests only), --no-write
@@ -20,7 +22,8 @@ Old sources, same formulas:
   cpl        scripts/yearly_summary.py, flux_budget.py, cpl_summary.py, gates_to_wandb._yearly: yearly SST rmse/bias,
              NH/SH ice area, T2m bias; G3 = yearly ocean-mean net surface heat flux bias Q (FSNS+FLDS-FLUS-LHFLX-SHFLX);
              keys sst_rmse_mean, sst_bias_trend (K/decade), sst_bias_last, t2m_bias_last, g3_mean,
-             southern_ocean_mean; old tier-1 screen: |sst_bias_last| <= 0.5 K and |g3_mean| <= 5
+             southern_ocean_mean; old tier-1 screen (|sst_bias_last| <= 0.5 K and |g3_mean| <= 5) reported as
+             screen_old_tier1; "screen" = EVAL-PLAN stage C (stage_c() below; PASS / FAIL / INCOMPLETE)
   ocn        scripts/ocn_trend_share.py: global SST trend share vs E3SM (% all / first half / second half), bias by decade
 """
 import argparse
@@ -35,6 +38,7 @@ import xarray as xr
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import common as C  # noqa: E402
+import metrics  # noqa: E402
 
 MEMBER_0101 = f"{C.MEMBER_ROOT}/v3.LR.historical_0101.aigo/run/v3.LR.historical_0101.aigo"
 SST_MASK = f"{MEMBER_0101}.mpaso.hist.am.fmeDerivedFields5D.1990-01.remapped.nc"
@@ -250,10 +254,90 @@ def flux_budget(run: str) -> dict:
     return out
 
 
-def cpl(system: str, runs: str) -> dict:
+STAGE_C = {"rmse_margin": 0.05, "sst_bias_max": 1.0, "t2m_bias_max": 2.0, "spur_limit": metrics.SPUR_LIMIT}
+
+
+def stage_c(run: str, out: dict, results: str) -> None:
+    """EVAL-PLAN stage C (coupled screen), explicitly: PASS only if every part is measured and passes.
+    complete   launch.log REAL_EXIT=0, all n_coupled_steps / 73 years in the monthly files, finite yearly SST/T2m
+    (iv)       max |annual global SST bias| <= 1 K and |T2m bias| <= 2 K (score.py's stability rule, annual
+               diagnostics of the run)
+    collapse   no month with ocean-mean |tau| < 0.8 x E3SM and LHFLX bias < -10 W m-2 (metrics.py: atmosphere monthly
+               TAUX/TAUY/LHFLX; first partial month dropped, as the atm-alone regime monitor)
+    ice        max monthly area of ice >= 0.15 in cells 0101 never ices <= 0.10 Mkm2 (ref/never_icy_0101.nc)
+    rmse       10-yr mean SST RMSE <= rc3's (results/gates-cpl-rc3.json) + 0.05 K
+    Reported, not rules: Nino3.4 SD ratio vs E3SM (run's monthly climatology, linear trend removed; metrics.py) and
+    OHU by depth band (end-to-end OHC change, as score.py). Missing data -> INCOMPLETE, never PASS."""
+    fail, missing, c = [], [], {}
+    try:
+        import yaml
+        with open(f"{run}/config.yaml") as f:
+            exp = int(yaml.safe_load(f)["n_coupled_steps"]) // C.STEPS_PER_YEAR
+    except (OSError, KeyError, TypeError):
+        exp = None
+        missing.append("config.yaml / n_coupled_steps unreadable")
+    c["years_expected"] = exp
+    if not metrics.run_done(run):
+        missing.append("run not finished (no REAL_EXIT=0 in launch.log)")
+    if exp is not None and out.get("years", 0) < exp:
+        missing.append(f"{out.get('years', 0)} of {exp} years")
+    ys = out.get("yearly", [])
+    if ys and not all(np.isfinite(y[k]) for y in ys for k in ("sst_rmse", "sst_bias", "t2m_bias")):
+        fail.append("non-finite yearly SST/T2m")
+    m = metrics.ensemble_metrics([run], 1990, []) if metrics.run_done(run) else {}
+    if m.get("n_annual"):
+        c["max_abs_sst_bias"], c["max_abs_t2m_bias"] = m["max_abs_sst_bias"], m["max_abs_t2m_bias"]
+        if not (c["max_abs_sst_bias"] <= STAGE_C["sst_bias_max"] and c["max_abs_t2m_bias"] <= STAGE_C["t2m_bias_max"]):
+            fail.append(f"(iv) max |SST bias| {c['max_abs_sst_bias']:.2f} K / |T2m bias| {c['max_abs_t2m_bias']:.2f} K")
+        c["ohu"], c["ohu_e3sm"] = m.get("ohu"), m.get("ohu_e3sm")
+        c["ohu_bands"] = m.get("ohu_bands")
+        c["nino_std_ratio"] = m.get("nino_std_ratio")
+        c["nino_peak_yr"], c["nino_peak_yr_e3sm"] = m.get("nino_peak_yr"), m.get("nino_peak_yr_e3sm")
+    elif m or metrics.run_done(run):
+        missing.append("no annual diagnostics")
+    if "collapse_months" in m:
+        c["collapse_months"], c["min_tau_ratio"] = m["collapse_months"][0], m["min_tau_ratio"]
+        if c["collapse_months"]:
+            fail.append(f"{c['collapse_months']} collapse months")
+    else:
+        missing.append("collapse monitor (atmosphere monthly TAUX/TAUY/LHFLX)")
+    if "spurious_ice_max_mkm2" in m:
+        c["spurious_ice_max_mkm2"] = m["spurious_ice_max_mkm2"][0]
+        c["spurious_ice_e3sm_max_mkm2"] = m.get("spurious_ice_e3sm_max_mkm2")
+        if c["spurious_ice_max_mkm2"] > STAGE_C["spur_limit"]:
+            fail.append(f"spurious open-ocean ice {c['spurious_ice_max_mkm2']:.3f} Mkm2")
+    else:
+        missing.append("spurious-ice monitor (ocean monthly ocean_sea_ice_fraction)")
+    ref = None
+    if out["tag"] == "cpl-rc3":
+        ref = out.get("sst_rmse_mean") if not missing else None
+    else:
+        try:
+            with open(f"{results}/gates-cpl-rc3.json") as f:
+                r = json.load(f)
+            if r.get("stage_c", {}).get("complete"):
+                ref = r.get("sst_rmse_mean")
+        except OSError:
+            pass
+    c["rc3_sst_rmse"] = ref
+    if ref is None:
+        missing.append("rc3 reference SST RMSE (complete results/gates-cpl-rc3.json)")
+    elif "sst_rmse_mean" in out:
+        c["sst_rmse_minus_rc3"] = out["sst_rmse_mean"] - ref
+        if out["sst_rmse_mean"] > ref + STAGE_C["rmse_margin"]:
+            fail.append(f"SST RMSE {out['sst_rmse_mean']:.3f} > rc3 {ref:.3f} + {STAGE_C['rmse_margin']}")
+    c["complete"] = not missing
+    c["fail"], c["missing"] = fail, missing
+    out["stage_c"] = c
+    out["screen"] = "FAIL" if fail else "INCOMPLETE" if missing else "PASS"
+
+
+def cpl(system: str, runs: str, results: str = C.RESULTS) -> dict:
     run = f"{runs}/cpl-{system}-10y"
     out = {"tag": f"cpl-{system}", "run": run}
     if not os.path.exists(f"{run}/atmosphere/monthly_mean_predictions.nc"):
+        out["screen"] = "INCOMPLETE"
+        out["stage_c"] = {"complete": False, "fail": [], "missing": ["no monthly output"]}
         return out
     ys = yearly(run)
     g3 = flux_budget(run)
@@ -268,14 +352,22 @@ def cpl(system: str, runs: str) -> dict:
     if g3.get("global"):
         out["g3_mean"] = float(np.mean(g3["global"]))
         out["southern_ocean_mean"] = float(np.mean(g3["south"]))
-    if "sst_bias_last" in out and "g3_mean" in out:
-        out["screen"] = "PASS" if abs(out["sst_bias_last"]) <= 0.5 and abs(out["g3_mean"]) <= 5.0 else "FAIL"
+    if "sst_bias_last" in out and "g3_mean" in out:  # the old tier-1 screen, reported only
+        out["screen_old_tier1"] = ("PASS" if abs(out["sst_bias_last"]) <= 0.5 and abs(out["g3_mean"]) <= 5.0
+                                   else "FAIL")
+    stage_c(run, out, results)
     return out
 
 
-def ocn(tok: str, runs: str) -> dict:
-    run = f"{runs}/gate-o{tok}-alone-10y"
-    out = {"tag": f"o{tok}", "checkpoint": C.ocn_ckpt(tok), "run": run}
+OCN_SETTINGS = {False: "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+                True: "no stepper override: the checkpoint's own training corrector (orc3 and ocn-noramp-s* without "
+                      "the ramp, ocn-s* with it); superseded by o<tok>-r"}
+
+
+def ocn(tok: str, runs: str, legacy: bool = False) -> dict:
+    run = f"{runs}/gate-o{tok}-alone-10y" + ("" if legacy else "-r")
+    out = {"tag": f"o{tok}" + ("" if legacy else "-r"), "checkpoint": C.ocn_ckpt(tok), "run": run,
+           "inference_settings": OCN_SETTINGS[legacy]}
     if not os.path.exists(f"{run}/monthly_mean_predictions.nc"):
         return out
     p, t = _open(f"{run}/monthly_mean_predictions.nc"), _open(f"{run}/monthly_mean_target.nc")
@@ -306,6 +398,17 @@ def write(tag: str, res: dict, results: str = C.RESULTS) -> str:
     return p
 
 
+def _cpl_extra(c: dict) -> str:
+    if "collapse_months" not in c and "nino_std_ratio" not in c:
+        return ""
+    ob = c.get("ohu_bands") or {}
+    return ("\n" + " " * 29 + f"collapse {c.get('collapse_months', '-')} spur ice {c.get('spurious_ice_max_mkm2', float('nan')):.3f}"
+            f" Mkm2 | max|bias| SST {c.get('max_abs_sst_bias', float('nan')):.2f} T2m {c.get('max_abs_t2m_bias', float('nan')):.2f}"
+            f" | rmse-rc3 {c.get('sst_rmse_minus_rc3', float('nan')):+.3f} | Nino3.4 SD ratio "
+            f"{c.get('nino_std_ratio') or float('nan'):.2f} | OHU ratio by depth "
+            + " ".join(f"{b} {v['ratio']:.2f}" for b, v in ob.items()))
+
+
 def line(res: dict) -> str:
     t = res["tag"]
     if "probe" in res or "l6" in res or "alone" in res:
@@ -320,7 +423,9 @@ def line(res: dict) -> str:
     if t.startswith("cpl-"):
         return (f"{t:28s} yrs {res.get('years', 0)} SST bias last {res.get('sst_bias_last', float('nan')):+.2f} "
                 f"rmse {res.get('sst_rmse_mean', float('nan')):.2f} G3 {res.get('g3_mean', float('nan')):+.1f} "
-                f"SO {res.get('southern_ocean_mean', float('nan')):+.1f} screen {res.get('screen', '-')}")
+                f"SO {res.get('southern_ocean_mean', float('nan')):+.1f} | stage C {res.get('screen', '-')} "
+                + "; ".join(res.get("stage_c", {}).get("fail", []) + res.get("stage_c", {}).get("missing", []))
+                + _cpl_extra(res.get("stage_c", {})))
     return (f"{t:16s} yrs {res.get('years', 0)} share {res.get('share_all', float('nan')):.0f}/"
             f"{res.get('share_y1_5', float('nan')):.0f}/{res.get('share_y6_10', float('nan')):.0f}% bias by decade "
             f"{' '.join(f'{b:+.2f}' for b in res.get('bias_by_decade', []))}")
@@ -334,10 +439,11 @@ def main(argv=None) -> int:
     ap.add_argument("--short", action="store_true")
     ap.add_argument("--no-write", action="store_true")
     ap.add_argument("--results-dir", default=C.RESULTS)
+    ap.add_argument("--legacy", action="store_true", help="ocn: score the 12-12 runs made without stepper override")
     a = ap.parse_args(argv)
     for t in a.tok:
-        res = atm(t, a.runs_dir, a.short) if a.kind == "atm" else ocn(t, a.runs_dir) if a.kind == "ocn" \
-            else cpl(t, a.runs_dir)
+        res = atm(t, a.runs_dir, a.short) if a.kind == "atm" else ocn(t, a.runs_dir, a.legacy) if a.kind == "ocn" \
+            else cpl(t, a.runs_dir, a.results_dir)
         print(line(res))
         if not a.no_write:
             print("  ->", write(res["tag"], res, a.results_dir))

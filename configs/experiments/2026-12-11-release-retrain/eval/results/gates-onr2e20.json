@@ -2,6 +2,7 @@
  "tag": "onr2e20",
  "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-noramp-s2/training_checkpoints/ema_ckpt_0020.tar",
  "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-onr2e20-alone-10y",
+ "inference_settings": "no stepper override: the checkpoint's own training corrector (orc3 and ocn-noramp-s* without the ramp, ocn-s* with it); superseded by o<tok>-r",
  "years": 10,
  "share_all": 272.7449331670266,
  "share_y1_5": 69.5827136732392,

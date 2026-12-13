@@ -118,6 +118,16 @@ def _g277(c):
 VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277}
 
 
+def ocean_stepper_override(variant: str = "") -> dict:
+    """The release's ocean stepper override (rc3 evaluator.yaml: corrector with ramp [2, 8], no 277 K guard, OHC
+    additive_profile e-fold 250 m; noise_scale 1.0), with VARIANTS[variant] applied. Used as the coupled
+    ocean_stepper_override and as the ocean-alone gates' stepper_override, so every ocean runs with the same settings."""
+    cp = {"ocean_stepper_override": copy.deepcopy(rc3_evaluator()["checkpoint_path"]["ocean_stepper_override"])}
+    if VARIANTS[variant]:
+        VARIANTS[variant](cp)
+    return cp["ocean_stepper_override"]
+
+
 def coupled_checkpoint_block(system: dict) -> dict:
     cp = copy.deepcopy(rc3_evaluator()["checkpoint_path"])
     cp["atmosphere"]["path"] = system["atm_ckpt"]

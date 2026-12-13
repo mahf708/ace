@@ -1,6 +1,6 @@
 {
  "set": "rc3",
- "written": "2026-12-12 17:16",
+ "written": "2026-12-12 20:40",
  "partial": false,
  "n_starts": 78,
  "leads_scored": 24,
@@ -42,13 +42,20 @@
   },
   "G3": {
    "status": "reported",
-   "nino_std_ratio_vs_e3sm_0101": 0.9681450793650807,
+   "nino_std_ratio_vs_e3sm_0101": 0.7603890538838838,
+   "start": "1990",
+   "nino_std_ratio_by_start": {
+    "0201": 0.9681450793650807,
+    "1950": 0.9793351085280977,
+    "1990": 0.7603890538838838,
+    "2040": 0.9339579891187483
+   },
    "band": [
     0.85,
     1.15
    ],
-   "in_band": true,
-   "note": "criteria-ensemble Nino3.4 SD ratio vs E3SM 0101 (eval/score.py); old G3 used the LE and piControl"
+   "in_band": false,
+   "note": "criteria-ensemble Nino3.4 SD ratio vs E3SM 0101, 1990 start (eval/score.py); old G3 used the LE and piControl"
   },
   "G1": {
    "pass": true,
@@ -69,6 +76,34 @@
     }
    },
    "failed_windows": []
+  },
+  "bar3": {
+   "insample": {
+    "diff": -0.0199,
+    "lower90": -0.0516,
+    "p_diff_ge_m0.02": 0.495,
+    "n_starts": 36,
+    "n_boot": 1000,
+    "acc_cand": 0.7291,
+    "acc_ref": 0.749,
+    "rule_p90": false,
+    "rule_point_lb": false
+   },
+   "cv": {
+    "diff": -0.0199,
+    "lower90": -0.0516,
+    "p_diff_ge_m0.02": 0.494,
+    "n_starts": 36,
+    "n_boot": 1000,
+    "acc_cand": 0.7291,
+    "acc_ref": 0.749,
+    "rule_p90": false,
+    "rule_point_lb": false
+   },
+   "metric": "May-start Nino3.4 ACC L4-9 vs HadISST, candidate - reference, paired over starts",
+   "rules": "rule_p90: P(diff >= -0.02) >= 0.9; rule_point_lb: diff >= -0.02 and lower90 >= -0.05 (reported, not decided)",
+   "nboot": 1000,
+   "seed": 20261212
   },
   "G5_shock": {
    "adv_insample": -0.0199,
@@ -3609,5 +3644,5 @@
    "ssr_13-24": 0.2944979047798744
   }
  ],
- "elapsed_s": 1419
+ "elapsed_s": 119
 }

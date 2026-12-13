@@ -110,15 +110,15 @@ def g3(set_):
     if set_.startswith("old:") or not os.path.exists(p):
         return {"status": "not available (needs free runs: eval/results/<system>.json from eval/score.py)"}
     J = json.load(open(p))
-    s = json.dumps(J)
-    v = None
-    for k in ("nino_std_ratio",):
-        i = s.find(f'"{k}": ')
-        if i >= 0:
-            v = float(s[i + len(k) + 4:].split(",")[0].split("}")[0])
+    # the 1990 start explicitly (E3SM 0101, 8 members); the other starts are reported, not used (the old string
+    # search picked whichever start came first in the json, e.g. 0201)
+    starts = {k: s.get("nino_std_ratio") for k, s in J.get("starts", {}).items()}
+    v = starts.get("1990")
     return {"status": "reported" if v is not None else "missing", "nino_std_ratio_vs_e3sm_0101": v,
+            "start": "1990", "nino_std_ratio_by_start": starts,
             "band": [0.85, 1.15], "in_band": None if v is None else bool(0.85 <= v <= 1.15),
-            "note": "criteria-ensemble Nino3.4 SD ratio vs E3SM 0101 (eval/score.py); old G3 used the LE and piControl"}
+            "note": "criteria-ensemble Nino3.4 SD ratio vs E3SM 0101, 1990 start (eval/score.py); old G3 used the LE "
+                    "and piControl"}
 
 
 def md(J):

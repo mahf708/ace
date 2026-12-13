@@ -2,6 +2,7 @@
  "tag": "o1e10",
  "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-s1/training_checkpoints/ema_ckpt_0010.tar",
  "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-o1e10-alone-10y",
+ "inference_settings": "no stepper override: the checkpoint's own training corrector (orc3 and ocn-noramp-s* without the ramp, ocn-s* with it); superseded by o<tok>-r",
  "years": 10,
  "share_all": 4.526080779610191,
  "share_y1_5": 71.13988277482882,

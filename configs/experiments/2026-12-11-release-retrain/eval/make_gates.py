@@ -8,7 +8,12 @@
         l6-a<tok>-co2x{1.0,1.2}      10 days (40 steps) from 1985-07-01, seed 1, global_mean_co2 x1.0 / x1.2
     python -I eval/make_gates.py ocn <tok> [--years Y]
         tok = rc3, <seed>e<epoch> (ocn-s<seed>) or nr<seed>e<epoch> (ocn-noramp-s<seed>); tag o<tok>
-        gate-o<tok>-alone-10y        fme.ace.evaluator, 730 steps from 0101 1990-01-06 with E3SM 5-day fluxes
+        gate-o<tok>-alone-10y-r      fme.ace.evaluator, 730 steps from 0101 1990-01-06 with E3SM 5-day fluxes, and
+                                     stepper_override = the release's ocean settings (common.ocean_stepper_override:
+                                     ramp [2, 8] ON, no 277 K guard, noise_scale 1.0), as in the coupled runs.
+                                     The earlier gate-o<tok>-alone-10y runs (12-12, results gates-o<tok>.json) had no
+                                     override: each checkpoint ran its own training corrector, i.e. orc3 and
+                                     ocn-noramp-s* WITHOUT the ramp, ocn-s* with it. Kept for reference.
     python -I eval/make_gates.py cpl <SYSTEM> [--years Y]
         cpl-<SYSTEM>-10y             fme.coupled.evaluator, 10 yr from 0101 1990-01-06, seed 101, the SYSTEM's own
                                      ocean and inference settings (the old gate used a fixed reference ocean with
@@ -73,12 +78,19 @@ def atm_gates(tok: str, only: set, years: float, days: float | None, cd: str, rd
     return out
 
 
+OCN_GATE_SUFFIX = "-r"  # gate-o<tok>-alone-10y-r: release ocean settings via stepper_override (12-12 rerun)
+
+
 def ocn_gate(tok: str, years: float, cd: str, rd: str) -> list[str]:
     c = {"n_forward_steps": int(round(years * C.STEPS_PER_YEAR)), "forward_steps_in_memory": 10,
-         "checkpoint_path": C.ocn_ckpt(tok), "logging": dict(C.LOGGING),
+         "checkpoint_path": C.ocn_ckpt(tok), "stepper_override": C.ocean_stepper_override(),
+         "logging": dict(C.LOGGING),
          "loader": C.ocn_alone_loader(GATE_MEMBER, GATE_START, years),
          "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(OCN_NAMES)}}
-    return [C.write_config(f"gate-o{tok}-alone-10y", c, f"make_gates.py ocn {tok}: ocean alone, {years:g} yr", cd, rd)]
+    return [C.write_config(f"gate-o{tok}-alone-10y{OCN_GATE_SUFFIX}", c,
+                           f"make_gates.py ocn {tok}: ocean alone, {years:g} yr; inference settings = rc3 as shipped "
+                           "(stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0, OHC e-fold 250 m)",
+                           cd, rd)]
 
 
 def cpl_gate(system: str, years: float, cd: str, rd: str) -> list[str]:

@@ -10,6 +10,11 @@ per-system gate block for one candidate against one reference system.
      3-12, May and Nov averaged, within 0.7-1.3. The per-member perfect-model ratio vs E3SM's hindcasts is reported.
   G5 shock: lead-1 ensemble-mean Nino3.4 bias / RMSE vs HadISST (reported), and the "ranked on spread only" flag.
   (G3 free-run ENSO and G4 collapse: eval/s2d/score_s2d.py.)
+  bar3 (EVAL-PLAN section 3 item 3, reported next to G1, which is kept): the same paired May Nino3.4 ACC L4-9
+     difference (candidate - reference, same starts; in-sample and cv), bootstrap over starts (1000 draws, seed
+     20261212): point difference, one-sided 90 % lower bound (10th percentile), P(diff >= -0.02). Two candidate rules
+     are reported without choosing: rule_p90 = P(diff >= -0.02) >= 0.9; rule_point_lb = diff >= -0.02 and lower90 >=
+     -0.05.
 """
 import numpy as np
 import xarray as xr
@@ -25,6 +30,7 @@ _DATA = _C.DATA
 
 SM = {5: "May", 11: "Nov"}
 NBOOT, SEED = 10000, 20261128
+BAR3 = {"nboot": 1000, "seed": 20261212, "margin": -0.02, "lb_floor": -0.05, "win": (4, 9)}
 WIN = {"4-9": (4, 9), "13-24": (13, 24)}
 
 
@@ -131,6 +137,20 @@ def boot_diff(fc, fr, o, win, rng_idx):
             "acc_cand": r4(_corr(fc[:, a:b], o[:, a:b]).mean()), "acc_ref": r4(_corr(fr[:, a:b], o[:, a:b]).mean())}
 
 
+def bar3(fc, fr, o):
+    """EVAL-PLAN section 3 item 3: paired bootstrap of the mean ACC over leads 4-9 (candidate - reference)."""
+    a, b = BAR3["win"][0] - 1, BAR3["win"][1]
+    n = o.shape[0]
+    idx = np.random.default_rng(BAR3["seed"]).integers(0, n, size=(BAR3["nboot"], n))
+    d0 = _corr(fc[:, a:b], o[:, a:b]).mean() - _corr(fr[:, a:b], o[:, a:b]).mean()
+    ds = np.array([_corr(fc[i, a:b], o[i, a:b]).mean() - _corr(fr[i, a:b], o[i, a:b]).mean() for i in idx])
+    ds = ds[np.isfinite(ds)]
+    lo90, p = float(np.percentile(ds, 10)), float(np.mean(ds >= BAR3["margin"]))
+    return {"diff": r4(d0), "lower90": r4(lo90), "p_diff_ge_m0.02": r4(p), "n_starts": int(n), "n_boot": int(len(ds)),
+            "acc_cand": r4(_corr(fc[:, a:b], o[:, a:b]).mean()), "acc_ref": r4(_corr(fr[:, a:b], o[:, a:b]).mean()),
+            "rule_p90": bool(p >= 0.9), "rule_point_lb": bool(d0 >= BAR3["margin"] and lo90 >= BAR3["lb_floor"])}
+
+
 def system_scores(d, e3=None):
     """The old main()'s per-system block: perfect-model scores vs E3SM (skipped for E3SM itself), in-sample + cv
     Nino3.4 scores vs HadISST, detrended GMT scores vs ERA5."""
@@ -167,6 +187,11 @@ def evaluate(cand: xr.Dataset, ref: xr.Dataset | None, e3: xr.Dataset) -> dict:
         r["boot_May"] = b
         fails = [w for w, v in b.items() if v["insample"]["diff"] <= -0.10 and v["insample"]["hi"] < 0]
         g["G1"] = {"pass": not fails, "detail": {w: v["insample"] for w, v in b.items()}, "failed_windows": fails}
+        g["bar3"] = {"insample": bar3(cc["_fa"], rr["_fa"], rr["_oa"]),
+                     "cv": bar3(cc["_fa_cv"], rr["_fa_cv"], rr["_oa_cv"]),
+                     "metric": "May-start Nino3.4 ACC L4-9 vs HadISST, candidate - reference, paired over starts",
+                     "rules": "rule_p90: P(diff >= -0.02) >= 0.9; rule_point_lb: diff >= -0.02 and lower90 >= -0.05 "
+                              "(reported, not decided)", **{k: BAR3[k] for k in ("nboot", "seed")}}
         adv = b["4-9"]["insample"]["diff"]
         g["G5_shock"] = {"adv_insample": adv, "adv_cv": b["4-9"]["cv"]["diff"],
                          "ranked_on_spread_only": bool(adv >= 0.05 and b["4-9"]["cv"]["diff"] < 0.05)}

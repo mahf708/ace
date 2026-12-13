@@ -8,8 +8,11 @@ checkpoint `/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experi
 | aimip | W40 global T2m trend hist | +0.281 |  | +0.290 |
 | aimip | W40 land trend kept with CO2 held (held/hist) | +0.630 | +0.600 |  |
 | aimip | W40 CO2-input share of land trend | +0.370 | +0.400 |  |
-| aimip | radiative share (RR1 const / hist) | +0.214 | +0.210 |  |
-| aimip | shortcut S_X (K/dec), share [WR(ii) >= 0.20: False] | +0.063 (0.16) | +0.075 (0.19) |  |
+| aimip | W40 land T2m [hist-held] (K/dec, +- SE) | +0.150 +- 0.015 |  |  |
+| aimip | W40 glob T2m [hist-held] (K/dec, +- SE) | +0.086 +- 0.006 |  |  |
+| aimip | radiative share (RR1 const / hist) [uses old RR1 radiative constant; not measured for this checkpoint] | +0.214 | +0.210 |  |
+| aimip | shortcut S_X (K/dec), share [WR(ii) >= 0.20: False] [uses old RR1 radiative constant; not measured for this checkpoint] | +0.063 (0.16) | +0.075 (0.19) |  |
+| aimip | shortcut S_X' = [hist-held] - 0.087 x ERF355/1.33 (K/dec), share [RR1 scaled by this ckpt's ERF355; not measured] | +0.064 (0.16) |  |  |
 | aimip | strat marker T_0: hist cooling / E3SM; held cooling (RIGHT PATHWAY) | 1.02; -0.056 | +1.020 | +0.351 |
 | aimip | R_fast W35 land (90% CI) | 3.31 [2.00, 8.65] | 3.1 [1.9, 8.1] | den +0.048 K/dec |
 | aimip | tropical A2 = tr(T_2)/tr(T_6), ratio to E3SM | 1.79 (ratio 1.02 [0.97, 1.04]) | +1.020 | +1.760 |
@@ -32,16 +35,24 @@ checkpoint `/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experi
 | step | sst1 land d1_3 (K/K SST, n=8) | +0.003 +- 0.009 |  |  |
 | step | sst1 land d8_14 (K/K SST, n=8) | +0.295 +- 0.031 | +0.295 |  |
 | step | sst1 land d46_60 (K/K SST, n=8) | +0.994 +- 0.131 |  |  |
+| step | co2x1.2 ocean T2m d1_3 (K/100 ppm, n=8) | +0.106 +- 0.002 |  |  |
+| step | co2x1.2 ocean T2m d8_14 (K/100 ppm, n=8) | +0.199 +- 0.008 | +0.199 |  |
+| step | co2x1.2 ocean T2m d46_60 (K/100 ppm, n=8) | +0.226 +- 0.027 |  |  |
+| step | sst1 ocean T2m d1_3 (K/K SST, n=8) | +0.342 +- 0.001 |  |  |
+| step | sst1 ocean T2m d8_14 (K/K SST, n=8) | +0.627 +- 0.003 | +0.627 |  |
+| step | sst1 ocean T2m d46_60 (K/K SST, n=8) | +0.738 +- 0.018 |  |  |
+| step | sst1 land adjustment fraction d8-14 / d46-60 | +0.297 |  |  |
 | step | co2x1.2 growth d8-14 / d1-3 | +3.694 | +3.700 |  |
 | step | linearity co2x2 / x1.2 per 100 ppm (d8-14; d46-60) | 1.13; 0.65 |  |  |
 | step | linearity co2x4 / x1.2 per 100 ppm (d8-14; d46-60) | 1.02; 0.57 |  |  |
-| erf | x0p5 ERF (W m-2); fast land T2m (K) | -2.52; -0.935 | -2.63; -0.956 |  |
-| erf | x1p25 ERF (W m-2); fast land T2m (K) | +1.32; +0.464 | +1.33; +0.496 | +1.84; +0.265 |
-| erf | x1p5 ERF (W m-2); fast land T2m (K) | +2.74; +0.976 | +2.74; +0.978 | +3.15; +0.435 |
-| erf | x2 ERF (W m-2); fast land T2m (K) | +5.40; +1.914 | +5.35; +1.919 |  |
-| erf | x4 ERF (W m-2); fast land T2m (K) | +13.98; +6.167 | +13.87; +6.210 |  |
+| erf | x0p5 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | -2.52 +- 0.03; -0.935 +- 0.001 | -2.63; -0.956 |  |
+| erf | x1p25 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +1.32 +- 0.00; +0.464 +- 0.007 | +1.33; +0.496 | +1.84; +0.265 |
+| erf | x1p5 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +2.74 +- 0.00; +0.976 +- 0.013 | +2.74; +0.978 | +3.15; +0.435 |
+| erf | x2 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +5.40 +- 0.08; +1.914 +- 0.039 | +5.35; +1.919 |  |
+| erf | x4 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +13.98 +- 0.00; +6.167 +- 0.000 | +13.87; +6.210 |  |
 | erf | F1 (ERF355 1.46-2.18, ERF426 2.47-3.70): FAIL | +1.32 | +1.33 | +1.84 |
 | erf | 4xCO2 ERF (ClimateBench 6.5-9.0) | +13.98 | +13.87 | +6.30 |
+| erf | x1.25: LW share; land/ERF (K per W m-2); marine air | 0.82; 0.353; +0.176 |  | -; 0.144; - |
 | erf | x1.5: LW share; land/ERF (K per W m-2); marine air | 0.79; 0.356; +0.347 |  | 0.90; 0.138; +0.053 |
 | p4k | t2m_land per K (n=4) [min, max] | +0.874 [+0.867, +0.881] | +0.870 | +1.384 |
 | p4k | t2m_ocn per K (n=4) [min, max] | +0.769 [+0.764, +0.771] | +0.770 | +1.014 |

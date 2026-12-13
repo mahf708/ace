@@ -15,7 +15,7 @@ Run everything with the campaign venv, isolated: `$REPO/.venv/bin/python -I eval
 | checkpoints | `runs/atm-s<s>/training_checkpoints/ema_ckpt_00EE.tar`, `runs/ocn-s<s>/...`, `runs/ocn-noramp-s<s>/...`; rc3 = `torchcmp/rc3/checkpoints/{atmosphere,ocean}.tar` | |
 | inference settings | default = rc3 as shipped (`torchcmp/rc3/configs/evaluator.yaml`: ramp [2, 8] ON via ocean_stepper_override, no 277 K guard, noise_scale 1.0, OHC additive_profile e-fold 250 m, hfds offset 0). Variants in `common.VARIANTS`: `noramp`, `g277` | |
 | criteria run | `ens-<SYSTEM>-<start>-m<k>` (start 1990, 1950, 2040, 0201) | `ens-rc3-1990-m3` |
-| gate runs | `gate-a<tok>-alone-10y`, `sstprobe-a<tok>-{p0,p1,m1}`, `l6-a<tok>-co2x{1.0,1.2}`, `gate-o<tok>-alone-10y`, `cpl-<SYSTEM>-10y` | `sstprobe-a1e10-p1` |
+| gate runs | `gate-a<tok>-alone-10y`, `sstprobe-a<tok>-{p0,p1,m1}`, `l6-a<tok>-co2x{1.0,1.2}`, `gate-o<tok>-alone-10y-r`, `cpl-<SYSTEM>-10y` | `sstprobe-a1e10-p1` |
 
 Configs: `eval/configs/<name>.yaml`; runs: `eval/runs/<name>/`; results: `eval/results/`; tasks for review:
 `eval/pending-tasks/`; frozen code: `eval/code/<commit>/`; task logs and lists: `eval/logs/tasks/`.
@@ -43,6 +43,10 @@ had no ramp), and monthly output (below). Entry point `fme.coupled.evaluator` (s
 Gate designs are the old ones (`make_gates.py` docstring): alone = `fme.ace.evaluator` 14600 steps from 0101
 1990-01-06 with E3SM SST/ice held; probes = same, 2920 steps, seed 950, SST +0/+1/-1 K; L6 = 40 steps from
 1985-07-01, seed 1, CO2 x1.0/x1.2; ocean alone = 730 steps with E3SM 5-day fluxes; coupled = 730 steps, seed 101.
+Ocean alone runs with `stepper_override` = the release ocean settings (`common.ocean_stepper_override`: ramp [2, 8]
+ON, no guard, noise 1.0), as every coupled run; run name `gate-o<tok>-alone-10y-r`. The first ocean gates (12-12,
+`gate-o<tok>-alone-10y`, `results/gates-o<tok>.json`, field `inference_settings`) had no override: each checkpoint ran
+its training corrector, so orc3 (Se50) and ocn-noramp-s* ran WITHOUT the ramp. Re-run: `pending-tasks/57-ocn-gates-ramp-rerun.sh`.
 
 ## 3. Pool task: `make_task.py`
 
@@ -62,10 +66,15 @@ The eval code and the configs must be committed (`--allow-dirty` to skip the che
 ## 4. Scoring: `gates.py`, `score.py`
 
     python -I eval/gates.py atm 1e10          # -> eval/results/gates-a1e10.json
-    python -I eval/gates.py ocn 2e50          # -> eval/results/gates-o2e50.json
+    python -I eval/gates.py ocn 2e50          # -> eval/results/gates-o2e50-r.json   (--legacy: the 12-12 runs, gates-o2e50.json)
     python -I eval/gates.py cpl a1e10-o2e50   # -> eval/results/gates-cpl-a1e10-o2e50.json
     python -I eval/score.py [SYSTEM ...]      # -> eval/results/<SYSTEM>.{json,md}, eval/results/score.{md,tsv}
     python -I eval/score.py --known-answer    # re-score the old rc3 criteria runs (CFS copy, read-only) with this port
+
+Coupled screen `screen` = EVAL-PLAN stage C (`gates.stage_c`): complete (REAL_EXIT=0, all years, finite), (iv)
+max |annual SST bias| <= 1 K and |T2m bias| <= 2 K, no collapse month, no spurious open-ocean ice (> 0.10 Mkm2), SST
+RMSE <= rc3's + 0.05 K; missing data -> INCOMPLETE. Also reported: Nino3.4 SD ratio (detrended) and OHU by depth band
+(10 yr: noisy, >2000 m ratio meaningless). The old tier-1 rule (|last-year SST bias| <= 0.5, |G3| <= 5) is `screen_old_tier1`.
 
 Run the first `score.py` pass on a compute node (one netCDF pass per run, cached in `<run>/selection_reduce.npz`).
 Criteria (i)-(iv), the score and the completeness rule are those of the old `scripts/campaign_score.py` docstring,
