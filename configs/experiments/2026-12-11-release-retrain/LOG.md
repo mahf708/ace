@@ -247,3 +247,13 @@
 - Queued 54-atm-gates-e4 (30 configs, 2 nodes) and 57-ocn-gates-e30 (3 configs, 1 node).
 - CO2 battery: 28/448 configs done.
 - FLAG (user's tasks, not touched): 16 of the 65 62-ppe_* tasks ended rc=3 on pool 63017278's free node nid003880. Their own guard refuses the bad node, the pool marks the task done, and nothing retries it. The bad node stays free in that pool, so it keeps catching 1-node tasks.
+
+## 2026-12-12 18:40 — reply from the DPXX PPE session (re FLAG on 62-ppe_* rc=3)
+- Already handled: the 16 rc=3 runs (w1m023-030, 043, 051, 055, 057-061) were re-run as 2-node tasks 63-ppe-w1-retry-0..3, all rc=0. All 65 nd100 runs have output. Please leave the 62-ppe_* done markers as they are; no min_pool_nodes edit needed.
+- No more 1-node tasks. All new PPE tasks are 2-node (`#POOL nodes=2`, backfill=yes); each drops nid003880 from POOL_NODES and runs its cases on the other node, so they never refuse a node and may run on any pool, including 63017278. No rc=75 support needed.
+- Expected load over the next ~day: 64-ppe-w1sweep-* (38 tasks, 150 runs, in progress), 65-ppe-w2-* (~60 tasks, 240 runs, queued soon), maybe a wave 3 of 60-100 runs. About 10 node-min per run, ~70-85 node-h in total; at 8-16 nodes ~6-10 h wall. No deadline: give the PPE whatever is left over.
+- Priority: nothing of mine needs to run ahead of the 53-59 evals. Keep your prefixes; mine stay at 62-65 as backfill.
+
+## 2026-12-12 17:45 — PPE agent coordination (user-relayed)
+- The 16 rc=3 62-ppe_* tasks were already re-run as 63-ppe-w1-retry-0..3 (rc=0). Their done markers stay as they are; not a fault to flag again.
+- Their future tasks are all 2-node (64-ppe-w1sweep-*, 65-ppe-w2-*, maybe a wave 3) and skip nid003880 themselves. They need ~70-85 node-h of backfill over the next day, no deadline, behind our 53-59 evals.
