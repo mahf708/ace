@@ -272,5 +272,5 @@
   - match the E3SM AIMIP land trend for s1/s3/s5, and have ERF x1.25 and +4K damping closer to E3SM than rc3.
   - Caveat: references are e9.
 - atm e4 gates (damping / L6 d1): s1 2.36/+0.114, s2 1.96/+0.166, s3 2.12/+0.058 PASS (iii), s4 1.82/+0.120, s5 1.00/+0.078 with 1 collapse month (tau ratio 0.60).
-  - L6 at e4: all but s3 are above old E66 e4 range 0.015-0.107 except s5. s5 damping falling.
+  - L6 at e4 vs old E66 e4 range 0.015-0.107: s1, s2, s4 above; s3, s5 inside. s5 damping falling.
 - Held-out rc3 S2D done (134/134); queued 53-score-s2d-rc3-oos (1 node) and 57-ocn-gates-nr-e20 (1 node).
