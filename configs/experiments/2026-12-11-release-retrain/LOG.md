@@ -257,3 +257,11 @@
 ## 2026-12-12 17:45 — PPE agent coordination (user-relayed)
 - The 16 rc=3 62-ppe_* tasks were already re-run as 63-ppe-w1-retry-0..3 (rc=0). Their done markers stay as they are; not a fault to flag again.
 - Their future tasks are all 2-node (64-ppe-w1sweep-*, 65-ppe-w2-*, maybe a wave 3) and skip nid003880 themselves. They need ~70-85 node-h of backfill over the next day, no deadline, behind our 53-59 evals.
+
+## 2026-12-12 18:20 — rc3 S2D reference scored; ocean e30 gates
+- rc3 (as shipped, this code), 78 starts: May Nino3.4 ACC L4-9 0.729 in-sample (W4 CV 0.729), Nov 0.786. E3SM 0.820 / 0.725. Old sets: no-ramp 0.749, r28 ramp 0.7395.
+  - G1 vs the old no-ramp set -0.020 [-0.073, +0.018] PASS; G2 spread/skill 0.90 PASS; G4 0 collapse.
+  - Year-2 May ACC L13-24 0.285 vs old 0.360.
+  - This is the EVAL-PLAN §3 reference: the bar for May L4-9 is ≥ 0.709 (rc3 - 0.02).
+- Ocean-alone gates e30, SST bias: s1 +0.09, s2 +0.02, s3 +0.01. s3 now passes; s1 is just over the +0.07 limit after passing at e10/e20, so the gate fluctuates from epoch to epoch at this size.
+- Held-out rc3 S2D 128/134. CO2 battery 84/448; it shares nodes with the PPE backfill.
