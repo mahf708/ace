@@ -668,3 +668,11 @@
   - It restores negative skew (−0.21 vs −0.03) but also rc3's biennial tendency (acf12 −0.46 vs −0.34; >4 yr share 0.10 vs 0.12).
   - Promotion by the rule (beats a3e6-orc3 on ENSO; (iii) PASS at e2: damping 1.85, L6 .067; ERF 1.46): queued the full tier-2 (55-ens-abD2e2-orc3-tier2, the 20 runs missing for 1950/2040/0201) and the S2D A set (55-s2d-abD2e2-orc3, 78 starts). It becomes the candidate only if the tier-2 criteria hold; codex review requested. abS2e2 40-yr is still running.
 - 12-14 03:39 Queued 55-ens-abD2e4-orc3-1990 (40-yr check at bD2's final epoch, no selection) to measure the optimism from picking e2 on a noisy screen.
+- 12-14 04:14 **codex review of the bD2e2 promotion** (notes/review/2026-12-14-bD2e2/codex.md): AGREE to tier-2 + S2D, DISAGREE with replacing a3e6-orc3 yet.
+  - Selection optimism of picking e2: expected 0.095 K (95th percentile 0.178). Excluding the screened 1990-99, the paired gain is +0.229 ± 0.077, so the gain survives.
+  - The 1990 SD ratio, unrounded 0.7267, misses rc3 − 0.03 = 0.7301 (the scorer gives 0.7262).
+  - **1990-2009 SST trend error −0.116 vs parent −0.069 (worse by −0.047 ± 0.008): a serious regression.**
+  - OHU 0.994, >2000 m 0.008: excellent.
+  - Remaining guards: all starts and windows (strict and SE-aware), damping replicated in band across 3 seeds, the full CO2 battery incl. 4xCO2 ERF, S2D non-inferiority, xiT/F1/acf12 (watch for a return of rc3's fast recharge).
+  - The controls bD2e4 and bS2e2 40-yr are to be compared as controls, without re-picking a winner. Both fail damping at their epoch (2.22).
+  - The De50 training partner carries no inherent penalty.
