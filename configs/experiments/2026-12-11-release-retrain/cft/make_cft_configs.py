@@ -33,10 +33,10 @@ Recipes (O LOG 11-25..11-28; fme.coupled.train, one optimizer over both componen
                               takes no gradient that batch): the one effective ocean-specific lever available now
          --ocn-trainable P    freeze the ocean except parameters matching the glob(s) P (FrozenParameterConfig)
          --max-grad-norm X    global gradient clipping (OptimizationConfig.max_grad_norm, both realms together)
-         --ocn-lr-mult M      ocean learning rate = lr * M (ComponentTrainingConfig.lr_multiplier; fme 3f603d6ce+):
+         --ocn-lr-mult M      ocean learning rate = lr * M (ComponentTrainingConfig.lr_multiplier; fme 4cd918e6c+):
                               the ocean gets its own AdamW parameter group, the warm-up scales both groups
          --decorrelate-windows  independent atmosphere / ocean window samplers
-                              (CoupledTrainStepperConfig.decorrelate_n_steps_samplers; fme 3f603d6ce+). Without it
+                              (CoupledTrainStepperConfig.decorrelate_n_steps_samplers; fme 4cd918e6c+). Without it
                               both are np.random.RandomState(seed + 5 + 684) and draw once per batch, so their window
                               lengths are perfectly rank-correlated (cft/window_hist.py prints the joint table); with
                               it the ocean's seed is offset by 1000 and the atmosphere's sequence is unchanged.
