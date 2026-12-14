@@ -92,7 +92,7 @@ def cft_ocn_path(arm: str, epoch: int) -> str:
 
 
 def atm_ckpt(tok: str) -> str:
-    """'rc3', '<seed>e<epoch>', a CFT token 'b<D|S><k>e<epoch>' (CFT_ATM), or an OLD_ATM token (e.g. 'E66S06e9')."""
+    """'rc3', '<seed>e<epoch>', '2m<seed>e<epoch>' (atm-2m-s<seed>), a CFT token 'b<D|S><k>e<epoch>' (CFT_ATM), or an OLD_ATM token (e.g. 'E66S06e9')."""
     if tok == "rc3":
         return f"{RC3}/checkpoints/atmosphere.tar"
     if tok in OLD_ATM:
@@ -100,10 +100,11 @@ def atm_ckpt(tok: str) -> str:
     m = re.fullmatch(r"([bc][DS]\d+)e(\d+)", tok)
     if m and m[1] in CFT_ATM:
         return cft_atm_path(m[1], int(m[2]))
-    m = re.fullmatch(r"(\d+)e(\d+)", tok)
+    m = re.fullmatch(r"(2m)?(\d+)e(\d+)", tok)
     if not m:
-        raise ValueError(f"atmosphere token {tok!r}: want rc3 or <seed>e<epoch>")
-    return f"{EXP}/runs/atm-s{m[1]}/training_checkpoints/ema_ckpt_{int(m[2]):04d}.tar"
+        raise ValueError(f"atmosphere token {tok!r}: want rc3, <seed>e<epoch> or 2m<seed>e<epoch>")
+    arm = f"atm-2m-s{m[2]}" if m[1] else f"atm-s{m[2]}"  # 2m: X6, atm on 0101+0201 (the ocean's members)
+    return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
 
 
 def ocn_ckpt(tok: str) -> str:
@@ -121,7 +122,7 @@ def ocn_ckpt(tok: str) -> str:
     return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
 
 
-SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+|[bc][DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|2m\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
+SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|2m\d+e\d+|\d+e\d+|[bc][DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|2m\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
 
 
 def parse_system(name: str) -> dict:
