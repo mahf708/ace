@@ -1,0 +1,250 @@
+{
+ "ens-a3e6-orc3-1990-po-m1": {
+  "done": true,
+  "seconds": 417,
+  "step_s_median": 3.5674999952316284,
+  "missing_ocean": [],
+  "n_ocean": 26,
+  "missing_atmosphere": [],
+  "n_atmosphere": 26,
+  "daily_files": [
+   "daily_predictions.nc",
+   "daily_target.nc"
+  ],
+  "daily_vars": [
+   "FLUT",
+   "U_3",
+   "U_6",
+   "Uat10m",
+   "Vat10m",
+   "surface_precipitation_rate"
+  ],
+  "daily_ntime": 365,
+  "bytes": 1694271220
+ },
+ "ens-rc3-1990-m1": {
+  "done": true,
+  "seconds": 402,
+  "step_s_median": 3.374000072479248,
+  "bytes": 261602840,
+  "vs_criteria40": {
+   "monthly": {
+    "sst": [
+     0.0,
+     0
+    ],
+    "ocean_sea_ice_fraction": [
+     0.0,
+     0
+    ],
+    "Tat2m": [
+     0.0,
+     0
+    ],
+    "FSUTOA": [
+     0.0,
+     0
+    ],
+    "TS": [
+     0.0,
+     0
+    ],
+    "TAUX": [
+     0.0,
+     0
+    ],
+    "TAUY": [
+     0.0,
+     0
+    ],
+    "LHFLX": [
+     0.0,
+     0
+    ]
+   },
+   "annual": {}
+  }
+ },
+ "ens-rc3-1990-po-m1": {
+  "done": true,
+  "seconds": 418,
+  "step_s_median": 3.5809998512268066,
+  "missing_ocean": [],
+  "n_ocean": 26,
+  "missing_atmosphere": [],
+  "n_atmosphere": 26,
+  "daily_files": [
+   "daily_predictions.nc",
+   "daily_target.nc"
+  ],
+  "daily_vars": [
+   "FLUT",
+   "U_3",
+   "U_6",
+   "Uat10m",
+   "Vat10m",
+   "surface_precipitation_rate"
+  ],
+  "daily_ntime": 365,
+  "bytes": 1694271976,
+  "vs_criteria40": {
+   "monthly": {
+    "sst": [
+     6.80059814453125,
+     0
+    ],
+    "ocean_sea_ice_fraction": [
+     1.0,
+     0
+    ],
+    "Tat2m": [
+     20.058090209960938,
+     0
+    ],
+    "FSUTOA": [
+     96.23405456542969,
+     0
+    ],
+    "TS": [
+     21.748565673828125,
+     0
+    ],
+    "TAUX": [
+     0.6623989641666412,
+     0
+    ],
+    "TAUY": [
+     0.4165196269750595,
+     0
+    ],
+    "LHFLX": [
+     183.46649169921875,
+     0
+    ]
+   },
+   "annual": {}
+  },
+  "vs_criteria1y": {
+   "monthly": {
+    "sst": [
+     6.80059814453125,
+     0
+    ],
+    "ocean_sea_ice_fraction": [
+     1.0,
+     0
+    ],
+    "Tat2m": [
+     20.058090209960938,
+     0
+    ],
+    "FSUTOA": [
+     96.23405456542969,
+     0
+    ],
+    "TS": [
+     21.748565673828125,
+     0
+    ],
+    "TAUX": [
+     0.6623989641666412,
+     0
+    ],
+    "TAUY": [
+     0.4165196269750595,
+     0
+    ],
+    "LHFLX": [
+     183.46649169921875,
+     0
+    ]
+   },
+   "annual": {}
+  }
+ },
+ "ens-rc3-1990-po3-m1": {
+  "done": true,
+  "seconds": 431,
+  "step_s_median": 3.75600004196167,
+  "missing_ocean": [],
+  "n_ocean": 80,
+  "missing_atmosphere": [],
+  "n_atmosphere": 26,
+  "daily_files": [],
+  "bytes": 922947238,
+  "vs_criteria40": {
+   "monthly": {
+    "sst": [
+     0.0,
+     0
+    ],
+    "ocean_sea_ice_fraction": [
+     0.0,
+     0
+    ],
+    "Tat2m": [
+     0.0,
+     0
+    ],
+    "FSUTOA": [
+     0.0,
+     0
+    ],
+    "TS": [
+     0.0,
+     0
+    ],
+    "TAUX": [
+     0.0,
+     0
+    ],
+    "TAUY": [
+     0.0,
+     0
+    ],
+    "LHFLX": [
+     0.0,
+     0
+    ]
+   },
+   "annual": {}
+  },
+  "vs_criteria1y": {
+   "monthly": {
+    "sst": [
+     0.0,
+     0
+    ],
+    "ocean_sea_ice_fraction": [
+     0.0,
+     0
+    ],
+    "Tat2m": [
+     0.0,
+     0
+    ],
+    "FSUTOA": [
+     0.0,
+     0
+    ],
+    "TS": [
+     0.0,
+     0
+    ],
+    "TAUX": [
+     0.0,
+     0
+    ],
+    "TAUY": [
+     0.0,
+     0
+    ],
+    "LHFLX": [
+     0.0,
+     0
+    ]
+   },
+   "annual": {}
+  }
+ }
+}
