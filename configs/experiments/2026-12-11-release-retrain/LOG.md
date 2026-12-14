@@ -479,3 +479,9 @@
   - The val loss correction: noramp-s1 at e50 is 0.12253, not 0.1216 (that figure is e52).
   - eval/common.py's system parser cannot resolve the ocn-2m / oldsamp / atm-2m names yet. Extend it before e50.
 - Old campaign context: its E73 stochastic 3-member ocean (old scratch 0301) gave OHU 1.20 with E66S01 e9 (O LOG:2759), so a third member is not bad per se.
+- 12-13 19:45 e75 coupled replicates (rc3 atm, 10 yr, 6 noise seeds, stage C) scored, pass counts:
+  - o1e50 5/6 → o1e75 5/6
+  - o2e50 5/6 → o2e75 6/6
+  - o3e50 4/6 → o3e75 4/6 (both e75 fails are spurious ice, 0.29/0.37 Mkm2, with SST RMSE 1.17/1.19)
+  - Most members have 0–700 m OHU ratios of 2–3.5 at 10 yr.
+  - The 10-yr screen does not separate e50 from e75. The epoch choice waits for the 55-ens-arc3-o*e75 tier-2 ensembles, which are running.
