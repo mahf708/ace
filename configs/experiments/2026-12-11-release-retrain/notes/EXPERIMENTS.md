@@ -25,6 +25,14 @@ reason. CFT arms against De50 (X3, bD*) are kept as evidence only: they test the
 
 Mixed pairs (a3e6 + Se50 = a3e6-orc3, and the bS*/X8 fine-tunes on Se50) are interim references: the members differ.
 
+**Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
+reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
+
+| exception | reason | evidence | status |
+|---|---|---|---|
+| (candidate) atm 3 members + ocean 2 members (a3e6 + Se50) | no 3-member ocean passes coupled; Se50 does | gates, tier 2 (MANUSCRIPT-REPRO.md) | allowed only if no same-member pair matches it |
+| (candidate) CFT against a deterministic frozen ocean (bD*) | a noise-free partner makes the atm carry all the stochastic forcing, which raises ENSO amplitude | bD2e2 +0.185 (t 2.9) vs bS2e2 +0.077 (t 1.3), one CFT seed each | not admissible yet: needs 2+ CFT seeds per arm, and it fails the 1990-2009 trend |
+
 | id | parent | the one change | generator / config | cost | status | result |
 |---|---|---|---|---|---|---|
 | X1 | rc3, a3e6-orc3 | atm noise_scale 1.2 / 1.4 at inference | `eval/make_gates.py cpl <sys>-van12/-van14 --cpl-seeds 101..106` (variants in eval/common.py) | 24 × 10 yr | **rejected** 12-13 | Niño SD does not rise (a3e6 0.70 → 0.55 → 0.38). The mean state warms (0–700 m OHU ×4–9) and collapses appear at 1.4. LOG 12-13 21:45 |
