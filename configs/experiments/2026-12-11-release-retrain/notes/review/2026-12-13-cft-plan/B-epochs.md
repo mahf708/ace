@@ -1,4 +1,4 @@
-# CFT arm B: per-epoch evaluation (cft/eval_epoch.py score, 2026-12-13 23:18)
+# CFT arm B: per-epoch evaluation (cft/eval_epoch.py score, 2026-12-13 23:34)
 
 Atmospheres extracted from the EMA checkpoints of runs/cpl-cft-B-a3e6-{De50,Se50}-s{100,200} (tokens bD1/bS1 = De50/Se50 seed 100, bD2/bS2 = seed 200); coupled = with orc3 (Se50).
 
@@ -11,8 +11,8 @@ E3SM targets, 1990-99 (6 members): Nino3.4 SD 1.16-1.51 (median 1.35); noise_eqp
 | a3e6 (parent) | 2.05 | 0.060 [0.061, n3] | PASS | 1.44 | 2.05 | 0.984 (6) | 0.009 | 0 | 1.06 | 0.74 | 3.53 / 4.13 | 1.81 / 1.95 | -0.036 | parent |
 | bD1 (B-a3e6-De50-s100) e1 | 2.18 | 0.068 [0.069, n3] | PASS | - | - | 1.008 (6) | 0.013 | 0 | 1.00 | 0.70 | 3.68 / 3.90 | 0.66 / 1.29 | -0.028 | KILL: Nino SD 1.00 < parent 1.06 |
 | bS1 (B-a3e6-Se50-s100) e1 | 2.07 | 0.071 [0.071, n3] | PASS | - | - | 0.991 (6) | 0.007 | 0 | 1.16 | 0.81 | 3.71 / 3.90 | 0.85 / 1.33 | 0.019 | keep |
-| bD2 (B-a3e6-De50-s200) e1 | 2.09 | 0.066 [0.066, n3] | PASS | - | - | 1.004 (4) | 0.007 | 0 | 1.13 | 0.78 | 3.98 / 4.07 | -0.80 / 1.32 | 0.002 | pending |
-| bS2 (B-a3e6-Se50-s200) e1 | 2.17 | 0.065 [0.065, n3] | PASS | - | - | - (0) | - | - | - | - | - / 3.79 | - / 1.15 | -0.003 | pending |
+| bD2 (B-a3e6-De50-s200) e1 | 2.09 | 0.066 [0.066, n3] | PASS | - | - | 1.004 (6) | 0.007 | 0 | 1.13 | 0.78 | 3.98 / 4.07 | -0.42 / 1.32 | 0.002 | keep |
+| bS2 (B-a3e6-Se50-s200) e1 | 2.17 | 0.065 [0.065, n3] | PASS | - | - | 0.994 (6) | 0.009 | 0 | 1.01 | 0.71 | 3.48 / 3.79 | 0.55 / 1.15 | -0.003 | KILL: Nino SD 1.01 < parent 1.06 |
 | bD1 (B-a3e6-De50-s100) e2 | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |
 | bS1 (B-a3e6-Se50-s100) e2 | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |
 | bD2 (B-a3e6-De50-s200) e2 | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |

@@ -1,0 +1,34 @@
+{
+ "tag": "abS1e1",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/cpl-cft-B-a3e6-Se50-s100/atm-ema1.tar",
+ "alone": {
+  "months": 120,
+  "collapse_months": 0,
+  "min_tau_ratio": 0.8307291532537393,
+  "min_lh_bias": -4.013243448041206,
+  "last_t2m_bias": 0.130164785979034
+ },
+ "probe": {
+  "days": 730,
+  "damping": 2.0716835260391235,
+  "toa": 2.05925589799881,
+  "t2m_per_k": 0.7350963950157166
+ },
+ "l6": {
+  "day1": 0.07073321616463317,
+  "day10": 0.24195321540279482,
+  "steps": 40,
+  "pass": true
+ },
+ "l6_seeds": {
+  "n": 3,
+  "day1": [
+   0.07073321616463317,
+   0.07259515721017223,
+   0.07040889907942946
+  ],
+  "mean": 0.07124575748474496,
+  "sd": 0.0011798114710309315
+ },
+ "iii": "PASS"
+}
