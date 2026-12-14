@@ -25,15 +25,19 @@ class TimeLengthProbabilities:
         self._max_n_timesteps = int(max(self._n_times))
         self._rng = None
 
-    def initialize_rng(self):
+    def initialize_rng(self, seed_offset: int = 0):
         """Set the rng at runtime. This helps guarantee that the distributed
-        seed has already been set.
+        seed has already been set. No-op if the rng is already set.
 
+        Args:
+            seed_offset: Extra offset added to the seed, so that several
+                samplers can draw independent sequences. Default 0.
         """
         if self._rng is None:
             self._rng = np.random.RandomState(
                 Distributed.get_instance().get_seed()
                 + 684  # don't use this number anywhere else
+                + seed_offset
             )  # must be the same across all processes
 
     @classmethod

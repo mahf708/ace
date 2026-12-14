@@ -2,7 +2,7 @@ import contextlib
 import dataclasses
 import itertools
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal, TypeAlias
 
 import numpy as np
@@ -13,6 +13,10 @@ from fme.core.device import get_device
 from fme.core.generics.optimization import OptimizationABC
 from fme.core.scheduler import LRScheduler, SchedulerConfig, SequentialSchedulerConfig
 from fme.core.typing_ import TensorDict, TensorMapping
+
+# Parameter group key holding the per-group learning rate multiplier relative
+# to OptimizationConfig.lr (only present when multipliers are configured).
+_LR_MULTIPLIER_KEY = "lr_multiplier"
 
 
 class Checkpoint:
@@ -74,7 +78,7 @@ class CheckpointConfig:
 
 def _build_optimizer(
     optimizer_type: Literal["Adam", "FusedAdam", "AdamW"],
-    parameters: Iterable[torch.nn.Parameter],
+    parameters: Iterable[torch.nn.Parameter] | Iterable[dict[str, Any]],
     lr: float,
     kwargs: Mapping[str, Any],
 ) -> torch.optim.Optimizer:
@@ -124,7 +128,12 @@ class Optimization(OptimizationABC):
 
     @property
     def learning_rate(self) -> float:
-        return self.optimizer.param_groups[0]["lr"]
+        """The base learning rate: the first parameter group's learning rate
+        divided by its ``lr_multiplier`` (1.0 unless per-module multipliers
+        were configured, see ``OptimizationConfig.build``).
+        """
+        group = self.optimizer.param_groups[0]
+        return group["lr"] / group.get(_LR_MULTIPLIER_KEY, 1.0)
 
     def set_mode(self, modules: nn.ModuleList):
         """
@@ -208,8 +217,11 @@ class Optimization(OptimizationABC):
         self._accumulated_loss = torch.tensor(0.0, device=get_device())
 
     def set_learning_rate(self, lr: float):
+        """Set the base learning rate; each parameter group gets ``lr`` times
+        its ``lr_multiplier`` (1.0 when not configured).
+        """
         for param_group in self.optimizer.param_groups:
-            param_group["lr"] = lr
+            param_group["lr"] = lr * param_group.get(_LR_MULTIPLIER_KEY, 1.0)
 
     def load_optimizer_state_for_finetuning(self, state: dict):
         """Load per-parameter optimizer running state and grad scaler state from a
@@ -348,8 +360,34 @@ class OptimizationConfig:
             return True
         return self.scheduler.type is not None
 
-    def build(self, modules: torch.nn.ModuleList, max_epochs: int) -> Optimization:
-        parameters = itertools.chain(*[module.parameters() for module in modules])
+    def build(
+        self,
+        modules: torch.nn.ModuleList,
+        max_epochs: int,
+        module_lr_multipliers: Sequence[float] | None = None,
+    ) -> Optimization:
+        """Build the Optimization for the given modules.
+
+        Args:
+            modules: The modules whose parameters are optimized.
+            max_epochs: The maximum number of training epochs (used by some
+                schedulers).
+            module_lr_multipliers: Optional per-module learning rate
+                multipliers, aligned with ``modules``. If None or all 1.0,
+                every parameter goes into a single optimizer parameter group
+                (the default layout). Otherwise the parameters are split into
+                one group per distinct multiplier (in order of first
+                appearance), each with learning rate ``lr * multiplier`` and
+                an ``lr_multiplier`` entry; schedulers then scale each group's
+                learning rate independently.
+        """
+        parameters: Iterable[torch.nn.Parameter] | list[dict[str, Any]]
+        if module_lr_multipliers is None or all(
+            m == 1.0 for m in module_lr_multipliers
+        ):
+            parameters = itertools.chain(*[module.parameters() for module in modules])
+        else:
+            parameters = _get_param_groups(modules, module_lr_multipliers, self.lr)
         optimizer = _build_optimizer(
             self.optimizer_type, parameters, self.lr, self.kwargs
         )
@@ -374,6 +412,29 @@ class OptimizationConfig:
     @classmethod
     def from_state(cls, state: Mapping[str, Any]) -> "OptimizationConfig":
         return cls(**state)
+
+
+def _get_param_groups(
+    modules: torch.nn.ModuleList,
+    module_lr_multipliers: Sequence[float],
+    lr: float,
+) -> list[dict[str, Any]]:
+    if len(module_lr_multipliers) != len(modules):
+        raise ValueError(
+            f"Got {len(module_lr_multipliers)} learning rate multipliers for "
+            f"{len(modules)} modules; they must be aligned."
+        )
+    groups: dict[float, list[torch.nn.Parameter]] = {}
+    for module, multiplier in zip(modules, module_lr_multipliers):
+        if multiplier <= 0.0:
+            raise ValueError(
+                f"Learning rate multipliers must be positive, got {multiplier}."
+            )
+        groups.setdefault(multiplier, []).extend(module.parameters())
+    return [
+        {"params": params, "lr": lr * multiplier, _LR_MULTIPLIER_KEY: multiplier}
+        for multiplier, params in groups.items()
+    ]
 
 
 NestedTensor: TypeAlias = (

@@ -13,6 +13,10 @@ import torch
 import fme
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
 from fme.ace.stepper import StepperConfig
+from fme.ace.stepper.time_length_probabilities import (
+    TimeLengthProbabilities,
+    TimeLengthProbability,
+)
 from fme.ace.testing import get_batch_data
 from fme.core.coordinates import (
     DepthCoordinate,
@@ -25,7 +29,7 @@ from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.dataset_info import DatasetInfo
 from fme.core.loss import StepLossConfig
 from fme.core.ocean import OceanConfig, SlabOceanConfig
-from fme.core.optimization import NullOptimization
+from fme.core.optimization import NullOptimization, OptimizationConfig
 from fme.core.rand import randn_like
 from fme.core.random_state import RandomState
 from fme.core.registry.corrector import CorrectorSelector
@@ -3262,3 +3266,116 @@ def test_standalone_checkpoints_pass_the_offsets(monkeypatch):
     )
     loaded = standalone.load_stepper_config()
     assert loaded.ocean_forcings_from_atmosphere_offsets == {"hfds": -0.75}
+
+
+# ---------------------------------------------------------------------------
+# Per-component learning rate multipliers and decorrelated n_steps samplers
+# ---------------------------------------------------------------------------
+
+
+def _get_simple_train_stepper(train_stepper_config: CoupledTrainStepperConfig):
+    def builder():
+        return ModuleSelector(
+            type="SphericalFourierNeuralOperatorNet",
+            config={"scale_factor": 1, "embed_dim": 1, "num_layers": 1},
+        )
+
+    train_stepper, _, _, _ = get_train_stepper_and_batch(
+        train_stepper_config=train_stepper_config,
+        ocean_builder=builder(),
+        atmosphere_builder=builder(),
+        ocean_in_names=["sst", "mask_0"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature"],
+        n_forward_times_ocean=2,
+        n_forward_times_atmosphere=4,
+        n_samples=1,
+    )
+    return train_stepper
+
+
+def test_component_lr_multiplier_rejects_non_positive():
+    with pytest.raises(ValueError, match="lr_multiplier"):
+        ComponentTrainingConfig(loss=StepLossConfig(type="MSE"), lr_multiplier=0.0)
+
+
+@pytest.mark.parametrize("ocean_lr_multiplier", [1.0, 0.2])
+def test_module_lr_multipliers_build_param_groups(ocean_lr_multiplier: float):
+    train_stepper = _get_simple_train_stepper(
+        CoupledTrainStepperConfig(
+            n_coupled_steps=1,
+            ocean=ComponentTrainingConfig(
+                loss=StepLossConfig(type="MSE"), lr_multiplier=ocean_lr_multiplier
+            ),
+            atmosphere=ComponentTrainingConfig(loss=StepLossConfig(type="MSE")),
+        )
+    )
+    multipliers = train_stepper.module_lr_multipliers
+    n_atmos = len(train_stepper.atmosphere.modules)
+    n_ocean = len(train_stepper.ocean.modules)
+    assert multipliers == [1.0] * n_atmos + [ocean_lr_multiplier] * n_ocean
+    lr = 1e-4
+    optimization = OptimizationConfig(optimizer_type="AdamW", lr=lr).build(
+        train_stepper.modules, max_epochs=1, module_lr_multipliers=multipliers
+    )
+    groups = optimization.optimizer.param_groups
+    if ocean_lr_multiplier == 1.0:
+        assert len(groups) == 1
+        assert "lr_multiplier" not in groups[0]
+        return
+    atmos_params = {
+        id(p) for m in train_stepper.atmosphere.modules for p in m.parameters()
+    }
+    ocean_params = {id(p) for m in train_stepper.ocean.modules for p in m.parameters()}
+    assert len(groups) == 2
+    assert {id(p) for p in groups[0]["params"]} == atmos_params
+    assert {id(p) for p in groups[1]["params"]} == ocean_params
+    assert groups[0]["lr"] == pytest.approx(lr)
+    assert groups[1]["lr"] == pytest.approx(lr * ocean_lr_multiplier)
+
+
+def _sampler() -> TimeLengthProbabilities:
+    return TimeLengthProbabilities(
+        outcomes=[TimeLengthProbability(steps=s, probability=0.25) for s in range(4)]
+    )
+
+
+def _sample_train_windows(decorrelate: bool, n: int = 200):
+    train_stepper = _get_simple_train_stepper(
+        CoupledTrainStepperConfig(
+            n_coupled_steps=2,
+            ocean=ComponentTrainingConfig(
+                loss=StepLossConfig(type="MSE"), n_steps=_sampler()
+            ),
+            atmosphere=ComponentTrainingConfig(
+                loss=StepLossConfig(type="MSE"), n_steps=_sampler()
+            ),
+            decorrelate_n_steps_samplers=decorrelate,
+        )
+    )
+    schedules = train_stepper._loss._schedules
+    ocean, atmos = [], []
+    for _ in range(n):
+        train_stepper._loss.sample_from_rng()
+        ocean.append(schedules["ocean"]._n_steps)
+        atmos.append(schedules["atmosphere"]._n_steps)
+    return ocean, atmos
+
+
+def test_n_steps_samplers_shared_seed_by_default():
+    ocean, atmos = _sample_train_windows(decorrelate=False)
+    # identical outcomes and seed: the two window sequences are identical
+    assert ocean == atmos
+
+
+def test_n_steps_samplers_decorrelated():
+    ocean, atmos = _sample_train_windows(decorrelate=True)
+    assert ocean != atmos
+    # all 16 (ocean, atmosphere) pairs occur
+    assert len(set(zip(ocean, atmos))) == 16
+    # the atmosphere's sequence is unchanged by the flag
+    _, atmos_default = _sample_train_windows(decorrelate=False)
+    assert atmos == atmos_default
+    # and the result is reproducible
+    assert _sample_train_windows(decorrelate=True) == (ocean, atmos)

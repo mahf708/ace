@@ -13,7 +13,19 @@ class ComponentLossSchedule:
         optimize_last_step_only: bool,
         loss_weight: float,
         n_steps_limit: int,
+        train_seed_offset: int = 0,
     ):
+        """
+        Args:
+            n_steps: The number of optimized steps, or a sampler of it.
+            optimize_last_step_only: Whether only the last step is optimized.
+            loss_weight: The component's loss weight.
+            n_steps_limit: Upper bound on the effective number of steps.
+            train_seed_offset: Offset added to the training sampler's
+                distributed seed (see
+                ``TimeLengthProbabilities.initialize_rng``). Default 0
+                reproduces the shared-seed behavior.
+        """
         if isinstance(n_steps, TimeLengthProbabilities):
             self._n_steps_sampler: TimeLengthProbabilities | None = n_steps
             self._eval_n_steps_sampler: TimeLengthProbabilities | None = (
@@ -28,6 +40,7 @@ class ComponentLossSchedule:
         self._optimize_last_step_only = optimize_last_step_only
         self._loss_weight = loss_weight
         self._n_steps_limit = n_steps_limit
+        self._train_seed_offset = train_seed_offset
 
     @property
     def loss_weight(self) -> float:
@@ -38,6 +51,8 @@ class ComponentLossSchedule:
             self._n_steps_sampler if self._is_training else self._eval_n_steps_sampler
         )
         if sampler is not None:
+            if self._is_training:
+                sampler.initialize_rng(seed_offset=self._train_seed_offset)
             self._n_steps = float(sampler.sample())
 
     def seed_rng(self, seed: int) -> None:

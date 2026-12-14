@@ -878,3 +878,131 @@ def test_optimization_config_passes_max_grad_norm():
         nn.ModuleList([model]), max_epochs=1
     )
     assert opt._max_grad_norm == 1.5
+
+
+def _lr_warmup_config(lr: float) -> OptimizationConfig:
+    return OptimizationConfig(
+        optimizer_type="AdamW",
+        lr=lr,
+        scheduler=SequentialSchedulerConfig(
+            schedulers=[
+                SchedulerConfig(
+                    type="LinearLR",
+                    kwargs={"start_factor": 0.1, "end_factor": 1.0, "total_iters": 2},
+                    step_each_iteration=True,
+                ),
+                SchedulerConfig(
+                    type="ConstantLR",
+                    kwargs={"factor": 1.0},
+                    step_each_iteration=True,
+                ),
+            ],
+            milestones=[2],
+        ),
+    )
+
+
+@pytest.mark.parametrize("multipliers", [None, [1.0, 1.0]])
+def test_build_default_lr_multipliers_single_group(multipliers):
+    torch.manual_seed(0)
+    modules = nn.ModuleList([nn.Linear(2, 2), nn.Linear(2, 3)])
+    config = _lr_warmup_config(lr=1e-3)
+    reference = config.build(modules, max_epochs=1)
+    optimization = config.build(
+        modules, max_epochs=1, module_lr_multipliers=multipliers
+    )
+    assert len(optimization.optimizer.param_groups) == 1
+    assert "lr_multiplier" not in optimization.optimizer.param_groups[0]
+    # identical state dict layout, so existing checkpoints load unchanged
+    ref_state = reference.get_state()
+    state = optimization.get_state()
+    assert state["optimizer_state_dict"] == ref_state["optimizer_state_dict"]
+    assert state["scheduler_state_dict"] == ref_state["scheduler_state_dict"]
+    optimization.load_state(ref_state)
+
+
+def test_build_lr_multipliers_param_groups_and_scheduler():
+    torch.manual_seed(0)
+    atmos = nn.Linear(2, 2)
+    ocean_a = nn.Linear(2, 3)
+    ocean_b = nn.Linear(3, 1)
+    frozen = nn.Linear(1, 1)
+    for p in frozen.parameters():
+        p.requires_grad = False
+    modules = nn.ModuleList([atmos, ocean_a, ocean_b, frozen])
+    lr = 1e-3
+    optimization = _lr_warmup_config(lr=lr).build(
+        modules, max_epochs=1, module_lr_multipliers=[1.0, 0.2, 0.2, 0.2]
+    )
+    groups = optimization.optimizer.param_groups
+    assert len(groups) == 2
+    assert [id(p) for p in groups[0]["params"]] == [id(p) for p in atmos.parameters()]
+    assert [id(p) for p in groups[1]["params"]] == [
+        id(p)
+        for m in (ocean_a, ocean_b, frozen)
+        for p in m.parameters()  # frozen params kept as in the default path
+    ]
+    assert groups[0]["lr_multiplier"] == 1.0
+    assert groups[1]["lr_multiplier"] == 0.2
+    # LinearLR warm-up scales each group from its own base lr
+    assert groups[0]["lr"] == pytest.approx(0.1 * lr)
+    assert groups[1]["lr"] == pytest.approx(0.1 * lr * 0.2)
+    assert optimization.learning_rate == pytest.approx(0.1 * lr)
+    for _ in range(3):
+        optimization.step_scheduler(is_iteration=True)
+    assert groups[0]["lr"] == pytest.approx(lr)
+    assert groups[1]["lr"] == pytest.approx(lr * 0.2)
+    assert optimization.learning_rate == pytest.approx(lr)
+    # set_learning_rate (e.g. LR tuning) keeps the ratio
+    optimization.set_learning_rate(2 * lr)
+    assert groups[0]["lr"] == pytest.approx(2 * lr)
+    assert groups[1]["lr"] == pytest.approx(2 * lr * 0.2)
+    assert optimization.learning_rate == pytest.approx(2 * lr)
+    # a step updates trainable params and leaves the frozen ones untouched
+    frozen_before = [p.clone() for p in frozen.parameters()]
+    ocean_before = [p.clone() for p in ocean_a.parameters()]
+    loss = (
+        ocean_b(ocean_a(atmos(torch.ones(1, 2)))).sum() + frozen(torch.ones(1, 1)).sum()
+    )
+    optimization.accumulate_loss(loss)
+    optimization.step_weights()
+    for p, q in zip(frozen.parameters(), frozen_before):
+        torch.testing.assert_close(p, q)
+    assert any(
+        not torch.equal(p, q) for p, q in zip(ocean_a.parameters(), ocean_before)
+    )
+    # get/load state round trip with the multi-group layout
+    state = optimization.get_state()
+    reloaded = _lr_warmup_config(lr=lr).build(
+        modules, max_epochs=1, module_lr_multipliers=[1.0, 0.2, 0.2, 0.2]
+    )
+    reloaded.load_state(state)
+    assert reloaded.optimizer.param_groups[1]["lr"] == pytest.approx(2 * lr * 0.2)
+
+
+def test_build_lr_multipliers_effective_update_ratio():
+    """With Adam the first update magnitude is ~lr, so the per-group lr
+    multiplier scales the update while a loss scale would not."""
+    torch.manual_seed(0)
+    a = nn.Linear(4, 4, bias=False)
+    b = nn.Linear(4, 4, bias=False)
+    b.load_state_dict(a.state_dict())
+    optimization = OptimizationConfig(optimizer_type="Adam", lr=1e-2).build(
+        nn.ModuleList([a, b]), max_epochs=1, module_lr_multipliers=[1.0, 0.25]
+    )
+    a0, b0 = a.weight.detach().clone(), b.weight.detach().clone()
+    x = torch.randn(3, 4)
+    optimization.accumulate_loss(a(x).pow(2).sum() + b(x).pow(2).sum())
+    optimization.step_weights()
+    torch.testing.assert_close(
+        (b.weight - b0).detach(), 0.25 * (a.weight - a0).detach()
+    )
+
+
+def test_build_lr_multipliers_validation():
+    modules = nn.ModuleList([nn.Linear(1, 1), nn.Linear(1, 1)])
+    config = OptimizationConfig()
+    with pytest.raises(ValueError, match="aligned"):
+        config.build(modules, max_epochs=1, module_lr_multipliers=[1.0, 0.5, 0.5])
+    with pytest.raises(ValueError, match="positive"):
+        config.build(modules, max_epochs=1, module_lr_multipliers=[1.0, 0.0])

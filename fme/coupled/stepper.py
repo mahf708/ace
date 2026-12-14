@@ -1790,6 +1790,13 @@ def _process_ensemble_output_list(
 # choice RNG never shares a seed with an n_steps sampler.
 _COMPONENT_CHOICE_RNG_OFFSET = 685
 
+# Extra per-component offsets added to the training n_steps samplers' seed
+# (distributed seed + 684) when CoupledTrainStepperConfig
+# .decorrelate_n_steps_samplers is set. The atmosphere keeps offset 0, so its
+# window sequence is unchanged; the ocean's offset is far from the small
+# offsets above so no two training RNGs share a seed.
+_N_STEPS_SAMPLER_SEED_OFFSETS = {"atmosphere": 0, "ocean": 1000}
+
 
 class CoupledStepperTrainLoss:
     """Owns per-component loss computation *and* the rollout schedule
@@ -2001,7 +2008,16 @@ class ComponentTrainingConfig:
         optimize_last_step_only: If True, only the last step within the
             training horizon defined by ``n_steps`` is optimized (i.e.
             contributes to the loss and has gradients enabled).
-        loss_weight: Weight applied to the loss for this component.
+        loss_weight: Weight applied to the loss for this component. Note that
+            with an adaptive optimizer (Adam/AdamW) a constant loss scale
+            largely cancels in the update; use ``lr_multiplier`` to change
+            the component's effective step size.
+        lr_multiplier: Multiplier on ``OptimizationConfig.lr`` for this
+            component's parameters. Default 1.0. When both components use 1.0,
+            all parameters share a single optimizer parameter group (the
+            default layout); otherwise each component gets its own group with
+            learning rate ``lr * lr_multiplier``, and LR schedulers scale
+            each group independently.
         parameter_init: Component-level parameter initialization.
     """
 
@@ -2009,6 +2025,7 @@ class ComponentTrainingConfig:
     n_steps: TimeLengthProbabilities | int | None = None
     optimize_last_step_only: bool = False
     loss_weight: float = 1.0
+    lr_multiplier: float = 1.0
     parameter_init: ParameterInitializationConfig = dataclasses.field(
         default_factory=lambda: ParameterInitializationConfig()
     )
@@ -2036,6 +2053,12 @@ class ComponentTrainingConfig:
             return True
         return False
 
+    def __post_init__(self):
+        if self.lr_multiplier <= 0.0:
+            raise ValueError(
+                f"lr_multiplier must be positive, got {self.lr_multiplier}."
+            )
+
 
 @dataclasses.dataclass
 class CoupledTrainStepperConfig:
@@ -2059,6 +2082,12 @@ class CoupledTrainStepperConfig:
             Requires both realms to be non-null (validated in __post_init__).
         parameter_init: The coupled parameter initialization configuration for
             fine-tuning a previously-trained coupled stepper.
+        decorrelate_n_steps_samplers: If True, the ocean and atmosphere
+            stochastic ``n_steps`` training samplers are seeded with distinct
+            per-component offsets, so their per-batch window lengths are
+            drawn independently. Default False keeps the existing behavior,
+            where both samplers share the same seed and (with equal outcome
+            counts) their draws are perfectly rank-correlated.
     """
 
     n_coupled_steps: int
@@ -2066,6 +2095,7 @@ class CoupledTrainStepperConfig:
     atmosphere: ComponentTrainingConfig
     n_ensemble: int = -1  # sentinel value to avoid None typing of attribute
     optimize_single_component_per_batch: bool = False
+    decorrelate_n_steps_samplers: bool = False
     parameter_init: CoupledParameterInitConfig = dataclasses.field(
         default_factory=lambda: CoupledParameterInitConfig()
     )
@@ -2179,17 +2209,24 @@ class CoupledTrainStepperConfig:
         atmos_step_loss = stepper.atmosphere.build_loss(self.atmosphere.loss)
         n_steps_limit_ocean = n_coupled_steps
         n_steps_limit_atmos = n_coupled_steps * stepper.n_inner_steps
+        if self.decorrelate_n_steps_samplers:
+            ocean_seed_offset = _N_STEPS_SAMPLER_SEED_OFFSETS["ocean"]
+            atmos_seed_offset = _N_STEPS_SAMPLER_SEED_OFFSETS["atmosphere"]
+        else:
+            ocean_seed_offset = atmos_seed_offset = 0
         ocean_schedule = ComponentLossSchedule(
             n_steps=self.ocean.n_steps,
             optimize_last_step_only=self.ocean.optimize_last_step_only,
             loss_weight=self.ocean.loss_weight,
             n_steps_limit=n_steps_limit_ocean,
+            train_seed_offset=ocean_seed_offset,
         )
         atmos_schedule = ComponentLossSchedule(
             n_steps=self.atmosphere.n_steps,
             optimize_last_step_only=self.atmosphere.optimize_last_step_only,
             loss_weight=self.atmosphere.loss_weight,
             n_steps_limit=n_steps_limit_atmos,
+            train_seed_offset=atmos_seed_offset,
         )
         return CoupledStepperTrainLoss(
             ocean_loss=ocean_step_loss,
@@ -2292,6 +2329,15 @@ class CoupledTrainStepper(
     @property
     def modules(self) -> nn.ModuleList:
         return self._stepper.modules
+
+    @property
+    def module_lr_multipliers(self) -> list[float]:
+        """Per-module learning rate multipliers, aligned with ``modules``
+        (atmosphere modules first, then ocean modules).
+        """
+        return [self._config.atmosphere.lr_multiplier] * len(
+            self.atmosphere.modules
+        ) + [self._config.ocean.lr_multiplier] * len(self.ocean.modules)
 
     @property
     def n_ic_timesteps(self) -> int:

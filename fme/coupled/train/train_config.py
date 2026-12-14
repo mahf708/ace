@@ -1,4 +1,5 @@
 import dataclasses
+import functools
 import logging
 import os
 from collections.abc import Callable, Sequence
@@ -595,8 +596,14 @@ class TrainConfig:
             entries.append((entry, data, name))
         return entries
 
-    def _get_optimization(self, parameters) -> Optimization:
-        return self.optimization.build(parameters, self.max_epochs)
+    def _get_optimization(
+        self,
+        modules: torch.nn.ModuleList,
+        module_lr_multipliers: list[float] | None = None,
+    ) -> Optimization:
+        return self.optimization.build(
+            modules, self.max_epochs, module_lr_multipliers=module_lr_multipliers
+        )
 
     def _get_stepper(self, dataset_info: CoupledDatasetInfo) -> CoupledTrainStepper:
         return self.stepper_training.get_train_stepper(
@@ -679,7 +686,10 @@ class TrainConfig:
         return Trainer(
             train_data=train_data,
             stepper=stepper,
-            build_optimization=self._get_optimization,
+            build_optimization=functools.partial(
+                self._get_optimization,
+                module_lr_multipliers=stepper.module_lr_multipliers,
+            ),
             build_ema=self._get_ema,
             params=self.get_trainer_params(),
             aggregator_builder=aggregator_builder,
