@@ -71,12 +71,27 @@ OLD_ATM = {"E66S06e9": "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/atm-S
                        "training_checkpoints/ema_ckpt_0009.tar"}
 
 
+# Coupled fine-tune (CFT) arm-B atmospheres (notes/review/2026-12-13-cft-plan/SYNTHESIS.md): token b<D|S><k>e<E> = the
+# atmosphere extracted from runs/<CFT_ATM[b..]>/training_checkpoints/ema_ckpt_000E.tar into
+# runs/<run>/atm-ema<E>.tar by cft/eval_epoch.sh (create_decoupled_checkpoint.py). D/S = trained against frozen
+# De50 / Se50, k = training seed 100*k. Parent a3e6. Deploy (eval) ocean: orc3 (Se50), e.g. abD1e2-orc3.
+CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
+           "bD2": "cpl-cft-B-a3e6-De50-s200", "bS2": "cpl-cft-B-a3e6-Se50-s200"}
+
+
+def cft_atm_path(arm: str, epoch: int) -> str:
+    return f"{EXP}/runs/{CFT_ATM[arm]}/atm-ema{int(epoch)}.tar"
+
+
 def atm_ckpt(tok: str) -> str:
-    """'rc3', '<seed>e<epoch>', or an OLD_ATM token (e.g. 'E66S06e9')."""
+    """'rc3', '<seed>e<epoch>', a CFT token 'b<D|S><k>e<epoch>' (CFT_ATM), or an OLD_ATM token (e.g. 'E66S06e9')."""
     if tok == "rc3":
         return f"{RC3}/checkpoints/atmosphere.tar"
     if tok in OLD_ATM:
         return OLD_ATM[tok]
+    m = re.fullmatch(r"(b[DS]\d+)e(\d+)", tok)
+    if m and m[1] in CFT_ATM:
+        return cft_atm_path(m[1], int(m[2]))
     m = re.fullmatch(r"(\d+)e(\d+)", tok)
     if not m:
         raise ValueError(f"atmosphere token {tok!r}: want rc3 or <seed>e<epoch>")
@@ -94,7 +109,7 @@ def ocn_ckpt(tok: str) -> str:
     return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
 
 
-SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
+SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+|b[DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
 
 
 def parse_system(name: str) -> dict:
