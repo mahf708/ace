@@ -10,8 +10,10 @@
   seed 600 + k. Output: the paper3d set (eval/outputs.py: 26 atmosphere + 80 ocean monthly fields incl. 3-D u/v/S)
   plus, with --daily, the daily atmosphere block (target file for m1 only). Run names pi-<SYSTEM>-m<k>.
   Cost: 4 x 40 + 2 x 70 = 300 yr, ~23 GPU-h; the 70-yr members take ~5.3 h on one GPU (needs a pool with >= 7 h left).
---kind roll: R2 (1940-2064 in two chained halves, initial condition from the first half's restart.nc) is not
-  implemented yet (Phase 2b).
+--kind roll: R2, uninterrupted 0101 runs 1940-01-06 -> 2064-01-06 (124 yr) as ONE run each (not the two chained
+  halves of the plan: fme inference does not resume, but the 24- and 12-node pools have >= 12 h left, so a single run
+  fits; the task carries a walltime guard instead). Members m1..m8, seed 500 + k (plan: 501-508), paper3d set.
+  Cost: 8 x 124 = 992 yr, ~75 GPU-h, ~9.5-10.5 h wall per run. Run names roll-<SYSTEM>-m<k>.
 --years shortens every run (smoke tests; use a separate --configs-dir / --runs-dir).
 """
 import argparse
@@ -25,6 +27,7 @@ import outputs as PO  # noqa: E402
 
 PI_MEMBERS = {1: ("0500", 40), 2: ("0510", 40), 3: ("0520", 40), 4: ("0530", 40), 5: ("0500", 70), 6: ("0500", 70)}
 PI_SEED0 = 600
+ROLL_T0, ROLL_YEARS, ROLL_SEED0 = "1940-01-06T00:00:00", 124, 500
 
 
 def _members(spec: str) -> list[int]:
@@ -42,13 +45,23 @@ def main(argv=None) -> list[str]:
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
     a = ap.parse_args(argv)
-    if a.kind == "roll":
-        sys.exit("--kind roll (R2, 1940-2064 in two chained halves) is not implemented yet: Phase 2b")
     system = C.parse_system(a.system)
     for p in (system["atm_ckpt"], system["ocn_ckpt"]):
         if not os.path.exists(p):
             print(f"warning: checkpoint not there yet: {p}", file=sys.stderr)
     out = []
+    if a.kind == "roll":
+        for k in _members(a.members if a.members != "1-6" else "1-8"):
+            years = a.years or ROLL_YEARS
+            name = f"roll-{a.system}-m{k}"
+            cfg = make_ens.coupled_config(system, "0101", ROLL_T0, years, ROLL_SEED0 + k)
+            PO.add_paper_outputs(cfg, k, "roll", daily=a.daily, outputs="paper3d")
+            hdr = (f"make_long.py: system {a.system} (atm {system['atm_ckpt']}, ocean {system['ocn_ckpt']}, "
+                   f"variant '{system['variant'] or 'rc3 as shipped'}'), uninterrupted 0101 from {ROLL_T0}, member {k}, "
+                   f"{years:g} yr, seed {ROLL_SEED0 + k}; outputs: {PO.describe(k, 'roll', a.daily, False, 'paper3d')}")
+            out.append(C.write_config(name, cfg, hdr, a.configs_dir, a.runs_dir))
+        print("\n".join(out))
+        return out
     for k in _members(a.members):
         start, years = PI_MEMBERS[k]
         years = a.years or years

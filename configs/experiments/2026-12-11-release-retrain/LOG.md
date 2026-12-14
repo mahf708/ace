@@ -604,3 +604,4 @@
   - 55-ens-arc3-o{1,2,3}e75 all 28/28 DONE. Scoring task 53-score-ens-e75 is running on 63072728.
   - Others' new tasks 70–72-s2dl-* ran on the pools (rc=0); reported only.
 - 12-13 22:30 user: keep a3e6 as the candidate (no e15). Spend the hours on fine-tuning and other improvements to the new atm/ocn combo, in easy-to-document ways. New registry notes/EXPERIMENTS.md: one change per experiment, its generator command, cost, status and a one-line result (X1–X7 so far).
+- 22:30 pools 63017274/8 TIMEOUT at 22:17; released my stale claims 49-ocn-2m-s3 (resumes ckpt e5+295b), 55-ens-rc3-vfx-a, 57-cft-co2core-e1 (eval reruns non-DONE). 73-s2dl-deep (not mine) also stale-claimed by 63017278: left alone, reported.
