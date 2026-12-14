@@ -653,3 +653,12 @@
   - X8 e1: with orc3 its atmosphere gives SD 1.28 (ratio 0.90), the best so far. With its OWN trained ocean it drops to 0.97, so the trained ocean damps ENSO (one epoch, one seed). Waiting for e2.
   - e3 atm gates: all pass (iii). Damping bS1 1.96, bD2 2.01, bS2 2.15. Atm-alone noise is up to 4.44-4.63 (parent 4.13; E3SM 4.1-4.9). Mini-S2D d: +0.039 / +0.004 / -0.034.
   - Training: ocn-s e89, ocn-2m e12, atm-2m e1.
+- 12-14 03:36 **CFT B e3/e4 + X8 e2** (B-epochs.md).
+  - The 6-seed 10-yr Niño SD medians wander from epoch to epoch by more than any arm-to-arm difference:
+    - bD2 1.13/1.26/0.96/1.14
+    - bS2 1.01/1.17/1.18/0.81 (4 seeds)
+    - bS1 1.16/0.97/0.98/1.00
+    - cS1 1.28/1.04 (orc3) and 0.97/1.00 (own ocean)
+  - Every arm passes (iii) except bD2 e4 (damping 2.22) and bS2 e2. No collapses; RMSE 0.975-1.004.
+  - Conclusion: the 10-yr screens cannot separate the arms at this effect size. The paired 40-yr 1990 ensembles (8 members, same seeds as a3e6-orc3) decide. abD2e2 is at 6 of 8, abS2e2 is running.
+  - No further kills, to avoid acting on noise. Training is finished anyway, so the kills only change what gets evaluated.
