@@ -77,6 +77,10 @@ def compare(a_path, b_path):
         return None, f"key sets differ ({len(set(a) ^ set(b))})"
     same, maxd = True, 0.0
     for k in a:
+        if not (torch.is_tensor(a[k]) and torch.is_tensor(b[k])):
+            if a[k] is not b[k] and a[k] != b[k]:
+                same = False
+            continue
         if a[k].dtype != b[k].dtype or a[k].shape != b[k].shape or not torch.equal(a[k], b[k]):
             same = False
             if a[k].is_floating_point():

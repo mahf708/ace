@@ -528,3 +528,37 @@
   - Pending: E12 (W4 analog/LIM rebuild), A6 (queued), A7 psl for the a3e6 sets (raw PS pruned), regional B2, pi-based E3/B7 (after 56-diag-pi-*), collect + janitor of the -po runs (after DONE).
 - 12-13 20:00 (clock check: my entries stamped ~20:15–21:35 above were written between ~19:35 and 20:00; the times were estimated, not read). Diag Phase 0/1 agent done (commits 03c52850e..83888e5dc). -po reruns are bit-identical to the criteria runs without daily output, but not with daily output (they diverge from month 1, cause unknown), so the -po runs carry no daily output. 56-diag-po-{rc3,a3e6-orc3} are running (ETA ~23:15). piControl is being restored from HPSS (the CFS copy has a different EAM remap). Phase-1a finding: no Pinatubo response in any emulator (T2m −0.01..−0.03 K vs LE −0.15). The a3e6 systems lose ENSO's negative skew. Hourly trigger prompt updated for the ENSO>OHU priorities, the CFT B arms, the noise sweep, the vfx scoring and the diag follow-ups.
 - 12-13 20:20 check-in. CO2 core e9 (ERF ×1.25, F1 band 1.46–2.18 / +4K damping): a1 1.55/1.81, a2 1.40/1.67, a3 1.40/1.97, a4 0.93/0.82, a5 1.45/1.82. a3 keeps the best damping; its ERF is just under the band, as at e8. Noramp ocean-alone gates e60: SST bias by decade +0.02/+0.01/+0.01 (flat). Atm still in epoch 10. ocn-s e79–80, noramp e62–65, ocn-2m e2. CFT smokes 58-cft-smoke-B/-Bs done (agent still working). Running: 57-cpl-atmnoise, the vfx-a arms, 56-diag-po-*. Pools 63017274/78 end ~22:15.
+
+## 2026-12-13 ~20:30 — CFT generator ported; 1-node smokes of B (De50 and Se50) and C pass (no production launch)
+
+- New `cft/make_cft_configs.py` ports O's scripts/cft/make_cft_configs.py:
+  - `train <ARM> --recipe B|C --atm CKPT --ocn CKPT [--seed --max-epochs --ocn-steps --ocn-trainable --max-grad-norm ...]` writes `configs/cpl-cft-<ARM>.yaml` and refuses to overwrite. `--smoke` writes `runs/.cft-smoke/<ARM>.yaml` instead.
+  - `eval --atm --ocn --out --exp-dir --days` writes a coupled evaluator config for extracted components (eval/make_ens.coupled_config). For a deterministic ocean it drops `noise_scale` 1.0, because fme refuses noise_scale without noise modules.
+- Recipes:
+  - B = B4 exactly: atm trains with windows 1/4/21/41 (.25/.25/.3/.2); the ocean is frozen; 4 epochs, lr 1e-5, warm-up 100, EMA .999, batch 16; trains on 0101 1940–90 + 0201 1990–2040 and validates on 0101 2045-01..07.
+  - C = C2: B's atm settings plus the ocean training on windows 0/1/2/4 (.1/.3/.3/.3).
+- The coupler and ocean corrector come from eval/common.py (rc3 evaluator: ramp [2, 8], hfds formula, offset 0, OHC 250 m). The diff of the generated B config vs O's cpl-cft-B4.yaml shows only paths, the ramp, and the ocean (loss/builder).
+- `--ocn De50` = B4's frozen deterministic ocean (CFS copy, MSE yaml mapped). n_ensemble is 2 (the atm uses EnsembleLoss).
+- Guards for C (per the codex/agy reviews):
+  - `ocean loss_weight` and `optimize_single_component_per_batch` exist but are not real guards. Under one AdamW the loss scale cancels, and the per-batch switch only halves each realm's updates.
+  - The lever available now is `--ocn-steps` (e.g. `0:.8,1:.1,2:.1`), plus `--ocn-trainable` (partial freeze) and global `--max-grad-norm`.
+  - Not possible without an fme change:
+    - per-component lr: OptimizationConfig.build puts all params in one AdamW group. The estimated change is ~50 LOC + tests: param groups with lr scales, coupled `_get_optimization` building per-component groups, and lr_tuning/set_learning_rate keeping the ratios.
+    - L2-SP: `alpha` is ignored, because the coupled stepper never adds `get_regularizer_loss`.
+- Found: the atm and ocean window samplers are both `RandomState(seed+5+684)` and draw once per batch, so their window lengths are perfectly rank-correlated.
+  - Only 7 of the 16 (atm, ocn) pairs occur: (1,0) .10, (1,1) .16, (4,1) .13, (4,2) .09, (21,2) .21, (21,4) .10, (41,4) .21.
+  - `cft/window_hist.py` prints this table, and the C smoke's logged windows confirm it.
+- Tasks: `tools/node-train.sh` already auto-picks fme.coupled.train for configs with n_coupled_steps. Added an explicit `TRAIN_MODULE` env override, settable through `MODULE=... tools/make_task.sh`. Existing runs are unaffected because they use frozen copies.
+- Smokes ran as pool tasks 58-cft-smoke-{B,Bs,C} on 1 node, atm a3e6. B used De50, Bs used Se50 (rc3), C used Se50. Code 3eea8b95d. Each ran 1 epoch of 14 batches, then a resumed second epoch, then checks, extraction, and a 30-day eval.
+  - All losses finite (419/419/460 logged values).
+  - Resume from ckpt.tar works: epoch 2 reached, 28 batches.
+  - B and Bs: the frozen ocean is bit-identical to its parent in both the EMA and raw checkpoints, while the atm changed (max |dw| 2e-4). In C both components changed.
+  - Extraction with scripts/coupled/create_decoupled_checkpoint.py works. A 30-day (6-step) fme.coupled.evaluator run of each extracted pair in our eval settings gave rc 0, all diagnostics finite, and SST RMSE 0.55/0.59/0.60.
+  - The tasks' done markers say rc=1. That came from a smoke_check bug (None entries in the state dict), which is now fixed; the checks were re-run on the same outputs and all pass (logs/cft-smoke/*.check2.log).
+  - Grad norms in C (per optimizer step): atm 0.13–0.21, ocean 0–0.44. The ocean's norm grows with its window and is 0 when the ocean window is 0 steps.
+- Cost:
+  - Training: 8.3 s/batch for B, 10.3 s for C (local batch 1 = production's 4-node layout). Validation plus train evaluation: ~27 s per batch.
+  - 4 nodes, ~456 batches/epoch: B ≈ 63 + 8 min ≈ 72 min/epoch, C ≈ 78 + 8 ≈ 87 min/epoch, plus ~5 min data opening and ~8 min pre-training evaluation once.
+  - 4 epochs: B ≈ 5 h (20 node-h), C ≈ 6 h (24 node-h).
+- Production seeds should be widely spaced (100, 200, 300), because the sampler uses seed+epoch.
+- Smoke run dirs (110 GB) deleted. Configs, logs, gradnorms and metrics are kept in logs/cft-smoke/ (gitignored).
