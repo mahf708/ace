@@ -676,3 +676,5 @@
   - Remaining guards: all starts and windows (strict and SE-aware), damping replicated in band across 3 seeds, the full CO2 battery incl. 4xCO2 ERF, S2D non-inferiority, xiT/F1/acf12 (watch for a return of rc3's fast recharge).
   - The controls bD2e4 and bS2e2 40-yr are to be compared as controls, without re-picking a winner. Both fail damping at their epoch (2.22).
   - The De50 training partner carries no inherent penalty.
+- 12-14 05:15 Pool 63054854 expired (~04:15). Released my stale claims: ocn-s1..3, ocn-2m-s1/s2, atm-2m-s5 (they resume from ckpt).
+- 12-14 05:15 **bS2e2 40-yr control** (1990, 8 members): Niño SD median 1.03; paired vs a3e6-orc3 +0.077 ± 0.058 (t 1.3, 4 of 8 up); skew −0.34; acf12 −0.45. Weaker than bD2e2 (+0.185). Queued 53-score-cft40 (score.py trends/OHU for abS2e2 and the partial abD2e2). bD2e4 control: 0 of 8. abD2e2 tier-2: 8 of 28; S2D: 32 of 78.
