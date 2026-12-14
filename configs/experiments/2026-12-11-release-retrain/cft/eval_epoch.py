@@ -425,13 +425,13 @@ def write_table(parent, rows, e3):
                  f"{f2(r.get('asw_cpl'))} / {f2(r.get('asw_alone'))} | {f2(r.get('mini_d'), 3)} | {k} |")
     crow = [r for r in rows if r["tok"].startswith("c")]
     if crow:
-        L += ["", "Arm C (X8, cS1 = runs/cpl-cft-C-a3e6-Se50-s100: the ocean trains too) vs bS1 (X4, Se50 seed 100) at "
+        L += ["", "Arm C (X8 cS1 = C-a3e6-Se50-s100, X8b cS2 = s200: the ocean trains too) vs bS1/bS2 (X4, same seed) at "
               "the same epoch: rows above with orc3 (control) and with its OWN extracted ocean (ocn-ema<E>.tar). "
               "Ocean-alone gate of the trained ocean (gate-ocS1e<E>-alone-10y-r, release settings): SST bias / trend "
               "share vs E3SM (%). Same kill rule applied, report only.", ""]
         byt = {(x["tok"], "own" in x["label"]): x for x in rows}
         for r in crow:
-            b = byt.get((r["tok"].replace("cS1", "bS1"), False), {})
+            b = byt.get(("b" + r["tok"][1:], False), {})
             d = lambda k, n=2: f"{f2(r.get(k), n)} vs {f2(b.get(k), n)}"  # noqa: E731
             L.append(f"- {r['label']}: RMSE {d('rmse', 3)}, Nino SD {d('sd')}, noise cpl {d('noise_cpl')}, "
                      f"a_sw cpl {d('asw_cpl')}, coll {r.get('collapse', '-')}, ice {f2(r.get('ice'), 3)}"
