@@ -12,6 +12,7 @@ import torch
 
 import fme
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
+from fme.ace.registry.stochastic_sfno import NoiseConditionedModel
 from fme.ace.stepper import StepperConfig
 from fme.ace.stepper.time_length_probabilities import (
     TimeLengthProbabilities,
@@ -3379,3 +3380,97 @@ def test_n_steps_samplers_decorrelated():
     assert atmos == atmos_default
     # and the result is reproducible
     assert _sample_train_windows(decorrelate=True) == (ocean, atmos)
+
+
+# ---------------------------------------------------------------------------
+# Shared ocean noise across ensemble members
+# ---------------------------------------------------------------------------
+
+
+def _record_noise(module: torch.nn.Module) -> list[torch.Tensor]:
+    """Record the noise every NoiseConditionedModel in ``module`` hands to its
+    wrapped network.
+    """
+    recorded: list[torch.Tensor] = []
+    for submodule in module.modules():
+        if isinstance(submodule, NoiseConditionedModel):
+            submodule.conditional_model.register_forward_pre_hook(
+                lambda _, args: recorded.append(args[1].noise.detach().clone())
+            )
+    return recorded
+
+
+def _train_noise(share: bool, train: bool = True, n_samples: int = 2):
+    def builder():
+        return ModuleSelector(
+            type="NoiseConditionedSFNO",
+            config={"embed_dim": 4, "num_layers": 1, "noise_embed_dim": 2},
+        )
+
+    n_ensemble = 2
+    loss = StepLossConfig(
+        type="EnsembleLoss", kwargs={"crps_weight": 1.0, "energy_score_weight": 0.0}
+    )
+    train_stepper, coupled_data, _, _ = get_train_stepper_and_batch(
+        train_stepper_config=CoupledTrainStepperConfig(
+            n_coupled_steps=1,
+            ocean=ComponentTrainingConfig(loss=loss),
+            atmosphere=ComponentTrainingConfig(loss=loss),
+            n_ensemble=n_ensemble,
+            share_ocean_noise_across_ensemble=share,
+        ),
+        ocean_builder=builder(),
+        atmosphere_builder=builder(),
+        ocean_in_names=["sst", "mask_0"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=n_samples,
+    )
+    ocean_noise = _record_noise(train_stepper.ocean.modules)
+    atmos_noise = _record_noise(train_stepper.atmosphere.modules)
+    if train:
+        train_stepper.set_train()
+    else:
+        train_stepper.set_eval()
+    torch.manual_seed(0)
+    train_stepper.train_on_batch(coupled_data.data, NullOptimization())
+    assert len(ocean_noise) > 0 and len(atmos_noise) > 0
+    for noise in ocean_noise + atmos_noise:
+        assert noise.shape[0] == n_samples * n_ensemble
+    return ocean_noise, atmos_noise, train_stepper
+
+
+def _copies_equal(noise: torch.Tensor) -> bool:
+    """Whether the two interleaved ensemble copies of each sample match."""
+    return torch.equal(noise[0::2], noise[1::2])
+
+
+def test_share_ocean_noise_across_ensemble():
+    ocean_noise, atmos_noise, train_stepper = _train_noise(share=True)
+    for noise in ocean_noise:
+        assert _copies_equal(noise)
+        assert not torch.equal(noise[0], noise[2])  # differs across samples
+    for noise in atmos_noise:
+        assert not _copies_equal(noise)
+    # reset after the batch
+    for module in train_stepper.ocean.modules.modules():
+        if isinstance(module, NoiseConditionedModel):
+            assert module.noise_group_size == 1
+
+
+@pytest.mark.parametrize("share, train", [(False, True), (True, False)])
+def test_ocean_noise_independent_when_not_shared(share: bool, train: bool):
+    ocean_noise, atmos_noise, _ = _train_noise(share=share, train=train)
+    for noise in ocean_noise + atmos_noise:
+        assert not _copies_equal(noise)
+
+
+def test_share_ocean_noise_off_is_unchanged():
+    ocean_off, atmos_off, _ = _train_noise(share=False)
+    ocean_eval, atmos_eval, _ = _train_noise(share=True, train=False)
+    assert len(ocean_off + atmos_off) == len(ocean_eval + atmos_eval)
+    for a, b in zip(ocean_off + atmos_off, ocean_eval + atmos_eval):
+        torch.testing.assert_close(a, b, rtol=0, atol=0)

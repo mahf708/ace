@@ -8,6 +8,7 @@ from fme.ace.registry.stochastic_sfno import (
     NoiseConditionedSFNO,
     NoiseConditionedSFNOBuilder,
     isotropic_noise,
+    set_noise_group_size,
     set_noise_scale,
 )
 from fme.core.device import get_device
@@ -131,3 +132,38 @@ def test_set_noise_scale_updates_nested_models():
 def test_builder_rejects_negative_noise_scale():
     with pytest.raises(ValueError, match="noise_scale"):
         NoiseConditionedSFNOBuilder(noise_scale=-1.0)
+
+
+def _group_noise(group_size: int | None, isotropic: bool, batch: int = 6):
+    mock_sfno = unittest.mock.MagicMock()
+    img_shape = (8, 16)
+    kwargs = {}
+    if isotropic:
+        isht = InverseRealSHT(*img_shape, grid="legendre-gauss")
+        kwargs = dict(inverse_sht=isht, lmax=isht.lmax, mmax=isht.mmax)
+    model = NoiseConditionedSFNO(
+        conditional_model=mock_sfno, img_shape=img_shape, embed_dim_noise=4, **kwargs
+    )
+    if group_size is not None:
+        set_noise_group_size(model, group_size)
+    torch.manual_seed(0)
+    model(torch.randn(batch, 3, *img_shape))
+    args, _ = mock_sfno.call_args
+    return args[1].noise
+
+
+@pytest.mark.parametrize("isotropic", [False, True])
+def test_noise_group_size_shares_noise_within_groups(isotropic: bool):
+    default = _group_noise(None, isotropic)
+    torch.testing.assert_close(_group_noise(1, isotropic), default, rtol=0, atol=0)
+    noise = _group_noise(2, isotropic)
+    assert noise.shape == default.shape
+    for i in range(0, 6, 2):  # interleaved layout: (s0, s0, s1, s1, s2, s2)
+        torch.testing.assert_close(noise[i], noise[i + 1], rtol=0, atol=0)
+    assert not torch.equal(noise[0], noise[2])
+    assert not torch.equal(noise[2], noise[4])
+
+
+def test_noise_group_size_requires_divisible_batch():
+    with pytest.raises(ValueError, match="noise_group_size"):
+        _group_noise(4, isotropic=False, batch=6)

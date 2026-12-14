@@ -15,6 +15,7 @@ from torch import nn
 
 import fme
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
+from fme.ace.registry.stochastic_sfno import set_noise_group_size
 from fme.ace.requirements import DataRequirements
 from fme.ace.stepper import (
     Stepper,
@@ -2088,6 +2089,13 @@ class CoupledTrainStepperConfig:
             drawn independently. Default False keeps the existing behavior,
             where both samplers share the same seed and (with equal outcome
             counts) their draws are perfectly rank-correlated.
+        share_ocean_noise_across_ensemble: If True, during training with
+            ``n_ensemble > 1`` every noise-conditioned ocean module draws one
+            noise sample per original batch sample and reuses it for all of
+            that sample's ensemble copies ("common random numbers"), so the
+            ocean contributes no between-member spread; the atmosphere keeps
+            independent noise per copy. Not applied in eval mode (validation,
+            inference). Default False.
     """
 
     n_coupled_steps: int
@@ -2096,6 +2104,7 @@ class CoupledTrainStepperConfig:
     n_ensemble: int = -1  # sentinel value to avoid None typing of attribute
     optimize_single_component_per_batch: bool = False
     decorrelate_n_steps_samplers: bool = False
+    share_ocean_noise_across_ensemble: bool = False
     parameter_init: CoupledParameterInitConfig = dataclasses.field(
         default_factory=lambda: CoupledParameterInitConfig()
     )
@@ -2317,6 +2326,7 @@ class CoupledTrainStepper(
         self._stepper = stepper
         self._config = config
         self._loss = self._config._build_loss(stepper, config.n_coupled_steps)
+        self._is_training = True
 
     @property
     def ocean(self) -> Stepper:
@@ -2364,10 +2374,35 @@ class CoupledTrainStepper(
     def set_train(self):
         self._stepper.set_train()
         self._loss.set_train()
+        self._is_training = True
 
     def set_eval(self):
         self._stepper.set_eval()
         self._loss.set_eval()
+        self._is_training = False
+
+    @contextlib.contextmanager
+    def _ocean_noise_context(self, n_ensemble: int):
+        """Share ocean noise across ensemble copies when configured (training
+        only); otherwise a no-op.
+        """
+        if not (
+            self._config.share_ocean_noise_across_ensemble
+            and self._is_training
+            and n_ensemble > 1
+        ):
+            yield
+            return
+        n_updated = set_noise_group_size(self.ocean.modules, n_ensemble)
+        if n_updated == 0:
+            logging.warning(
+                "share_ocean_noise_across_ensemble is set but the ocean has no "
+                "noise-conditioned modules; it has no effect."
+            )
+        try:
+            yield
+        finally:
+            set_noise_group_size(self.ocean.modules, 1)
 
     def set_epoch(self, epoch: int) -> None:
         self._stepper.set_epoch(epoch)
@@ -2537,7 +2572,10 @@ class CoupledTrainStepper(
         # in the required order.
         self._loss.sample_from_rng()
         optimization.set_mode(self.modules)
-        with optimization.autocast():
+        with (
+            optimization.autocast(),
+            self._ocean_noise_context(self._config.n_ensemble),
+        ):
             output_list = self._accumulate_loss(
                 data,
                 ocean_forward_data,
