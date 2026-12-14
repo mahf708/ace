@@ -667,3 +667,4 @@
   - Paired per member: +0.185 ± 0.065 K (t = 2.9), higher in 6 of 8 members.
   - It restores negative skew (−0.21 vs −0.03) but also rc3's biennial tendency (acf12 −0.46 vs −0.34; >4 yr share 0.10 vs 0.12).
   - Promotion by the rule (beats a3e6-orc3 on ENSO; (iii) PASS at e2: damping 1.85, L6 .067; ERF 1.46): queued the full tier-2 (55-ens-abD2e2-orc3-tier2, the 20 runs missing for 1950/2040/0201) and the S2D A set (55-s2d-abD2e2-orc3, 78 starts). It becomes the candidate only if the tier-2 criteria hold; codex review requested. abS2e2 40-yr is still running.
+- 12-14 03:39 Queued 55-ens-abD2e4-orc3-1990 (40-yr check at bD2's final epoch, no selection) to measure the optimism from picking e2 on a noisy screen.
