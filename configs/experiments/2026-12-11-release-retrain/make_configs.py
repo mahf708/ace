@@ -200,6 +200,9 @@ def main():
     for s in OCN_SEEDS:
         made[f"ocn-oldsamp-s{s}"] = (ocn(s, ramp=False, name=f"ocn-oldsamp-s{s}", epochs=50, two_members=True),
                                      "configs/ocn-prod-stoch-2m-s1.yaml")
+    for s in OCN_SEEDS:  # 3-member cell with the sampler bug (user 12-13 19:20): noramp on 0101+0201+0301c, code 02defb62b
+        made[f"ocn-oldsamp3m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-oldsamp3m-s{s}", epochs=50),
+                                       "configs/ocn-prod-stoch-2m-s1.yaml")
     for s in OCN_SEEDS:
         made[f"ocn-2m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-2m-s{s}", epochs=50, two_members=True),
                                 "configs/ocn-prod-stoch-2m-s1.yaml")
