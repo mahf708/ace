@@ -1,4 +1,4 @@
-# CFT arm B: per-epoch evaluation (cft/eval_epoch.py score, 2026-12-14 06:21)
+# CFT arm B: per-epoch evaluation (cft/eval_epoch.py score, 2026-12-14 07:39)
 
 Atmospheres extracted from the EMA checkpoints of runs/cpl-cft-B-a3e6-{De50,Se50}-s{100,200} (tokens bD1/bS1 = De50/Se50 seed 100, bD2/bS2 = seed 200); coupled = with orc3 (Se50).
 
@@ -23,8 +23,8 @@ E3SM targets, 1990-99 (6 members): Nino3.4 SD 1.16-1.51 (median 1.35); noise_eqp
 | bS2 (B-a3e6-Se50-s200) e2 | 2.22 | 0.068 [0.068, n3] | FAIL | 1.51 | 2.14 | 0.993 (6) | 0.003 | 0 | 1.17 | 0.82 | 3.71 / 4.08 | -0.52 / 1.43 | -0.019 | keep |
 | cS1 (C-a3e6-Se50-s100) e2 | 1.98 | 0.070 [0.071, n3] | PASS | 1.44 | 2.13 | 0.991 (6) | 0.013 | 0 | 1.04 | 0.73 | 3.72 / 3.93 | 0.50 / 0.92 | 0.019 | KILL: Nino SD 1.04 < parent 1.06 |
 | cS1 (C-a3e6-Se50-s100) e2, OWN ocean | 1.98 | 0.070 [0.071, n3] | PASS | 1.44 | 2.13 | 0.986 (6) | 0.008 | 0 | 1.00 | 0.68 | 3.48 / 3.93 | 1.09 / 0.92 | - | KILL: Nino SD 1.00 < parent 1.06 |
-| cS2 (C-a3e6-Se50-s200) e2 | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |
-| cS2 (C-a3e6-Se50-s200) e2, OWN ocean | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |
+| cS2 (C-a3e6-Se50-s200) e2 | 2.13 | 0.067 [0.068, n3] | PASS | - | - | 0.993 (6) | 0.019 | 0 | 1.17 | 0.81 | 3.69 / 4.02 | 0.95 / 1.27 | 0.031 | keep |
+| cS2 (C-a3e6-Se50-s200) e2, OWN ocean | 2.13 | 0.067 [0.068, n3] | PASS | - | - | 0.971 (6) | 0.009 | 0 | 1.08 | 0.76 | 3.54 / 4.02 | -0.23 / 1.27 | - | keep |
 | bS1 (B-a3e6-Se50-s100) e3 | 1.96 | 0.074 [0.075, n3] | PASS | 1.39 | 2.13 | 0.980 (6) | 0.001 | 0 | 0.98 | 0.68 | 3.64 / 4.44 | 1.55 / 1.35 | 0.039 | KILL: Nino SD 0.98 < parent 1.06 |
 | bD2 (B-a3e6-De50-s200) e3 | 2.01 | 0.071 [0.072, n3] | PASS | 1.41 | 2.11 | 0.975 (6) | 0.006 | 0 | 0.96 | 0.65 | 3.33 / 4.60 | 1.69 / 1.36 | 0.004 | KILL: Nino SD 0.96 < parent 1.06 |
 | bS2 (B-a3e6-Se50-s200) e3 | 2.15 | 0.072 [0.072, n3] | PASS | 1.54 | 2.12 | 0.989 (6) | 0.010 | 0 | 1.18 | 0.82 | 3.74 / 4.63 | 1.73 / 1.41 | -0.034 | keep |
@@ -40,8 +40,8 @@ Arm C (X8 cS1 = C-a3e6-Se50-s100, X8b cS2 = s200: the ocean trains too) vs bS1/b
 - cS2 (C-a3e6-Se50-s200) e1, OWN ocean: RMSE 0.963 vs 0.994, Nino SD 1.10 vs 1.01, noise cpl 3.37 vs 3.48, a_sw cpl 1.49 vs 0.55, coll 0, ice 0.018
 - cS1 (C-a3e6-Se50-s100) e2: RMSE 0.991 vs 0.976, Nino SD 1.04 vs 0.97, noise cpl 3.72 vs 3.51, a_sw cpl 0.50 vs 0.90, coll 0, ice 0.013
 - cS1 (C-a3e6-Se50-s100) e2, OWN ocean: RMSE 0.986 vs 0.976, Nino SD 1.00 vs 0.97, noise cpl 3.48 vs 3.51, a_sw cpl 1.09 vs 0.90, coll 0, ice 0.008
-- cS2 (C-a3e6-Se50-s200) e2: RMSE - vs 0.993, Nino SD - vs 1.17, noise cpl - vs 3.71, a_sw cpl - vs -0.52, coll -, ice -
-- cS2 (C-a3e6-Se50-s200) e2, OWN ocean: RMSE - vs 0.993, Nino SD - vs 1.17, noise cpl - vs 3.71, a_sw cpl - vs -0.52, coll -, ice -
+- cS2 (C-a3e6-Se50-s200) e2: RMSE 0.993 vs 0.993, Nino SD 1.17 vs 1.17, noise cpl 3.69 vs 3.71, a_sw cpl 0.95 vs -0.52, coll 0, ice 0.019
+- cS2 (C-a3e6-Se50-s200) e2, OWN ocean: RMSE 0.971 vs 0.993, Nino SD 1.08 vs 1.17, noise cpl 3.54 vs 3.71, a_sw cpl -0.23 vs -0.52, coll 0, ice 0.009
 
 Kill rule (synthesis, agy): (iii) fails at e1 and e2, any collapse, coupled RMSE worse than the parent by > 0.05, or Nino3.4 SD below the parent. 'pending' = results incomplete. Report only: runs are stopped by the user / check-in, not by this script.
 Noise caveat: the per-seed Nino3.4 SD ratio of a 10-yr screen spreads by ~0.2 (e1: a3e6-orc3 0.47-0.80, abS1e1 0.49-1.08), so the SD of a 6-seed median is uncertain by ~0.05-0.08; an 'SD < parent' trigger by < 0.08 is within noise and should be confirmed at the next epoch before stopping a run.
