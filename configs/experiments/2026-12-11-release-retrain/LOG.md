@@ -486,3 +486,14 @@
   - Most members have 0–700 m OHU ratios of 2–3.5 at 10 yr.
   - The 10-yr screen does not separate e50 from e75. The epoch choice waits for the 55-ens-arc3-o*e75 tier-2 ensembles, which are running.
 - 12-13 ~20:00 user: stop the bug-era arms. Cancelled ocn-oldsamp-s1..3 and ocn-oldsamp3m-s1..3, task files moved to pool/tasks-retired/*.stopped-20261213, run dirs deleted. Configs stay in git for the record. ocn-2m-s* (the true Se50 recipe rerun) continue.
+- 12-13 ~20:15 **user priorities: ENSO first ("much more importantly"), OHU second.** Declined an rc3 no-ramp ensemble.
+  - ENSO state, from the tier-2 Nino3.4 SD ratio vs E3SM (0201/1950/1990/2040):
+    - rc3: 0.97/0.98/0.76/0.93.
+    - Non-CFT atm + Se50: a3e6 0.78/0.84/0.61/0.81; a3e8 and a2e8 are similar.
+    - rc3 atm + new oceans: 0.66–0.79 at 1990, 0.88–1.03 elsewhere.
+    - Spectral peak is 2.4–3.1 yr in every system vs E3SM 3.5/2.4/5.6/3.3.
+  - Reading:
+    - The CFT atmosphere carries most of rc3's ENSO amplitude.
+    - The period is too short in all systems, including rc3.
+    - The ocean forced by E3SM fluxes keeps E3SM's ENSO (O LOG:2738), so the deficit is in the coupled feedback.
+  - CPU diagnosis subagent started → notes/review/2026-12-13-enso/ (Bjerknes, heat-flux/SW damping, recharge; rc3 vs a3e6 vs E3SM; levers).
