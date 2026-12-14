@@ -497,3 +497,8 @@
     - The period is too short in all systems, including rc3.
     - The ocean forced by E3SM fluxes keeps E3SM's ENSO (O LOG:2738), so the deficit is in the coupled feedback.
   - CPU diagnosis subagent started → notes/review/2026-12-13-enso/ (Bjerknes, heat-flux/SW damping, recharge; rc3 vs a3e6 vs E3SM; levers).
+- 12-13 ~20:35 user: start fine-tuning the new atm and ocean together soon, recreate the old campaign's diagnostics (dashboard and manuscript), fill idle nodes, get things ready. Three agents started:
+  - (1) ENSO feedbacks → notes/review/2026-12-13-enso/.
+  - (2) Inventory and port plan for the old diagnostics → notes/DIAG-PORT-PLAN.md.
+  - (3) Port the old CFT generator → cft/make_cft_configs.py, with arm B (B4 recipe, atm vs frozen ocean) and arm C (C2 joint recipe plus guards), and 1-node smokes (tasks 58-cft-smoke-*).
+  - Old-campaign context for CFT: C2 (joint, aimed at variability) gave OHU 1.16–1.58 and failed (i)/(ii). B4 (atm-only vs frozen deterministic D) gave rc3's ENSO amplitude. The ~3-yr ENSO period (E3SM 5.6) survived every fine-tune (O notes/FINETUNE-REPORT-20261127.md).
