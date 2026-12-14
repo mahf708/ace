@@ -562,3 +562,13 @@
   - 4 epochs: B ≈ 5 h (20 node-h), C ≈ 6 h (24 node-h).
 - Production seeds should be widely spaced (100, 200, 300), because the sampler uses seed+epoch.
 - Smoke run dirs (110 GB) deleted. Configs, logs, gradnorms and metrics are kept in logs/cft-smoke/ (gitignored).
+- 12-13 20:26 **CFT arm B launched** (synthesis notes/review/2026-12-13-cft-plan/SYNTHESIS.md; smokes passed per the CFT agent's 20:23 entry):
+  - Tasks 34–37 `cpl-cft-B-a3e6-{De50,Se50}-s{100,200}`: atm a3e6 trains against the frozen De50 (B4's own ocean, from CFS) or the frozen Se50.
+  - Recipe: B4's, 4 epochs, 4 nodes each, all on pool 63099749. About 72 min/epoch, so roughly 5 h and 20 node-h per run.
+  - Configs differ only in seed, ocean and ocean loss.
+  - Per-epoch evaluation:
+    - extract the atm EMA (cft/make_cft_configs.py eval mode / create_decoupled_checkpoint);
+    - A1 gates, CO2 core, 6-seed coupled screens with Se50 plus the ENSO analysis (residual wind noise, SW feedback, Niño SD vs member spread), mini-S2D;
+    - kill and promotion rules as in the synthesis.
+  - Note: eval/common.py coupled configs cannot use De50 directly (noise_scale is rejected for a deterministic ocean). Deploy with Se50.
+  - Joint C: blocked. Per-component LR needs about 50 LOC in fme. The atm and ocean window samplers share a seed, so their window lengths are fully correlated (7 of 16 pairs occur). L2-SP is ignored in coupled training.
