@@ -118,7 +118,9 @@ def refs():
     p = f"{REF}/pi_nino34.npz"
     if os.path.exists(p):
         z = np.load(p)
-        s = z["nino34"]
+        s = z["nino34"].astype(float)
+        bad = ~np.isfinite(s)  # 5 months whose daily MPAS records are all fill in the CFS run: interpolated
+        s[bad] = np.interp(np.flatnonzero(bad), np.flatnonzero(~bad), s[~bad])
         out["piControl"] = [anom(s[i:i + 480]) for i in range(0, len(s) - 479, 480)]
     return out
 

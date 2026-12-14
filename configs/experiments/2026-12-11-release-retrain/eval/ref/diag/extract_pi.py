@@ -24,7 +24,8 @@ def one(path):
     ym = os.path.basename(path).split(".")[-3]
     with nc.Dataset(path) as d:
         lat, lon = d["lat"][:], d["lon"][:]
-        x = np.ma.filled(d["sst"][:].astype(np.float64), np.nan).mean(0)
+        with np.errstate(all="ignore"):
+            x = np.nanmean(np.ma.filled(d["sst"][:].astype(np.float64), np.nan), 0)  # some daily records are fill
     w = np.cos(np.deg2rad(lat))[:, None] * np.ones(len(lon))
     ok = np.isfinite(x)
     g = np.nansum(x * w) / (w * ok).sum()

@@ -270,7 +270,8 @@ def build(out):
   0101, 0201 and 0301, with the release configuration (correctors, sea-ice ramp); then coupled and judged against rc3
   with the same gates. Updated <b>{now}</b> (hourly). Branch <code>e3sm/exps/final-hist-v2026.10.0</code>,
   campaign <code>configs/experiments/2026-12-11-release-retrain</code>. Previous campaign:
-  <a href="../hist-v2026.10/">hist-v2026.10</a>.</div>
+  <a href="../hist-v2026.10/">hist-v2026.10</a>. Diagnostics: <a href="enso.html">ENSO</a>,
+  <a href="budget.html">energy budget and ocean heat</a>.</div>
   <div class="tiles">{tiles_html}</div>
 </header>
 <main>
@@ -353,6 +354,11 @@ for (const [div, ok, f, lab] of tk) {{
     tmp = tempfile.mkdtemp(dir=out, prefix=".build-")
     open(os.path.join(tmp, "index.html"), "w").write(page)
     json.dump(data, open(os.path.join(tmp, "data.json"), "w"), default=str)
+    try:  # static diagnostics pages (tools/diag_pages.py; eval/diag/out)
+        import diag_pages
+        diag_pages.write(tmp)
+    except Exception as e:  # noqa: BLE001  (never block the main dashboard)
+        print(f"diag pages skipped: {e!r}")
     if os.path.exists(os.path.join(OLD_WEB, "common.css")):
         shutil.copy(os.path.join(OLD_WEB, "common.css"), os.path.join(tmp, "common.css"))
     for sub, pat in (("co2", "co2-*.md"), ("s2d", "s2d-*.md")):

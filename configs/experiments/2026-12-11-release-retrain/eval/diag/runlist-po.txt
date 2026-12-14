@@ -1,0 +1,48 @@
+# Paper-output (-po) and piControl runs for the ENSO feedback agent (notes/review/2026-12-13-enso; DIAG-PORT-PLAN open point 5).
+# Same format as notes/review/2026-12-13-enso/runlist.txt: one eval/runs/<name> per line. -po = same seeds as the criteria
+# runs; bit-identical trajectories (smoke 12-13), monthly paper set incl. ssh, T_0..18, FSNS/FLDS/FLUS/SHFLX. pi-* = take-2 piControl,
+# paper3d. Use a run only once it has DONE (56-diag-po-* queued 12-13 ~19:56, ETA ~23:15; 56-diag-pi-* auto-queued after the HPSS restore).
+ens-a3e6-orc3-1950-po-m1
+ens-a3e6-orc3-1950-po-m2
+ens-a3e6-orc3-1950-po-m3
+ens-a3e6-orc3-1950-po-m4
+ens-a3e6-orc3-1950-po-m5
+ens-a3e6-orc3-1950-po-m6
+ens-a3e6-orc3-1950-po-m7
+ens-a3e6-orc3-1950-po-m8
+ens-a3e6-orc3-1990-po-m1
+ens-a3e6-orc3-1990-po-m2
+ens-a3e6-orc3-1990-po-m3
+ens-a3e6-orc3-1990-po-m4
+ens-a3e6-orc3-1990-po-m5
+ens-a3e6-orc3-1990-po-m6
+ens-a3e6-orc3-1990-po-m7
+ens-a3e6-orc3-1990-po-m8
+ens-rc3-1950-po-m1
+ens-rc3-1950-po-m2
+ens-rc3-1950-po-m3
+ens-rc3-1950-po-m4
+ens-rc3-1950-po-m5
+ens-rc3-1950-po-m6
+ens-rc3-1950-po-m7
+ens-rc3-1950-po-m8
+ens-rc3-1990-po-m1
+ens-rc3-1990-po-m2
+ens-rc3-1990-po-m3
+ens-rc3-1990-po-m4
+ens-rc3-1990-po-m5
+ens-rc3-1990-po-m6
+ens-rc3-1990-po-m7
+ens-rc3-1990-po-m8
+pi-a3e6-orc3-m1
+pi-a3e6-orc3-m2
+pi-a3e6-orc3-m3
+pi-a3e6-orc3-m4
+pi-a3e6-orc3-m5
+pi-a3e6-orc3-m6
+pi-rc3-m1
+pi-rc3-m2
+pi-rc3-m3
+pi-rc3-m4
+pi-rc3-m5
+pi-rc3-m6
