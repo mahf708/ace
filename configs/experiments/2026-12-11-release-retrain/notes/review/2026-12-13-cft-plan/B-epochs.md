@@ -19,3 +19,4 @@ E3SM targets, 1990-99 (6 members): Nino3.4 SD 1.16-1.51 (median 1.35); noise_eqp
 | bS2 (B-a3e6-Se50-s200) e2 | - | - [-, n0] | - | - | - | - (0) | - | - | - | - | - / - | - / - | - | pending |
 
 Kill rule (synthesis, agy): (iii) fails at e1 and e2, any collapse, coupled RMSE worse than the parent by > 0.05, or Nino3.4 SD below the parent. 'pending' = results incomplete. Report only: runs are stopped by the user / check-in, not by this script.
+Noise caveat: the per-seed Nino3.4 SD ratio of a 10-yr screen spreads by ~0.2 (e1: a3e6-orc3 0.47-0.80, abS1e1 0.49-1.08), so the SD of a 6-seed median is uncertain by ~0.05-0.08; an 'SD < parent' trigger by < 0.08 is within noise and should be confirmed at the next epoch before stopping a run.
