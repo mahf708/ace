@@ -30,8 +30,8 @@ def sample_from_rng(self):
             _windows[realm] = sch._n_steps
 
 
-def build(self, modules, max_epochs):
-    opt = _build(self, modules, max_epochs)
+def build(self, modules, max_epochs, *args, **kwargs):
+    opt = _build(self, modules, max_epochs, *args, **kwargs)
     opt._gn_modules = list(modules)
     return opt
 
