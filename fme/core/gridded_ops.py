@@ -325,6 +325,11 @@ class LatLonOperations(GriddedOperations):
     def zonal_mean(self) -> Callable[[torch.Tensor], torch.Tensor]:
         return Distributed.get_instance().zonal_mean
 
+    @property
+    def global_area_weights(self) -> torch.Tensor:
+        """The ``(H, W)`` area weights of the full (global) grid, on CPU."""
+        return self._cpu_area_global
+
     def _get_area_weights(
         self,
         data: torch.Tensor,
