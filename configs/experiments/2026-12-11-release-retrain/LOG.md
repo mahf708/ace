@@ -463,3 +463,19 @@
 - This gives an ocean 2×2: sampler (bug/fixed) × members (2/3). ocn-noramp-s* is the fixed/3 cell, and the 2/bug cell (oldsamp) should reproduce Se50.
 - Cost: oceans about 6 × 30 node-h = 180; atm about 2 × 47 h × 4 nodes = 380 (the e6 checkpoints arrive around 28 h).
 - Evaluation: tier-2 ensembles at e50 (oceans with the rc3 atm) and A1/CO2/coupled gates at e6 and e10 for atm-2m, against the 3-member seeds.
+
+## 2026-12-13 ~19:35 — CORRECTION: Se50 did NOT train with the sampler bug (codex review, verified)
+
+- Codex review: notes/review/2026-12-13-ocean-diff/{PROMPT,codex}.md. I verified its main claim.
+  - O notes/provenance/B4e3+Se50.yaml:85 gives Se50's `src/COMMIT` as e303746b3 (the sampler fix), and steps.log agrees.
+  - The `02defb62b` in the checkpoint is a recorded known gap (ibid. known_gaps). training_history stores the main checkout's HEAD, not the frozen src.
+  - Our runs show the same mismatch: noramp-s1 ran 5b0e6cb87, whose `fme` tree is identical (2ec990835) to that of 0e7c12fab.
+- So the 18:40 sampler-bug hypothesis is wrong. Se50 = fixed sampler + 0101/0201 only + no training ramp + torch 2.10. **ocn-2m-s* (current code) is the true Se50 rerun**: same data and seed scheme; the code differs only in opt-in or unused features (codex §2).
+- ocn-oldsamp(-3m) now test a counterfactual (would the bug's batch-2 noise help?), not Se50's recipe. Codex recommends deprioritising them. The user asked for the 3-member bug cell (oldsamp3m, tasks 50–52, started 19:20 on 02defb62b) to complete the 2×2. I'm asking the user whether to keep or stop the six bug-era runs.
+- Other codex points to act on:
+  - All six retrains store too much heat below 2000 m at the 1990 start: 0.08–0.22 W m-2 vs rc3 0.04 (E3SM ≈ 0).
+  - o2e50's OHU of 1.21 hides compensating errors (0.255 vs rc3 0.437 above 700 m).
+  - Seeds use seed+epoch for the sampler, so adjacent training seeds reuse 49 of 50 epoch sequences. Use widely spaced seeds in future arms.
+  - The val loss correction: noramp-s1 at e50 is 0.12253, not 0.1216 (that figure is e52).
+  - eval/common.py's system parser cannot resolve the ocn-2m / oldsamp / atm-2m names yet. Extend it before e50.
+- Old campaign context: its E73 stochastic 3-member ocean (old scratch 0301) gave OHU 1.20 with E66S01 e9 (O LOG:2759), so a third member is not bad per se.
