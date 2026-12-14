@@ -12,7 +12,7 @@ the rc3 ocean (Se50). Candidate column is filled when a CFT/X-experiment winner 
 
 | claim | manuscript (old rc3 or release lineage) | N metric | rc3 (N) | a3e6-orc3 | better? |
 |---|---|---|---|---|---|
-| C11/C12 historical warming too weak | ENS25 T2m 1950-2014 0.122 vs 0.145-0.155 K/dec | tier-2 T2m trend bias, ens mean - own target (K/dec) by window | 1950-69 +0.060, 1970-89 -0.043, 1990-2009 -0.090 (1990 start) / -0.035 (0201), 2010-29 +0.069, 2040-59 -0.104 | +0.063, -0.034, -0.069 / -0.026, +0.042, -0.098 | yes, smaller bias in 6 of 7 windows (score 1.11 vs 1.60) |
+| C11/C12 historical warming too weak | ENS25 T2m 1950-2014 0.122 vs 0.145-0.155 K/dec | tier-2 **SST** trend bias (eval/metrics.py `sst_p`; the manuscript claim is T2m), ens mean - own target (K/dec) by window. T2m 1990-2009, recomputed by codex 12-14: rc3 -0.141, a3e6 -0.123 | 1950-69 +0.060, 1970-89 -0.043, 1990-2009 -0.090 (1990 start) / -0.035 (0201), 2010-29 +0.069, 2040-59 -0.104 | +0.063, -0.034, -0.069 / -0.026, +0.042, -0.098 | yes, smaller bias in 6 of 7 windows (score 1.11 vs 1.60) |
 | C13 excess deep heat uptake | 1970-2014 full 0.41-0.43 vs 0.36 W m-2; upper 2000 m matched | tier-2 OHU W m-2 by band, 1990 start (E3SM) | 0-700 0.44 (0.39); 700-2000 0.12 (0.10); >2000 0.04 (0.00); ratio 1.21 | 0.41; 0.11; 0.02; ratio 1.10 | yes (smaller); R2 1970-2014 pending (57-diag-roll) |
 | C14 Sept ice loss delayed | 1979-2014 -0.24 vs -0.92..-0.96 Mkm2/dec | R2 runs (pending) | pending | pending | - |
 | C03 spurious ice (ramp) | 7/8 -> 0/8 with ramp | tier-2 spurious-ice members > 0.1 Mkm2 (max) | 1/28 (0.129) | 0/28 (0.030) | yes |
