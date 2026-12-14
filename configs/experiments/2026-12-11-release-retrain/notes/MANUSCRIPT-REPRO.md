@@ -18,11 +18,13 @@ the rc3 ocean (Se50). Candidate column is filled when a CFT/X-experiment winner 
 | C03 spurious ice (ramp) | 7/8 -> 0/8 with ramp | tier-2 spurious-ice members > 0.1 Mkm2 (max) | 1/28 (0.129) | 0/28 (0.030) | yes |
 | C16 ENSO amplitude OK, too biennial | amplitude within 6 %; 2-3 yr share 0.67 vs 0.52-0.55 | Niño3.4 SD ratio / spectral peak (E3SM) | 0.76 / 2.7 yr (5.6) | 0.61 / 2.9 yr (5.6) | **no: amplitude lower** (vs cross-member median: rc3 0.95, a3e6 0.77-0.81; notes/review/2026-12-13-enso) |
 | C17 ENSO relationships | Bjerknes, thermocline, recharge within sampled range | notes/review/2026-12-13-enso feedbacks | Bjerknes OK, heat-flux damping ~25 % too strong | same pattern, weaker wind noise | partial (thermocline/WWV after 56-diag-po) |
-| C10 Pinatubo / volcanic | (fig:forcing c) | tier-2 Pinatubo FSUTOA anomaly (E3SM) | +0.05 (+1.05) | +0.15 (+1.05) | both fail; no volcanic pathway in either |
+| (fig:forcing c) Pinatubo / volcanic | (fig:forcing c) | tier-2 Pinatubo FSUTOA anomaly (E3SM) | +0.05 (+1.05) | +0.15 (+1.05) | both fail; no volcanic pathway in either |
 | C24 4xCO2 forcing too large | 13.45 vs 6.5-9.0 W m-2 | co2.py ERF x4 (E3SM 6.30) | 13.98 | 17.65 | **no: worse** |
 | C20 CO2 forcing ratio | 0.87 and 1.08 | co2.py ERF x1.25 (E3SM 1.84) | 1.32 | 1.44 | slightly closer |
 | C26 S2D Niño3.4 skill May/Nov L4-9 | 0.749 / 0.774 (no-ramp B4e3+Se50) | score_s2d.py in-sample ACC vs HadISST | 0.729 / 0.786 | 0.748 / 0.773 | May +0.018 [-0.034, +0.069], Nov -0.013: tie |
 | C28 year-2 skill | ~0.38/0.42 mean-monthly | L13-24 ACC | 0.285 / 0.414 | 0.311 / 0.374 | tie |
+| C10 global budget 1985-2014 | ASR 239.47 vs 239.27; net TOA 0.43 vs 0.35; P 3.00 vs 2.99 | eval/diag/out/budget/summary.md (E3SM 0101; LE25 net TOA 0.323 [0.262, 0.392]) | net TOA 0.392; ASR 239.43 (239.23); P 2.996 | net TOA 0.255; ASR 239.82; P 2.998 | net TOA: a3e6 closer to 0101 (0.294) and inside LE; ASR +0.6 W m-2 high |
+| C16 ENSO vs LE (40-yr chunks) | - | eval/diag/out/enso/e1.md, 1950/1990/0201 starts, member median SD (LE 1.20 [0.87, 1.52]; piControl 1.17) | 1.15 / 1.17 / 1.21 | 0.98 / 0.95 / 0.98 | rc3 at the LE median; a3e6 ~20 % low but inside the LE range |
 | C15 annual variability deficit | GMST 0.78-0.85 of E3SM | ENS-based (pending -po runs, C8 port) | pending | pending | - |
 | C18 trend spread too narrow | SD ratio 0.53-0.61 | needs R1 ENS25 (Phase 3) | not run | not run | - |
 

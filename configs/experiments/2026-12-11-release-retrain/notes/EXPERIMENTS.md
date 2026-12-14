@@ -12,7 +12,7 @@ Rules:
 | id | parent | the one change | generator / config | cost | status | result |
 |---|---|---|---|---|---|---|
 | X1 | rc3, a3e6-orc3 | atm noise_scale 1.2 / 1.4 at inference | `eval/make_gates.py cpl <sys>-van12/-van14 --cpl-seeds 101..106` (variants in eval/common.py) | 24 × 10 yr | **rejected** 12-13 | Niño SD does not rise (a3e6 0.70 → 0.55 → 0.38). The mean state warms (0–700 m OHU ×4–9) and collapses appear at 1.4. LOG 12-13 21:45 |
-| X2 | rc3, a3e6-orc3, a3e6-o1e50 | constant hfds offset (flux-definition fix, fit on training years) | variants fx1950/fx1990/fx2040; tasks 55-ens-*-vfx-{a,b} | 48 × 40 yr | running | rule: notes/review/2026-12-13-ohu/SYNTHESIS.md step 3 |
+| X2 | rc3, a3e6-orc3, a3e6-o1e50 | constant hfds offset (flux-definition fix, fit on training years) | variants fx1950/fx1990/fx2040; tasks 55-ens-*-vfx-{a,b} | 48 × 40 yr | **rejected** (12-13 22:40) | SYNTHESIS step-3 rule fails for every parent: 1990-start OHU ratio a3e6-orc3 1.10→1.03, rc3 1.21→1.15, o1e50 1.52→1.51, but 1990-2009 SST trend error worsens by >1 SE (a3e6-orc3 −0.069±0.009→−0.107±0.010; rc3 −0.090→−0.101; o1e50 −0.106→−0.119) and Niño3.4 SD ratio drops (0.61→0.58, 0.76→0.72). Same signature as O's offsets: the residual error is κ (step 4), not the flux definition. eval/results/score-vfx.md (rc3-vfx1950 m5/m6 not needed) |
 | X3 | a3e6 | CFT arm B: atm trains 4 epochs vs frozen **De50** (B4's own ocean), seeds 100/200 | `cft/make_cft_configs.py train B-a3e6-De50-s<seed> --recipe B --atm runs/atm-s3/training_checkpoints/ema_ckpt_0006.tar --ocn De50 --seed <seed>` | 2 × 20 node-h | running (e1 done) | per epoch: notes/review/2026-12-13-cft-plan/B-epochs.md |
 | X4 | a3e6 | CFT arm B vs frozen **Se50**, seeds 100/200 | same, `--ocn torchcmp/rc3/checkpoints/ocean.tar` | 2 × 20 node-h | running (e1 done) | same file |
 | X5 | Se50 recipe | ocean retrained on 0101+0201 only (Se50's data; current code) | `make_configs.py` → configs/ocn-2m-s{1,2,3}.yaml | 3 × 30 node-h | training (e5/50) | tier 2 with rc3 atm at e50 |
@@ -22,4 +22,4 @@ Rules:
 ## Next candidates (not started; each needs a short reason in LOG before launch)
 - **C-light** (joint fine-tune): a3e6 + ocn-2m e50; sparse ocean steps; separate ocean learning rate. Blocked on two small code changes, per-component LR and decorrelated window samplers (LOG 12-13 20:26).
 - **B on the winner pair**: if X5 gives a clean ocean, repeat X3/X4 with that ocean frozen.
-- **hfds fix inside CFT training**: only if X2 passes.
+- ~~hfds fix inside CFT training~~: dropped (X2 rejected).
