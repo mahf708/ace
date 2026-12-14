@@ -20,6 +20,7 @@ Rules:
 | X7 | Se50 recipe | old (pre-fix) sampler | configs/ocn-oldsamp*-s*.yaml | — | **stopped** 12-13 | premise wrong (Se50 used the fixed sampler). LOG 12-13 19:35 |
 
 ## Next candidates (not started; each needs a short reason in LOG before launch)
-- **C-light** (joint fine-tune): a3e6 + ocn-2m e50; sparse ocean steps; separate ocean learning rate. Blocked on two small code changes, per-component LR and decorrelated window samplers (LOG 12-13 20:26).
+- **C-light** (joint fine-tune): a3e6 + ocn-2m e50; sparse ocean steps; separate ocean learning rate (2e-6 = 0.2 × 1e-5); independent window samplers. **Unblocked** by fme 3f603d6ce (LOG 12-13 22:42). It waits only for ocn-2m e50. Generator, for the X5 seed k:
+  `cft/make_cft_configs.py train C-a3e6-o2m<k>e50-s100 --recipe C --atm runs/atm-s3/training_checkpoints/ema_ckpt_0006.tar --ocn runs/ocn-2m-s<k>/training_checkpoints/ema_ckpt_0050.tar --seed 100 --max-epochs 2 --ocn-steps 0:.8,1:.1,2:.1 --ocn-lr-mult 0.2 --decorrelate-windows`
 - **B on the winner pair**: if X5 gives a clean ocean, repeat X3/X4 with that ocean frozen.
 - ~~hfds fix inside CFT training~~: dropped (X2 rejected).
