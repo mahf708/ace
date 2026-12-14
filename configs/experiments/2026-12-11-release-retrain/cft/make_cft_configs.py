@@ -85,7 +85,10 @@ DE50 = f"{CFS_OLD}/runs/ocn-prod-det-2m-s1/training_checkpoints/ema_ckpt_0050.ta
 FROZEN = [{"frozen": {"exclude": []}}]  # exclude=[] -> every parameter frozen (requires_grad False)
 ATM_STEPS = [(1, 0.25), (4, 0.25), (21, 0.3), (41, 0.2)]  # O B2/B4/C2
 OCN_STEPS = [(0, 0.1), (1, 0.3), (2, 0.3), (4, 0.3)]  # O C2
-TRAIN = [("0101", "1940-01-06", "1990-01-01"), ("0201", "1990-01-06", "2040-01-01")]
+TRAIN = [("0101", "1940-01-06", "1990-01-01"), ("0201", "1990-01-06", "2040-01-01")]  # O B4's split (half the data)
+# --full-span (12-14, agy, user OK): both members over the base models' own 1940-2040 training span, so the CFT sees
+# the same data as the atm/ocean it fine-tunes (one epoch = 2x a half-span epoch).
+TRAIN_FULL = [("0101", "1940-01-06", "2040-01-01"), ("0201", "1940-01-06", "2040-01-01")]
 VAL = ("0101", "2045-01-06", "2045-07-01")
 SMOKE_TRAIN = [("0101", "1940-01-06", "1940-07-01"), ("0201", "1990-01-06", "1990-04-01")]
 SMOKE_VAL = ("0101", "2045-01-06", "2045-04-01")
@@ -181,7 +184,7 @@ def build(a):
         val = member_dataset(*SMOKE_VAL)
         batch, nodes, warm, epochs = 4, 1, 5, 1
     else:
-        train = [member_dataset(*t) for t in TRAIN]
+        train = [member_dataset(*t) for t in (TRAIN_FULL if a.full_span else TRAIN)]
         val = member_dataset(*VAL)
         batch, nodes, warm, epochs = 16, 4, a.warmup, a.max_epochs
     optim = {
@@ -290,6 +293,7 @@ def main(argv=None):
     t.add_argument("--ocn-lr-mult", type=float, default=1.0, help="C only: ocean lr = lr * this (e.g. 0.2 -> 2e-6)")
     t.add_argument("--decorrelate-windows", action="store_true",
                    help="C only: independent atmosphere/ocean window samplers (decorrelate_n_steps_samplers)")
+    t.add_argument("--full-span", action="store_true", help="train on 0101+0201 1940-2040 (TRAIN_FULL), not O B4's split")
     t.add_argument("--smoke", action="store_true")
     e = sub.add_parser("eval")
     e.add_argument("--atm", required=True)
