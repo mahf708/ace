@@ -430,3 +430,22 @@
     - H3 (interaction with non-CFT a3e6) is ruled out as the main cause: the failures appear with rc3's atmosphere.
   - Consequence: the release keeps rc3's ocean (Se50). Queued tier-2 arc3-o{1,2,3}e75 (55-ens-arc3-o*e75-tier2) to test whether more ocean epochs help.
   - Atm: a3e8-orc3 score 1.57 (a3e6 1.11): OHU 1.11, ice 0/28, Nino 0.65 (a3e6 0.61), trends worse (1990-2009 n=8 -0.103 vs -0.069; 2040 -0.127 vs -0.098). a2e8-orc3 score 1.79: OHU 1.29 (FAIL ii), Nino 0.65, trends -0.100/-0.092. So a3e6 is still the best atmosphere checkpoint; e8 does not recover ENSO and degrades trends.
+
+## 2026-12-13 ~18:40 — why our oceans differ from Se50: the sampler bug; ocn-oldsamp arm queued
+
+- Checkpoint diff, Se50 (torchcmp/rc3/checkpoints/ocean.tar) vs runs/ocn-noramp-s1 ema_ckpt_0050.tar:
+  - `stepper.config` is identical in all 322 leaves, normalization included.
+  - The only difference is training_history git_sha: 02defb62b (Se50, 11-01) vs 0e7c12fab (ours).
+- 02defb62b predates e303746b3 (11-07, "All data-parallel ranks therefore drew the same samples").
+  - Se50 trained on 1 node (4 ranks) with `sample_with_replacement: 6570` and batch_size 8.
+  - Every rank drew the same samples, so the effective batch was 2, with about 1/4 the distinct samples per epoch.
+  - Our runs use the fixed DataParallelReplacementSampler: a true batch of 8 and 4x the distinct data per epoch.
+  - This fits the evidence: our val loss is lower (0.1216 vs 0.1247), yet the long coupled runs are worse (OHU, ice).
+  - Hypothesis: the noisier small-batch optimisation (or the weaker per-epoch fit) acts as a regulariser that the coupled climate likes.
+- Test: arm `ocn-oldsamp-s{1,2,3}` (make_configs.py) uses the noramp config with max_epochs 50.
+  - Tasks 44/45/46 are pinned by hand to COMMIT=02defb62b (Se50's code). configs/ocn-noramp-s1.yaml validates against it (dacite strict) and imports in the campaign venv.
+  - Seed 1 is Se50's recipe and code (up to GPU nondeterminism and the newer torch).
+  - Cost: about 3 × 30 h on 1 node, roughly 90 node-h. Then tier-2 at e50 vs Se50 and onr*e50.
+- Decision: if the oldsamp seeds reproduce Se50-like OHU and ice across seeds, the bug-era recipe was the active ingredient.
+  - A clean replacement would then be the fixed sampler with an explicit small batch (e.g. batch 2 + n_samples/4), not the bug.
+  - If not, Se50 is a lucky seed, and the release keeps it on those grounds.
