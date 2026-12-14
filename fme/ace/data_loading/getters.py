@@ -6,7 +6,11 @@ import torch.utils.data
 from fme.ace.data_loading.batch_data import BatchData
 from fme.ace.data_loading.dataloader import get_data_loader
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
-from fme.core.dataset.dataset import DatasetItem, restrict_to_local_spatial_tile
+from fme.core.dataset.dataset import (
+    DatasetABC,
+    DatasetItem,
+    restrict_to_local_spatial_tile,
+)
 from fme.core.dataset.merged import MergeNoConcatDatasetConfig
 from fme.core.dataset.subset import SubsetDataset
 from fme.core.dataset.time_augment import TimeAugmentDatasetConfig

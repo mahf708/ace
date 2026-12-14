@@ -4,6 +4,7 @@ import math
 import torch
 
 from fme.core.device import get_device
+from fme.core.distributed import Distributed
 from fme.core.typing_ import TensorDict
 
 
@@ -42,7 +43,14 @@ class ForcingJitterConfig:
 def validate_forcing_jitter(
     configs: list[ForcingJitterConfig], input_only_names: set[str]
 ) -> None:
-    """Raise if a name is repeated or is not an input-only variable."""
+    """Raise if a name is repeated or is not an input-only variable, or if there
+    is spatial parallelism, under which the tiles of a sample would draw
+    different factors.
+    """
+    if len(configs) > 0:
+        Distributed.get_instance().require_no_spatial_parallelism(
+            "forcing_jitter is not supported with spatial parallelism."
+        )
     names = [c.name for c in configs]
     if len(set(names)) != len(names):
         raise ValueError(f"forcing jitter names must be unique, got {names}")
