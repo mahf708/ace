@@ -18,6 +18,7 @@ Rules:
 | X5 | Se50 recipe | ocean retrained on 0101+0201 only (Se50's data; current code) | `make_configs.py` → configs/ocn-2m-s{1,2,3}.yaml | 3 × 30 node-h | training (e5/50) | tier 2 with rc3 atm at e50 |
 | X6 | a3 recipe | atm trained on 0101+0201 only | configs/atm-2m-s{3,5}.yaml | 2 × 190 node-h | training (e0/10) | gates at e6/e10 |
 | X7 | Se50 recipe | old (pre-fix) sampler | configs/ocn-oldsamp*-s*.yaml | — | **stopped** 12-13 | premise wrong (Se50 used the fixed sampler). LOG 12-13 19:35 |
+| X8 | X4 seed 100 (a3e6 vs Se50) | **unfreeze the ocean** under the C-light guards (sparse ocean steps 0:.8/1:.1/2:.1, ocean lr ×0.2, decorrelated window samplers), 2 epochs | `cft/make_cft_configs.py train C-a3e6-Se50-s100 --recipe C --atm runs/atm-s3/training_checkpoints/ema_ckpt_0006.tar --ocn torchcmp/rc3/checkpoints/ocean.tar --seed 100 --max-epochs 2 --ocn-steps 0:.8,1:.1,2:.1 --ocn-lr-mult 0.2 --decorrelate-windows` | ~10 node-h | queued 12-13 23:00 | compare per epoch with X4-s100 (B-epochs rule + ocean-alone gates of the trained ocean) |
 
 ## Next candidates (not started; each needs a short reason in LOG before launch)
 - **C-light** (joint fine-tune): a3e6 + ocn-2m e50; sparse ocean steps; separate ocean learning rate (2e-6 = 0.2 × 1e-5); independent window samplers. **Unblocked** by fme 4cd918e6c (LOG 12-13 22:42). It waits only for ocn-2m e50. Generator, for the X5 seed k:
