@@ -25,7 +25,7 @@ HIST = "/pscratch/sd/m/mahf708/e3sm-hist-inputs/landfrac5d/landfrac5d.1990.nc"
 
 
 def main():
-    y0, y1 = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) == 3 else (500, 571)
+    y0, y1 = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) == 3 else (500, 570)  # MPAS 5-day data end 0570-12-27
     os.makedirs(OUT, exist_ok=True)
     h = xr.open_dataset(HIST, decode_times=False)
     fields = {}
