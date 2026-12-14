@@ -603,3 +603,4 @@
   - No new pool needed: 63017274/78 expire now, and the remaining 72 nodes carry the load.
   - 55-ens-arc3-o{1,2,3}e75 all 28/28 DONE. Scoring task 53-score-ens-e75 is running on 63072728.
   - Others' new tasks 70–72-s2dl-* ran on the pools (rc=0); reported only.
+- 12-13 22:30 user: keep a3e6 as the candidate (no e15). Spend the hours on fine-tuning and other improvements to the new atm/ocn combo, in easy-to-document ways. New registry notes/EXPERIMENTS.md: one change per experiment, its generator command, cost, status and a one-line result (X1–X7 so far).
