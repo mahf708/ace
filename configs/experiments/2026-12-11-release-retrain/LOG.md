@@ -572,3 +572,8 @@
     - kill and promotion rules as in the synthesis.
   - Note: eval/common.py coupled configs cannot use De50 directly (noise_scale is rejected for a deterministic ocean). Deploy with Se50.
   - Joint C: blocked. Per-component LR needs about 50 LOC in fme. The atm and ocean window samplers share a seed, so their window lengths are fully correlated (7 of 16 pairs occur). L2-SP is ignored in coupled training.
+- 12-13 20:32 CFT arm-B per-epoch eval pipeline (`cft/eval_epoch.sh [all|queue|score]`, driver cft/eval_epoch.py; idempotent, for the hourly check-in):
+  - eval/common.py: atm tokens `bD1/bS1/bD2/bS2` + `e<E>` = atmosphere extracted from runs/cpl-cft-B-a3e6-{De50,Se50}-s{100,200} EMA epoch E into runs/<run>/atm-ema<E>.tar; systems `abD1e1-orc3` etc. Existing configs regenerate byte-identically (76 checked: gates atm/cpl, co2 core, mini).
+  - queue: extracts new epochs (create_decoupled_checkpoint.py, run's frozen src, atomic), writes + commits configs, queues 54-cft-atm-gates-e<E> (alone, probes, L6 seeds 1-3), 54-cft-cpl-screen-e<E> (with orc3, seeds 101-106), 57-cft-co2core-e<E>, 59-cft-mini-s2d-e<E>. Markers in logs/cft-eval/queued/.
+  - Parent baseline: only a3e6's L6 seeds 2,3 were missing -> queued 54-cft-a3e6-l6seeds.
+  - score: runs gates.py/co2.py/score_mini.py on finished sets, the ENSO feedbacks (notes/review/2026-12-13-enso definitions; npz in notes/review/2026-12-13-cft-plan/enso-data/), writes notes/review/2026-12-13-cft-plan/B-epochs.md with the synthesis kill rule (report only). Parent row reproduces the ENSO README (SD 1.06, noise 3.53/4.13, a_sw 1.81/1.95).
