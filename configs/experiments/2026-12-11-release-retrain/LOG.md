@@ -589,3 +589,17 @@
 - 12-13 21:30 atm e10 in all 5 runs (tasks done). Queued 54-atm-gates-e10 (30), 59-co2-e10 (320: core + aimip/erf battery, 6 nodes), 59-cpl-screen-e10 (5), 59-mini-s2d-e10 (60, 8 nodes), 57-ocn-gates-e80 (3).
   - Slip: a wildcard mv also moved 4 staged, unrelated files from eval/pending-tasks into pool/tasks (30-rc3-gates, 31-rc3-ens-tier2, 56-diag-pi-{rc3,a3e6-orc3}). Moved back within a minute, unclaimed and not run.
 - 12-13 21:55 CFT B epoch 1 (EMA ckpts 21:52): extracted the 4 atmospheres (`bD1e1 bS1e1 bD2e1 bS2e1`; peak RSS 5.3 GB, 40 s each; the extracted atm loads with fme.ace load_stepper, max |dw| vs a3e6 2.5e-3). Queued 54-cft-atm-gates-e1 (40), 54-cft-cpl-screen-e1 (24: with orc3, seeds 101-106), 57-cft-co2core-e1 (208), 59-cft-mini-s2d-e1 (48); all placed. 54-cft-a3e6-l6seeds done. Note 57-cft-co2core-e1 landed on pool 63017278 (ends ~22:15); it re-queues itself.
+- 12-13 22:20 **atm e10 results and the e10 decision.**
+  - A1 (damping / L6 day1 / (iii)): a1 2.13/.125 FAIL, a2 1.87/.129 FAIL, a3 1.79/.088 FAIL (damping just below 1.8; its first fail after passing e6–e9), a4 1.18 + 2 collapse months FAIL, a5 1.87/.096 PASS.
+  - Coupled 10-yr screens with Se50: a1, a2, a3, a5 PASS (RMSE .99–1.04); a4 FAIL (10 collapse months, 1.6 Mkm2 spurious ice).
+  - Mini-S2D May Niño3.4 ACC L4–9: a1 .87, a2 .92, a3 .93, a4 .54, a5 .85.
+  - Ocean-alone gates e80: SST bias by decade +0.01/+0.02/+0.04.
+  - **Decision: extend no seed to e15** (this departs from the "a3 + ≤1 seed" default). The evidence:
+    - a3e10 now fails (iii);
+    - a3e8's tier-2 trends were worse than a3e6's (1.57 vs 1.11 score);
+    - the a3e9 CO2 ERF is below the band;
+    - a5/a4 are excluded by rule.
+  - a3e6 stays the atm candidate. CFT arm B already starts from it. Saves about 190 node-h; the user can override.
+  - No new pool needed: 63017274/78 expire now, and the remaining 72 nodes carry the load.
+  - 55-ens-arc3-o{1,2,3}e75 all 28/28 DONE. Scoring task 53-score-ens-e75 is running on 63072728.
+  - Others' new tasks 70–72-s2dl-* ran on the pools (rc=0); reported only.

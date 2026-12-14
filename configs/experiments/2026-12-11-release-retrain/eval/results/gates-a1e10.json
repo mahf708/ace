@@ -1,0 +1,24 @@
+{
+ "tag": "a1e10",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/atm-s1/training_checkpoints/ema_ckpt_0010.tar",
+ "alone": {
+  "months": 120,
+  "collapse_months": 0,
+  "min_tau_ratio": 0.8468719818981025,
+  "min_lh_bias": -3.486525267524323,
+  "last_t2m_bias": -0.05076604158907949
+ },
+ "probe": {
+  "days": 730,
+  "damping": 2.1336360797286034,
+  "toa": 2.1281528268009424,
+  "t2m_per_k": 0.7364921569824219
+ },
+ "l6": {
+  "day1": 0.12523405161979545,
+  "day10": 0.6123688048633507,
+  "steps": 40,
+  "pass": false
+ },
+ "iii": "FAIL"
+}
