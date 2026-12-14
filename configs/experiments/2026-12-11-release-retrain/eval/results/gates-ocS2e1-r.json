@@ -1,0 +1,31 @@
+{
+ "tag": "ocS2e1-r",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/cpl-cft-C-a3e6-Se50-s200/ocn-ema1.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-ocS2e1-alone-10y-r",
+ "inference_settings": "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+ "years": 10,
+ "share_all": 178.02487749718318,
+ "share_y1_5": 114.31195870870634,
+ "share_y6_10": 91.26132831315863,
+ "bias_by_decade": [
+  0.03716430813074112
+ ],
+ "bias": 0.03716430813074112,
+ "ohu_bands": {
+  "0-700": {
+   "emu": 0.3192059569197972,
+   "e3sm": 0.17117620973801362,
+   "diff": 0.14802974718178358
+  },
+  "700-2000": {
+   "emu": 0.10698502573425615,
+   "e3sm": 0.09704335762740526,
+   "diff": 0.00994166810685089
+  },
+  ">2000": {
+   "emu": 0.025541880106228394,
+   "e3sm": -0.004136289097882005,
+   "diff": 0.0296781692041104
+  }
+ }
+}

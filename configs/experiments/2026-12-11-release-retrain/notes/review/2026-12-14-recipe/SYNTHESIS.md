@@ -30,3 +30,12 @@ Prompt: PROMPT.md (short and open on purpose). Full answers: codex.md, agy.md.
 A. 3 widely spaced ocn-2m seeds (101/201/301), ~90 node-h.
 B. CFT option "shared frozen-ocean noise" + full 1940-2040 2-member span, used for the release CFT of atm-2m against the frozen ocn-2m/Se50 (two CFT seeds each: ordinary B vs shared-noise).
 C. Zero-GPU: depth-band OHC in the ocean gate, validated against the existing tier-2 deep OHU.
+
+## C done (12-14): the ocean-alone deep-OHU gate is NOT a selector
+- eval/gates.py `ocn` now reports OHU emu-E3SM by depth band (W m-2) for ocean-alone runs (E3SM-forced).
+- Validation over the 10 oceans with tier-2 ensembles (rc3, o{1,2,3}e50, onr{1,2,3}e50, o{1,2,3}e75 (alone e70/e80 mean)):
+  the correlation of the alone >2000 m excess with the tier-2 >2000 m excess is r = -0.33 / -0.27 / -0.20 / +0.30 for the 1950 / 1990 / 0201 / 2040 starts.
+- The alone deep excess also swings +-0.1-0.4 W m-2 between adjacent epochs of one seed (e.g. o1 e10..e80).
+- Conclusion: the coupled deep-heat excess (+0.18-0.41 at the 2040 start for every ocean, rc3 included) is a coupled phenomenon, not the
+  ocean's own drift under E3SM fluxes. Ocean checkpoints still need coupled 40-yr checks. Next, look at it coupled: the pre- vs
+  post-corrector heat tendency by depth band (codex section 5).

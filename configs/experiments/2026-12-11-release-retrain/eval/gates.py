@@ -387,7 +387,30 @@ def ocn(tok: str, runs: str, legacy: bool = False) -> dict:
         out |= {"share_all": sh[0], "share_y1_5": sh[1], "share_y6_10": sh[2]}
     out["bias_by_decade"] = [float((ya[i:i + 10] - yb[i:i + 10]).mean()) for i in range(0, N, 10)]
     out["bias"] = out["bias_by_decade"][0] if N else None
+    out["ohu_bands"] = _alone_ohu_bands(run)
     return out
+
+
+def _alone_ohu_bands(run: str) -> dict | None:
+    """OHU by depth band (W m-2 of Earth surface, end-to-end, as metrics.py/score.py) of an ocean-alone run, which is
+    forced by E3SM fluxes: the >2000 m band then measures the ocean's own deep drift (12-14, codex+agy: candidate cheap
+    selector for the coupled deep-OHU excess; validate against tier-2 before using it to rank)."""
+    ap = f"{run}/annual_diagnostics.nc"
+    if not os.path.exists(ap):
+        return None
+    o, area = _open(ap), metrics._level_areas(run)
+    ohc = {}
+    for src in ("prediction", "target"):
+        def g(k):
+            x = o[f"temperatureCoarsened_{k}"].sel(source=src)
+            return (x.isel(sample=0) if "sample" in x.dims else x).values.astype(np.float64)
+        ohc[src] = np.stack([g(k) * area[k] * metrics.DZ[k] for k in range(19)], -1) * metrics.RHO_CP
+    res = {}
+    for b, (lo, hi) in metrics.BANDS.items():
+        w = metrics.band_weights(lo, hi)
+        e, t = metrics.ohu(ohc["prediction"] @ w), metrics.ohu(ohc["target"] @ w)
+        res[b] = {"emu": e, "e3sm": t, "diff": e - t}
+    return res
 
 
 def write(tag: str, res: dict, results: str = C.RESULTS) -> str:
@@ -428,7 +451,9 @@ def line(res: dict) -> str:
                 + _cpl_extra(res.get("stage_c", {})))
     return (f"{t:16s} yrs {res.get('years', 0)} share {res.get('share_all', float('nan')):.0f}/"
             f"{res.get('share_y1_5', float('nan')):.0f}/{res.get('share_y6_10', float('nan')):.0f}% bias by decade "
-            f"{' '.join(f'{b:+.2f}' for b in res.get('bias_by_decade', []))}")
+            f"{' '.join(f'{b:+.2f}' for b in res.get('bias_by_decade', []))}"
+            + (" | OHU emu-E3SM by depth (W m-2) " + " ".join(f"{b} {v['diff']:+.3f}" for b, v in res["ohu_bands"].items())
+               if res.get("ohu_bands") else ""))
 
 
 def main(argv=None) -> int:

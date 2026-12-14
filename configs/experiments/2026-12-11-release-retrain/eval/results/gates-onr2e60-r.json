@@ -1,0 +1,31 @@
+{
+ "tag": "onr2e60-r",
+ "checkpoint": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/runs/ocn-noramp-s2/training_checkpoints/ema_ckpt_0060.tar",
+ "run": "/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/runs/gate-onr2e60-alone-10y-r",
+ "inference_settings": "rc3 as shipped (stepper_override: ramp [2, 8] ON, no 277 K guard, noise_scale 1.0)",
+ "years": 10,
+ "share_all": -4.856620951360757,
+ "share_y1_5": 102.26576852406653,
+ "share_y6_10": 63.48233439867338,
+ "bias_by_decade": [
+  0.007525634951889515
+ ],
+ "bias": 0.007525634951889515,
+ "ohu_bands": {
+  "0-700": {
+   "emu": 0.23179042611448294,
+   "e3sm": 0.17117620973801362,
+   "diff": 0.060614216376469326
+  },
+  "700-2000": {
+   "emu": 0.1259340264949187,
+   "e3sm": 0.09704335762740526,
+   "diff": 0.02889066886751343
+  },
+  ">2000": {
+   "emu": 0.102285278171233,
+   "e3sm": -0.004136289097882005,
+   "diff": 0.106421567269115
+  }
+ }
+}
