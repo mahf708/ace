@@ -2,6 +2,7 @@ import copy
 import dataclasses
 import datetime
 import logging
+import unittest.mock
 from collections import namedtuple
 from collections.abc import Iterable
 from typing import Any, Literal
@@ -28,10 +29,11 @@ from fme.core.coordinates import (
 )
 from fme.core.corrector.atmosphere import AtmosphereCorrectorConfig
 from fme.core.dataset_info import DatasetInfo
+from fme.core.distributed import Distributed
 from fme.core.loss import StepLossConfig
 from fme.core.ocean import OceanConfig, SlabOceanConfig
-from fme.core.optimization import NullOptimization, OptimizationConfig
-from fme.core.rand import randn_like
+from fme.core.optimization import CheckpointConfig, NullOptimization, OptimizationConfig
+from fme.core.rand import randn_like, set_seed
 from fme.core.random_state import RandomState
 from fme.core.registry.corrector import CorrectorSelector
 from fme.core.registry.module import ModuleSelector
@@ -3400,7 +3402,15 @@ def _record_noise(module: torch.nn.Module) -> list[torch.Tensor]:
     return recorded
 
 
-def _train_noise(share: bool, train: bool = True, n_samples: int = 2):
+def _train_noise(
+    share: bool,
+    train: bool = True,
+    n_samples: int = 2,
+    n_coupled_steps: int = 1,
+    decorrelate_ranks: bool = False,
+    data_parallel_rank: int = 0,
+    get_optimization=None,
+):
     def builder():
         return ModuleSelector(
             type="NoiseConditionedSFNO",
@@ -3411,32 +3421,44 @@ def _train_noise(share: bool, train: bool = True, n_samples: int = 2):
     loss = StepLossConfig(
         type="EnsembleLoss", kwargs={"crps_weight": 1.0, "energy_score_weight": 0.0}
     )
-    train_stepper, coupled_data, _, _ = get_train_stepper_and_batch(
-        train_stepper_config=CoupledTrainStepperConfig(
-            n_coupled_steps=1,
-            ocean=ComponentTrainingConfig(loss=loss),
-            atmosphere=ComponentTrainingConfig(loss=loss),
-            n_ensemble=n_ensemble,
-            share_ocean_noise_across_ensemble=share,
-        ),
-        ocean_builder=builder(),
-        atmosphere_builder=builder(),
-        ocean_in_names=["sst", "mask_0"],
-        ocean_out_names=["sst"],
-        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
-        atmosphere_out_names=["surface_temperature"],
-        n_forward_times_ocean=1,
-        n_forward_times_atmosphere=2,
-        n_samples=n_samples,
-    )
+    set_seed(0)
+    with unittest.mock.patch.object(
+        Distributed,
+        "data_parallel_rank",
+        new_callable=unittest.mock.PropertyMock,
+        return_value=data_parallel_rank,
+    ):
+        train_stepper, coupled_data, _, _ = get_train_stepper_and_batch(
+            train_stepper_config=CoupledTrainStepperConfig(
+                n_coupled_steps=n_coupled_steps,
+                ocean=ComponentTrainingConfig(loss=loss),
+                atmosphere=ComponentTrainingConfig(loss=loss),
+                n_ensemble=n_ensemble,
+                share_ocean_noise_across_ensemble=share,
+                decorrelate_noise_across_data_parallel_ranks=decorrelate_ranks,
+            ),
+            ocean_builder=builder(),
+            atmosphere_builder=builder(),
+            ocean_in_names=["sst", "mask_0"],
+            ocean_out_names=["sst"],
+            atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+            atmosphere_out_names=["surface_temperature"],
+            n_forward_times_ocean=n_coupled_steps,
+            n_forward_times_atmosphere=2 * n_coupled_steps,
+            n_samples=n_samples,
+        )
     ocean_noise = _record_noise(train_stepper.ocean.modules)
     atmos_noise = _record_noise(train_stepper.atmosphere.modules)
     if train:
         train_stepper.set_train()
     else:
         train_stepper.set_eval()
-    torch.manual_seed(0)
-    train_stepper.train_on_batch(coupled_data.data, NullOptimization())
+    optimization = (
+        NullOptimization()
+        if get_optimization is None
+        else get_optimization(train_stepper.modules)
+    )
+    train_stepper.train_on_batch(coupled_data.data, optimization)
     assert len(ocean_noise) > 0 and len(atmos_noise) > 0
     for noise in ocean_noise + atmos_noise:
         assert noise.shape[0] == n_samples * n_ensemble
@@ -3474,3 +3496,57 @@ def test_share_ocean_noise_off_is_unchanged():
     assert len(ocean_off + atmos_off) == len(ocean_eval + atmos_eval)
     for a, b in zip(ocean_off + atmos_off, ocean_eval + atmos_eval):
         torch.testing.assert_close(a, b, rtol=0, atol=0)
+
+
+def test_share_ocean_noise_keeps_rng_aligned_with_off():
+    """Sharing still draws the full noise tensor, so over a multi-step rollout
+    the atmosphere's draws are identical to the option-off arm and the first
+    member's ocean draws match the off arm's first member.
+    """
+    ocean_on, atmos_on, _ = _train_noise(share=True, n_coupled_steps=3)
+    ocean_off, atmos_off, _ = _train_noise(share=False, n_coupled_steps=3)
+    assert len(ocean_on) == len(ocean_off) == 3
+    assert len(atmos_on) == len(atmos_off) > len(ocean_on)
+    for a, b in zip(atmos_on, atmos_off):
+        torch.testing.assert_close(a, b, rtol=0, atol=0)
+    for a, b in zip(ocean_on, ocean_off):
+        torch.testing.assert_close(a[0::2], b[0::2], rtol=0, atol=0)
+        assert _copies_equal(a) and not _copies_equal(b)
+
+
+def test_share_ocean_noise_holds_through_checkpoint_recompute():
+    """With activation checkpointing and a trainable ocean, the backward pass
+    in step_weights recomputes the ocean forward; it must see shared noise.
+    """
+
+    def get_optimization(modules):
+        return OptimizationConfig(
+            optimizer_type="Adam",
+            lr=1e-4,
+            checkpoint=CheckpointConfig(after_n_forward_steps=0),
+        ).build(modules, max_epochs=1)
+
+    ocean_noise, _, train_stepper = _train_noise(
+        share=True, n_coupled_steps=2, get_optimization=get_optimization
+    )
+    assert len(ocean_noise) == 4  # 2 forward steps + 2 recomputations
+    for noise in ocean_noise:
+        assert _copies_equal(noise)
+    torch.testing.assert_close(ocean_noise[0], ocean_noise[3], rtol=0, atol=0)
+
+
+def test_decorrelate_noise_across_data_parallel_ranks():
+    def noise(decorrelate: bool, rank: int) -> list[torch.Tensor]:
+        ocean, atmos, _ = _train_noise(
+            share=False, decorrelate_ranks=decorrelate, data_parallel_rank=rank
+        )
+        return ocean + atmos
+
+    def all_equal(a: list[torch.Tensor], b: list[torch.Tensor]) -> bool:
+        return all(torch.equal(x, y) for x, y in zip(a, b))
+
+    # default: ranks draw identical noise (unchanged behavior)
+    assert all_equal(noise(False, 0), noise(False, 1))
+    # opt-in: ranks differ, but each rank is reproducible
+    assert not any(torch.equal(x, y) for x, y in zip(noise(True, 0), noise(True, 1)))
+    assert all_equal(noise(True, 1), noise(True, 1))

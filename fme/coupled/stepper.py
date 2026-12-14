@@ -1799,6 +1799,23 @@ _COMPONENT_CHOICE_RNG_OFFSET = 685
 _N_STEPS_SAMPLER_SEED_OFFSETS = {"atmosphere": 0, "ocean": 1000}
 
 
+# Seed offset (times the data-parallel rank) for
+# CoupledTrainStepperConfig.decorrelate_noise_across_data_parallel_ranks.
+_DATA_PARALLEL_NOISE_SEED_OFFSET = 7919
+
+
+def _reseed_global_rng_per_data_parallel_rank() -> None:
+    """Reseed the global torch RNG so data-parallel ranks draw independent
+    noise while spatial-parallel co-ranks (same data-parallel rank) stay
+    synchronized.
+    """
+    dist = Distributed.get_instance()
+    seed = dist.get_seed() + _DATA_PARALLEL_NOISE_SEED_OFFSET * (
+        1 + dist.data_parallel_rank
+    )
+    torch.manual_seed(seed)  # also seeds all CUDA devices
+
+
 class CoupledStepperTrainLoss:
     """Owns per-component loss computation *and* the rollout schedule
     (which steps are optimized, how many outer steps are required).
@@ -2090,12 +2107,23 @@ class CoupledTrainStepperConfig:
             where both samplers share the same seed and (with equal outcome
             counts) their draws are perfectly rank-correlated.
         share_ocean_noise_across_ensemble: If True, during training with
-            ``n_ensemble > 1`` every noise-conditioned ocean module draws one
-            noise sample per original batch sample and reuses it for all of
-            that sample's ensemble copies ("common random numbers"), so the
-            ocean contributes no between-member spread; the atmosphere keeps
-            independent noise per copy. Not applied in eval mode (validation,
-            inference). Default False.
+            ``n_ensemble > 1`` every noise-conditioned ocean module gives all
+            ensemble copies of a batch sample the same noise draw ("common
+            random numbers"). This removes independent ocean noise innovations
+            across members; the members' ocean states can still diverge
+            through their different atmospheric forcing. The atmosphere keeps
+            independent noise per copy, and random number consumption (hence
+            the atmosphere's draws) is the same as with the option off. Active
+            from the forward pass through the backward/optimizer step, so
+            activation-checkpoint recomputation sees the same noise. Not
+            applied in eval mode (validation, inference). Default False.
+        decorrelate_noise_across_data_parallel_ranks: If True, when the train
+            stepper is built the global torch RNG (CPU and CUDA) is reseeded
+            with the distributed seed plus an offset per data-parallel rank.
+            By default ``set_seed`` gives every rank the same seed, so
+            data-parallel ranks draw identical noise for their different
+            samples. Spatial-parallel co-ranks share a data-parallel rank and
+            so stay synchronized. Default False leaves the RNG untouched.
     """
 
     n_coupled_steps: int
@@ -2105,6 +2133,7 @@ class CoupledTrainStepperConfig:
     optimize_single_component_per_batch: bool = False
     decorrelate_n_steps_samplers: bool = False
     share_ocean_noise_across_ensemble: bool = False
+    decorrelate_noise_across_data_parallel_ranks: bool = False
     parameter_init: CoupledParameterInitConfig = dataclasses.field(
         default_factory=lambda: CoupledParameterInitConfig()
     )
@@ -2327,6 +2356,8 @@ class CoupledTrainStepper(
         self._config = config
         self._loss = self._config._build_loss(stepper, config.n_coupled_steps)
         self._is_training = True
+        if config.decorrelate_noise_across_data_parallel_ranks:
+            _reseed_global_rng_per_data_parallel_rank()
 
     @property
     def ocean(self) -> Stepper:
@@ -2572,21 +2603,21 @@ class CoupledTrainStepper(
         # in the required order.
         self._loss.sample_from_rng()
         optimization.set_mode(self.modules)
-        with (
-            optimization.autocast(),
-            self._ocean_noise_context(self._config.n_ensemble),
-        ):
-            output_list = self._accumulate_loss(
-                data,
-                ocean_forward_data,
-                atmos_forward_data,
-                optimization,
-                metrics,
-                evaluate_all_steps=evaluate_all_steps,
-            )
+        # The noise context spans step_weights() so that a deferred backward
+        # recomputing checkpointed activations sees the same shared noise.
+        with self._ocean_noise_context(self._config.n_ensemble):
+            with optimization.autocast():
+                output_list = self._accumulate_loss(
+                    data,
+                    ocean_forward_data,
+                    atmos_forward_data,
+                    optimization,
+                    metrics,
+                    evaluate_all_steps=evaluate_all_steps,
+                )
 
-        loss = optimization.get_accumulated_loss().detach()
-        optimization.step_weights()
+            loss = optimization.get_accumulated_loss().detach()
+            optimization.step_weights()
 
         ocean_gen_data, atmos_gen_data = _process_ensemble_output_list(
             output_list

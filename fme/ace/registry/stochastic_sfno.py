@@ -77,9 +77,11 @@ class NoiseConditionedModel(torch.nn.Module):
 
     The ``noise_group_size`` attribute (default 1, not a constructor argument
     and not saved in the state dict) makes consecutive groups of that many
-    samples along the batch dimension share one noise draw. It matches the
-    interleaved layout of ``repeat_interleave_batch_dim`` and is set
-    temporarily by coupled training (see ``set_noise_group_size``).
+    samples along the batch dimension share one noise draw (the first
+    member's; the full tensor is still drawn, so random number consumption is
+    unchanged). It matches the interleaved layout of
+    ``repeat_interleave_batch_dim`` and is set temporarily by coupled
+    training (see ``set_noise_group_size``).
     """
 
     def __init__(
@@ -149,10 +151,9 @@ class NoiseConditionedModel(torch.nn.Module):
                 f"Batch size {x.shape[0]} is not divisible by "
                 f"noise_group_size {group_size}."
             )
-        n_draws = x.shape[0] // group_size
         if self._inverse_sht is not None:
             noise = isotropic_noise(
-                (n_draws, self.embed_dim),
+                (x.shape[0], self.embed_dim),
                 self._lmax,
                 self._mmax,
                 self._inverse_sht,
@@ -160,13 +161,15 @@ class NoiseConditionedModel(torch.nn.Module):
             )
         else:
             noise = randn(
-                torch.Size([n_draws, self.embed_dim, *x.shape[-2:]]),
+                torch.Size([x.shape[0], self.embed_dim, *x.shape[-2:]]),
                 device=x.device,
                 dtype=x.dtype,
             )
         if group_size != 1:
-            # sample i uses draw i // group_size (interleaved ensemble layout)
-            noise = noise.repeat_interleave(group_size, dim=0)
+            # The full tensor is drawn regardless, so random number consumption
+            # does not depend on group_size; each group of consecutive samples
+            # (interleaved ensemble layout) then reuses its first member's draw.
+            noise = noise[::group_size].repeat_interleave(group_size, dim=0)
         if self.noise_scale != 1.0:
             noise = noise * self.noise_scale
 
