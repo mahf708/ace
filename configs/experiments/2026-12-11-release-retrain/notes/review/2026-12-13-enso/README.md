@@ -86,6 +86,7 @@ All 45 atm epochs are in the table. Several a4/a5 epochs have a broken wind resp
 **Bjerknes (mu): no deficit.** The emulators sit at 6.2-8.1 against E3SM's 6.6-7.7 for the same windows, and 6.1-8.6 across E3SM members. rc3 and a3e6 are identical at 1990 (7.33 vs 7.35). The atmosphere-alone mu is close to or above E3SM's (arc3 6.54, a3e6 6.74, E3SM 6.15). Across system x start, the amplitude ratio does not track mu (r = -0.26 to 0.28 within a start; `tables/amp_vs_noise.tsv`).
 
 **Heat-flux damping is about 25% too strong in every emulator, but it does not separate rc3 from a3e6.**
+- *Update 12-13 23:40:* over 40-yr windows of the paper-output runs, a_net matches the 0101 target to within -11 to +3 % (see "Thermocline, WWV, recharge" below). The 25 % excess is a 10-yr 1990-99 screen result.
 - Coupled a_net is -9.2 to -9.4 against E3SM's -7.2 (10-yr screens).
 - Atmosphere-alone a_net is -8.2 to -8.8 against -7.24.
 - The main cause is a too-weak positive SW (cloud) feedback: a_sw 1.2-2.3 against 2.70. A weaker LW term and slightly stronger LH damping add to it.
@@ -154,3 +155,80 @@ All 45 atm epochs are in the table. Several a4/a5 epochs have a broken wind resp
    - What the ocean needs is monitoring, not retraining: future runs should save `ssh` (and ideally `temperatureCoarsened` 0-300 m) monthly, so thermocline and WWV feedbacks can be computed for the emulator.
 
 **Bookkeeping change (free).** Score the ENSO amplitude and period against the E3SM cross-member distribution (or the 0201 start), not 0101's 1990-2029 alone.
+
+## Thermocline, WWV, recharge (paper-output runs)
+
+Added 2026-12-13 23:40. The 32 paper-output runs `eval/runs/ens-{rc3,a3e6-orc3}-{1950,1990}-po-m{1..8}` save `ssh`, `temperatureCoarsened_0..18` and the full surface fluxes monthly, so the ocean half of the feedback loop can now be computed for the emulator.
+
+**Scripts.**
+- `extract_ocn.py` writes `data/ocn-<run>.npz` (prediction `p_*`, target `t_*` = E3SM 0101) and `data/ocn-e3sm-{0051,...,0301,pi}.npz`. The E3SM files are raw MPAS-O 5-day files averaged to months. It ran as pool task `56-diag-enso-ocn` (1 CPU node, 5 min).
+- `analyze_ocn.py` writes `tables/ocn_feedbacks.tsv` (one row per run or window), `tables/ocn_summary.md` and `analyze_ocn.out`. The definitions are in its docstring.
+
+**Method.**
+- Z20 is linearly interpolated between the layer centres of the 12 upper coarsened levels. The interfaces are 0, 20, 30, 40, 50, 80, 110, 140, 170, 230, 410, 530 and 1020 m (`idepth_*` in the MPAS files). This is the old `enso_paper/extract.py d20_from_profile`.
+- WWV is the mean Z20 over 5S-5N, 120-280E. The slope (tilt) is Z20 east (205-280E) minus Z20 west (120-205E). T_sub is the 80-140 m layer mean.
+- The RO fit is the old `diag.py ro_fit` (LIM on Nino3.4 and WWV-Z20), unchanged.
+- Each run covers 40 yr (1950-89 or 1990-2029). Anomalies are taken against the monthly climatology with the linear trend removed within the window.
+- E3SM reference:
+  - the 0101 target of the runs, which uses the same atmosphere-side fluxes as the emulator;
+  - 6 raw members x the same 2 windows;
+  - piControl, as its first and last 40 yr (71 yr in total, so the two windows overlap by 9 yr).
+- For raw members, a_net is not computed: MPAS `surfaceHeatFluxTotal` gives -3.6 W m-2 K-1 against the atmosphere-side -9.3 for 0101, so it is a different quantity.
+
+**Pooled over both starts** (median [min, max]; E3SM = 16 windows: 0101 target x 2, 6 members x 2, piControl x 2):
+
+| | E3SM | rc3 (16) | a3e6-orc3 (16) |
+|---|---|---|---|
+| Nino3.4 SD (K) | 1.26 [1.05, 1.62] | 1.27 [1.08, 1.52] | **1.03** [0.72, 1.18] |
+| mu, Bjerknes (1e-3 N m-2 K-1) | 6.93 [6.08, 7.82] | 7.20 | 7.17 |
+| a_net Nino3 (W m-2 K-1), 0101 target only | -9.27 (1950) / -10.7 (1990) | -9.55 / -11.0 | -9.38 / -9.55 |
+| Z20 on Nino4 stress (m per 1e-2 N m-2) | 6.30 [5.63, 6.94] | **6.84** [6.17, 7.59] | 5.99 [4.45, 6.72] |
+| SSH on Nino4 stress (m per N m-2) | 3.60 [3.32, 4.01] | **4.05** (+12 %) | 3.66 |
+| SST on Z20 (K per 10 m) | 0.885 [0.824, 0.95] | 0.975 (+10 %) | 0.943 (+7 %) |
+| SST on SSH (K m-1) | 20.0 [18.8, 21.3] | 20.0 | 20.1 |
+| T_sub on stress (K per 1e-2 N m-2) | 0.81 [0.72, 0.90] | 0.91 | 0.81 |
+| tilt on stress (m per 1e-2 N m-2) | 7.86 [6.98, 9.41] | 8.47 | 8.16 |
+| Z20 pivot (deg E) | 200 [196, 205] | 197 | 202 |
+| WWV -> Nino3.4 max r / lag (mo) | 0.52 / 7 | 0.58 / 6 | 0.51 / 6.5 |
+| Nino3.4 -> WWV min r / lag | -0.73 / -7 | -0.71 / -8 | -0.72 / -8 |
+| RO growth rate BJ (yr-1) | -0.57 [-0.70, -0.39] | -0.56 | -0.61 [-1.06, -0.46] |
+| RO F1 (K m-1 yr-1) | 0.396 [0.364, 0.494] | **0.503** (+27 %) | 0.434 (+10 %) |
+| RO F2 (m K-1 yr-1) | 13.0 [10.3, 15.3] | 10.8 (-17 %) | 11.6 (-11 %) |
+| RO period (yr) | 2.76 [2.43, 3.17] | 2.69 | 2.78 |
+| RO noise xiT (K yr-1) | 3.60 [3.15, 4.12] | 3.41 (0.95x) | **3.13** (0.87x) |
+| variance index xiT^2/(2 abs BJ) | 11.4 [7.1, 20.9] | 10.0 | **8.05** |
+| acf12 / >4-yr share | -0.37 / 0.21 | **-0.48 / 0.13** | -0.39 / 0.19 |
+
+The table by start is in `tables/ocn_summary.md`.
+
+Old references, for orientation only (different windows and detrending; enso_paper REPORT 2.8-2.9 and lit-1206 sec-ro):
+- 0101 1950-2014: SST-on-SSH 20.6, SSH-wind 3.70, BJ -0.31, F1 0.34, F2 14.3, period 2.86.
+- E3SM piControl: 19.9, 3.54, -0.385, 0.38, 16.3, 2.52.
+- lit-1206 pooled E3SM 40-yr windows: F1 0.394, F2 14.7, BJ -0.41, xiT 3.70, period 2.64.
+- No LE subsurface data exist.
+
+**Findings.**
+1. **Thermocline feedbacks are in range for a3e6 and slightly strong for rc3.**
+   - SST on Z20/SSH (thermocline -> SST) is inside the E3SM range for both systems (SST-on-SSH 20.0-20.1 against 18.8-21.3).
+   - Wind -> thermocline: a3e6 is inside the range (5.99, SSH 3.66). rc3 is at the top of it (Z20 6.84, SSH 4.05, +12 %; the manuscript had +17 %).
+   - The recharge coupling F1 is +27 % in rc3 (median outside the E3SM range) and +10 % in a3e6 (inside). The discharge F2 is 11-17 % weak but inside the range.
+   - The WWV lead (6-6.5 against 7 mo, r 0.51-0.58 against 0.52) and the RO period (2.7-2.8 against 2.76 yr) match E3SM.
+   - So C17 holds for a3e6-orc3. For rc3 it holds except for F1 and the wind-to-SSH response, which sit at or just above the E3SM edge.
+2. **Over 40 yr the heat-flux damping is not too strong.**
+   - Against the same 0101 window with the same atmosphere-side fluxes, a_net is -9.4/-9.6 (a3e6), -9.6/-11.0 (rc3) and -9.3/-10.7 (E3SM).
+   - The "~25 % too strong" above came from the 10-yr 1990-99 screens. Over 40-yr windows the emulators are within -11 % to +3 % of E3SM, and a3e6 damps *less* than rc3 and E3SM.
+   - Damping therefore does not explain a3e6's lower amplitude.
+3. **Why a3e6 is about 20 % weaker than rc3 and E3SM.**
+   - The RO variance index xiT^2/(2|BJ|) is 8.05 for a3e6, against 10.0 for rc3 and 11.4 for E3SM.
+   - Most of the gap is the stochastic SST forcing: xiT 0.87x E3SM (0.92x rc3), so 0.76x the variance. A slightly more negative BJ (-0.61 against -0.56/-0.57) adds to it.
+   - Across the 32 runs, Nino3.4 SD correlates with xiT at r = 0.87 and with the variance index at r = 0.85. Its correlation with a_net is negative.
+   - This is the same weaker residual wind noise found in Q2 (noise_eqp), now seen from the ocean side.
+   - rc3 has about as little noise as a3e6 (0.95x). Its deterministic Bjerknes-thermocline chain is stronger, though: mu x Z20/tau x SST/Z20 = 48 against a3e6's 40.5 and E3SM's 38.6. That compensates the noise and gives rc3 E3SM's amplitude. a3e6's chain is E3SM-like, so its noise deficit shows up directly.
+4. **Biennial tendency: in these runs it is rc3's, not a3e6's.**
+   - acf12 is -0.48 for rc3, -0.39 for a3e6 and -0.37 [-0.42, -0.16] for E3SM. The >4-yr share is 0.13, 0.19 and 0.21. The spectral peak is 2.35, 2.86 and 2.68 yr.
+   - The RO period is the same in all three (2.7-2.8 yr), because F1 x F2 compensates: rc3 has larger F1 and smaller F2.
+   - rc3's extra biennial character goes with its fast recharge path: F1 +27 %, WWV lead 6 against 7 mo, and Z20 pivot 197E against 200E (west, consistent with its westward wind response, xmax).
+   - a3e6's pivot (202E) and acf12 are E3SM-like. Its period metrics differ from E3SM only through the stronger damping and weaker noise, which broaden the spectrum, not sharpen it.
+   - The "too biennial" label for a3e6 in Q2 (tier-2 1990, acf12 -0.34) is not reproduced as a deficit here. Across E3SM windows acf12 ranges from -0.42 to -0.16.
+
+**Lever (update to Q4).** For a3e6 the target is the stochastic forcing (atmosphere noise scale or CFT, Q4 items 1-2), not the thermocline or the damping. Any fix that adds noise should be checked against F1 and the wind-to-SSH response, which must not rise toward rc3's level, so that the period does not become more biennial.
