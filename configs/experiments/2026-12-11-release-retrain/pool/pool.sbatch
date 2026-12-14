@@ -7,6 +7,7 @@
 #SBATCH -C gpu
 #SBATCH --gpus-per-node=4
 #SBATCH --exclusive
+#SBATCH -L scratch   # 12-14 user: no CFS license (NERSC CFS outage); our data, code and outputs are all on $PSCRATCH
 #SBATCH -t 48:00:00
 #SBATCH -o /pscratch/sd/m/mahf708/ace/configs/experiments/2026-12-11-release-retrain/pool/logs/pool-%j.out
 set -u
