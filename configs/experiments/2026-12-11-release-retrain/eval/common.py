@@ -48,6 +48,14 @@ MEMBERS = {
     "0051": {"case": "v3.LR.historical_0051.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
     "0151": {"case": "v3.LR.historical_0151.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
     "0251": {"case": "v3.LR.historical_0251.aigo_cpl", "segments": [("run", None, None, LANDFRAC5D)]},
+    # E3SM piControl (constant 1850 forcing, CO2 284.3 ppm): the Perlmutter re-run with the training remap
+    # (map_..._trintbilin, "take 2"; the CFS copy e3smdata/simulations/v3.LR.piControl.aigo is a different run with a
+    # different EAM remap: LANDFRAC differs in 17k cells, so it is not used). Restored 12-13 from HPSS
+    # E3SMv3_aigo/v3.LR.piControl.aigo.pm-trintbilin (eval/restore/restore_pi.sbatch): eam.h0 and the three MPAS 5-day
+    # streams 0500-01 .. 0571-01. landfrac5d broadcast onto its 5-day axis by eval/ref/make_landfrac_pi.py.
+    # Used by eval/make_long.py --kind pi (notes/DIAG-PORT-PLAN.md, R4).
+    "pi": {"case": "v3.LR.piControl.aigo", "dir": "v3.LR.piControl.aigo.pm-trintbilin",
+           "segments": [("run", "0500-01-06T00:00:00", "0571-01-01T00:00:00", f"{EVAL}/ref/landfrac5d-pi")]},
 }
 
 STEPS_PER_YEAR = 73  # coupled steps of 5 days (365-day calendar)
@@ -172,7 +180,8 @@ def member_segment(member: str, t0: str, years: float) -> tuple[str, str]:
         if lo <= y0 and y0 + years <= hi + 1e-6:
             if lf is None:
                 raise ValueError(f"member {member} segment {d}: no landfrac5d copy on its time axis yet")
-            return f"{MEMBER_ROOT}/{MEMBERS[member]['case']}/{d}", lf
+            m = MEMBERS[member]
+            return f"{m.get('root', MEMBER_ROOT)}/{m.get('dir', m['case'])}/{d}", lf
     raise ValueError(f"member {member}: {t0} + {years} yr does not fit one continuous segment {segs}")
 
 
