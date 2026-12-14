@@ -640,6 +640,9 @@ class Trainer:
             self._current_epoch_num_batches_seen += 1
             n_samples_seen_since_logging += self.train_data.batch_size
             metrics_aggregator.record(stepped.get_metrics())
+            # free this batch's outputs and targets before the next batch's
+            # forward and backward passes instead of holding them through it
+            del stepped
             if (
                 self.params.log_train_every_n_batches > 0
                 and self.num_batches_seen % self.params.log_train_every_n_batches == 0

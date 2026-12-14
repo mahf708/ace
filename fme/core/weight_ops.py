@@ -174,14 +174,13 @@ def overwrite_weight_initial_slice(module, name, from_param, zero_remainder=Fals
             "dimensions which needs to be equal to the loaded "
             f"parameter dimension {len(from_param.shape)}"
         )
-    for from_size, to_size in zip(from_param.shape, to_param.shape):
+    for axis, (from_size, to_size) in enumerate(zip(from_param.shape, to_param.shape)):
         if from_size > to_size:
             raise ValueError(
                 f"Dest parameter {name} with shape {tuple(to_param.shape)} "
-                f"has size {to_size} along one of its "
-                "dimensions which needs to be greater than loaded "
-                f"parameter size {from_size} "
-                f"(loaded shape {tuple(from_param.shape)})"
+                f"has size {to_size} along axis {axis}, which needs to be "
+                "greater than or equal to the loaded parameter size "
+                f"{from_size} (loaded shape {tuple(from_param.shape)})"
             )
     slices = tuple(slice(0, size) for size in from_param.shape)
     with torch.no_grad():

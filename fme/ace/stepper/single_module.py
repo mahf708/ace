@@ -2102,6 +2102,7 @@ class TrainStepper(
             device = get_device()
             output_list = [_restore_to_device(o, device) for o in output_list]
         gen_data = process_ensemble_prediction_generator_list(output_list)
+        del output_list  # free the per-step tensors once they are stacked
 
         stepped = TrainOutput(
             metrics=metrics,
