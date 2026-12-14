@@ -120,6 +120,7 @@ def _clip_subsets(obj, clip):
 
 
 ATM_2M_SEEDS = (3, 5)  # the two seeds passing (iii) at e9
+OCN_2M_WIDE_SEEDS = (101, 201, 301)  # 12-14 (codex+agy, user OK): seed+epoch sampler -> seeds 1/2/3 share 48-49 of 50 epoch orders
 
 
 def drop_0301(concat):
@@ -204,6 +205,9 @@ def main():
         made[f"ocn-oldsamp3m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-oldsamp3m-s{s}", epochs=50),
                                        "configs/ocn-prod-stoch-2m-s1.yaml")
     for s in OCN_SEEDS:
+        made[f"ocn-2m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-2m-s{s}", epochs=50, two_members=True),
+                                "configs/ocn-prod-stoch-2m-s1.yaml")
+    for s in OCN_2M_WIDE_SEEDS:
         made[f"ocn-2m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-2m-s{s}", epochs=50, two_members=True),
                                 "configs/ocn-prod-stoch-2m-s1.yaml")
     for s in ATM_2M_SEEDS:
