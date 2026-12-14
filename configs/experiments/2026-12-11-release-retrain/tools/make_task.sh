@@ -1,5 +1,7 @@
 #!/bin/bash
 # Queue a training run in the pools:  tools/make_task.sh <priority> <config name> <nodes> [extra #POOL lines]
+#   MODULE=fme.coupled.train tools/make_task.sh ...  pins the training module (default: node-train.sh picks
+#   fme.coupled.train for a config with n_coupled_steps, e.g. configs/cpl-cft-*.yaml, else fme.ace.train)
 #   e.g. tools/make_task.sh 10 atm-s1 4      -> pool/tasks/10-atm-s1.sh, trains configs/atm-s1.yaml on 4 nodes
 # The task records the current commit; the config and tools must be committed (checked here).
 # On first start the task freezes code (git archive of that commit), config and launch scripts into runs/<name>/;
@@ -33,6 +35,7 @@ if [ ! -f "\$RUN/src/COMMIT" ]; then
   cp "$CFG" "\$RUN/job/train.yaml"; cp "$C/tools/env.sh" "$C/tools/node-train.sh" "\$RUN/job/"
 fi
 echo "task \$(date -Is) pool=\$POOL_JOBID nodes=\$POOL_NODES commit=\$(cat "\$RUN/src/COMMIT")" >> "\$RUN/job/starts.log"
+${MODULE:+export TRAIN_MODULE=$MODULE}
 srun -J "$NAME" -N "\$POOL_NNODES" -w "\$POOL_NODES" --ntasks-per-node=1 --gpus-per-node=4 --cpus-per-task=128 \\
      bash "\$RUN/job/node-train.sh" "\$RUN" $PORT &
 spid=\$!

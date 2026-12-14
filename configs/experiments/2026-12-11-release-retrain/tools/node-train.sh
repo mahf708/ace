@@ -20,7 +20,11 @@ NNODES=${SLURM_STEP_NUM_NODES:?run under srun}
 NPROC=${NPROC:-4}
 MASTER=$(scontrol show hostnames "$SLURM_STEP_NODELIST" | head -1)
 cd "$OUT"
-TRAIN_MODULE=fme.ace.train; grep -q '^ *n_coupled_steps:' "$JOB/train.yaml" && TRAIN_MODULE=fme.coupled.train
+# TRAIN_MODULE (env, e.g. from make_task.sh MODULE=...) wins; otherwise a config with n_coupled_steps (coupled
+# training, e.g. cft/make_cft_configs.py) runs fme.coupled.train and every other config fme.ace.train.
+if [ -z "${TRAIN_MODULE:-}" ]; then
+  TRAIN_MODULE=fme.ace.train; grep -q '^ *n_coupled_steps:' "$JOB/train.yaml" && TRAIN_MODULE=fme.coupled.train
+fi
 echo "node-train $(date -Is) host=$(hostname) job=${SLURM_JOB_ID} nnodes=$NNODES nproc=$NPROC rdzv=$MASTER:$PORT" \
      "commit=$(cat "$OUT/src/COMMIT") module=$TRAIN_MODULE" \
      "ckpt=$([ -f "$OUT/training_checkpoints/ckpt.tar" ] && echo resume || echo none)" >&2
