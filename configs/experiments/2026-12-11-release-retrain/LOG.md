@@ -449,3 +449,17 @@
 - Decision: if the oldsamp seeds reproduce Se50-like OHU and ice across seeds, the bug-era recipe was the active ingredient.
   - A clean replacement would then be the fixed sampler with an explicit small batch (e.g. batch 2 + n_samples/4), not the bug.
   - If not, Se50 is a lucky seed, and the release keeps it on those grounds.
+
+## 2026-12-13 ~19:00 — 2-member (0101+0201) arms (user request); oldsamp restarted as an exact Se50 rerun
+
+- Found while setting this up: Se50's own config (O configs/ocn-prod-stoch-2m-s1.yaml) trains on **0101+0201 only**.
+  - All our oceans add CFS 0301c (two segments), on top of the sampler difference. That is a second recipe difference from Se50.
+  - The release atm (E66) trained on 0101+0201 plus the *old scratch* 0301, which is no longer staged. Ours uses CFS 0301c.
+- The 18:39 oldsamp runs still had 0301, so their sampler test was confounded. I cancelled them at 18:56 (about 15 min in, rc=137), deleted their run dirs and retired the done markers to `*.3mem-cancelled`.
+- New arms (make_configs.py, `two_members=True`), all noramp, max_epochs 50 for the oceans:
+  - `ocn-oldsamp-s{1,2,3}` (tasks 44–46, code pinned to 02defb62b): Se50's recipe exactly. `--check` shows only path differences from Se50's config.
+  - `ocn-2m-s{1,2,3}` (tasks 47–49, current code): the same data with the fixed sampler.
+  - `atm-2m-s{3,5}` (tasks 32/33, 4 nodes, 10 epochs): the two seeds that pass (iii) at e9.
+- This gives an ocean 2×2: sampler (bug/fixed) × members (2/3). ocn-noramp-s* is the fixed/3 cell, and the 2/bug cell (oldsamp) should reproduce Se50.
+- Cost: oceans about 6 × 30 node-h = 180; atm about 2 × 47 h × 4 nodes = 380 (the e6 checkpoints arrive around 28 h).
+- Evaluation: tier-2 ensembles at e50 (oceans with the rc3 atm) and A1/CO2/coupled gates at e6 and e10 for atm-2m, against the 3-member seeds.
