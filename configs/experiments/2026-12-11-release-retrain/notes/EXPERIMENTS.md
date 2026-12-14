@@ -9,6 +9,22 @@ Rules:
 - The result is one line, with a pointer to the full numbers.
 - Decide with the existing scorers: eval/gates.py, eval/co2.py, eval/score.py (tier 2), and notes/review/2026-12-13-enso/analyze.py for ENSO against the E3SM member spread.
 
+## Release recipe (user, 12-14 05:45): the only admissible path
+
+> The ocean trains on 2 or 3 members, stochastic all the way. The atmosphere trains on the SAME members, stochastic all the
+> way. The optional fine-tune uses only those two: the atmosphere coupled to the frozen STOCHASTIC ocean that ships.
+
+This replaces rc3's lineage, which mixed members (atm 0101/0201/scratch0301 vs ocn 0101/0201), used scratch0301 (different
+ice dynamics; the retrain uses CFS 0301c throughout) and fine-tuned against the frozen DETERMINISTIC De50 with no documented
+reason. CFT arms against De50 (X3, bD*) are kept as evidence only: they test the old choice, they are never the release.
+
+| track | atmosphere | ocean | optional CFT | status 12-14 05:45 |
+|---|---|---|---|---|
+| 2 members (0101+0201) | atm-2m-s3/s5 (X6), e2 of 10 | ocn-2m-s1..3 (X5; Se50's own recipe on current code), e15 of 50; Se50 itself is the same recipe on older code | B vs frozen ocn-2m (or Se50) | both training; early ocn-2m coupled screens running |
+| 3 members (0101+0201+0301c) | atm-s3 e6 (a3e6) | ocn-s1..3 (ramp) / ocn-noramp-s1..3 at e50-e100 | B vs frozen 3-member stochastic ocean | atm done; no 3-member ocean passes yet (spurious ice, deep OHU) |
+
+Mixed pairs (a3e6 + Se50 = a3e6-orc3, and the bS*/X8 fine-tunes on Se50) are interim references: the members differ.
+
 | id | parent | the one change | generator / config | cost | status | result |
 |---|---|---|---|---|---|---|
 | X1 | rc3, a3e6-orc3 | atm noise_scale 1.2 / 1.4 at inference | `eval/make_gates.py cpl <sys>-van12/-van14 --cpl-seeds 101..106` (variants in eval/common.py) | 24 × 10 yr | **rejected** 12-13 | Niño SD does not rise (a3e6 0.70 → 0.55 → 0.38). The mean state warms (0–700 m OHU ×4–9) and collapses appear at 1.4. LOG 12-13 21:45 |
