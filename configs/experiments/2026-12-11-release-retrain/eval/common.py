@@ -79,7 +79,12 @@ OLD_ATM = {"E66S06e9": "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/atm-S
 # trained ocean extracted to runs/<run>/ocn-ema<E>.tar, e.g. acS1e1-ocS1e1 (own ocean) and acS1e1-orc3 (control).
 CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
            "bD2": "cpl-cft-B-a3e6-De50-s200", "bS2": "cpl-cft-B-a3e6-Se50-s200",
-           "cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
+           "cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200",
+           # X13: N = trained against Se50 with its noise shared across the CFT ensemble (else = bS2)
+           "bN2": "cpl-cft-B-a3e6-Se50sn-s200",
+           # X14: seeds 300/400 of both arms
+           "bD3": "cpl-cft-B-a3e6-De50-s300", "bS3": "cpl-cft-B-a3e6-Se50-s300",
+           "bD4": "cpl-cft-B-a3e6-De50-s400", "bS4": "cpl-cft-B-a3e6-Se50-s400"}
 CFT_OCN = {"cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
 
 
@@ -97,7 +102,7 @@ def atm_ckpt(tok: str) -> str:
         return f"{RC3}/checkpoints/atmosphere.tar"
     if tok in OLD_ATM:
         return OLD_ATM[tok]
-    m = re.fullmatch(r"([bc][DS]\d+)e(\d+)", tok)
+    m = re.fullmatch(r"([bc][DSN]\d+)e(\d+)", tok)
     if m and m[1] in CFT_ATM:
         return cft_atm_path(m[1], int(m[2]))
     m = re.fullmatch(r"(2m)?(\d+)e(\d+)", tok)
@@ -122,7 +127,7 @@ def ocn_ckpt(tok: str) -> str:
     return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
 
 
-SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|2m\d+e\d+|\d+e\d+|[bc][DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|2m\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
+SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|2m\d+e\d+|\d+e\d+|[bc][DSN]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|2m\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
 
 
 def parse_system(name: str) -> dict:
