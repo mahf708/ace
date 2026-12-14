@@ -647,3 +647,9 @@
 - 12-14 00:12 Queued 55-ens-abD2e2-orc3-1990 (8 x 40 yr, same seeds as a3e6-orc3's 1990 start). Purpose: a low-noise ENSO amplitude check of the current CFT leader before e4, compared paired with a3e6-orc3 (1990 SD 0.95, ratio 0.61) and rc3 (1.17).
 - 12-14 00:14 check-in. The piControl HPSS restore completed at 22:36 (3409 files, 0 bad). The follow-up job 63142262 failed: make_landfrac_pi.py asserted on year 0571, but the MPAS 5-day data end at 0570-12-27. The 71 landfrac files 0500-0570 exist and cover every R4 run (the longest ends 0570-01-06). Fixed the default to (500, 570) and queued 56-diag-pi-{rc3,a3e6-orc3} by name (7-h walltime guard). Training: ocn-s e86, noramp e69, ocn-2m e8, atm-2m e1, CFT B e2 (bD1 stopped), X8 in its first epoch. Both roll runs are going.
 - 12-14 01:24 CFT B e2 complete: bD2 SD 1.26 (ratio 0.91, mini d +0.036, RMSE 0.991) leads; bS2 1.17 (its (iii) fails at e2 only, kept); bS1 0.97 (first strike). With 23 nodes idle: queued 55-ens-abS2e2-orc3-1990 (40-yr check, matching bD2e2's) and X8b = C-light seed 200 (cpl-cft-C-a3e6-Se50-s200), the replicate codex asked for.
+- 12-14 02:21 check-in.
+  - CFT B training finished (4 epochs; bS1/bD2/bS2 rc=0 at 01:47-01:50). X8 (cS1) finished its 2 epochs (01:38). X8b is training.
+  - cft/eval_epoch.sh queued the e3/e4 suites and the cS1 e2 suite; they are filling the idle nodes.
+  - X8 e1: with orc3 its atmosphere gives SD 1.28 (ratio 0.90), the best so far. With its OWN trained ocean it drops to 0.97, so the trained ocean damps ENSO (one epoch, one seed). Waiting for e2.
+  - e3 atm gates: all pass (iii). Damping bS1 1.96, bD2 2.01, bS2 2.15. Atm-alone noise is up to 4.44-4.63 (parent 4.13; E3SM 4.1-4.9). Mini-S2D d: +0.039 / +0.004 / -0.034.
+  - Training: ocn-s e89, ocn-2m e12, atm-2m e1.
