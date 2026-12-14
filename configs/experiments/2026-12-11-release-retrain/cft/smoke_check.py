@@ -20,7 +20,7 @@ import sys
 import torch
 
 run, recipe, atm_parent, ocn_parent, out = sys.argv[1:6]
-REPO = os.environ["ACE_SRC"]
+REPO = os.environ.get("REPO_ROOT", os.environ["ACE_SRC"])  # scripts/coupled/ lives in the repo, not the frozen src
 ok = True
 
 

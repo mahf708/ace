@@ -6,6 +6,9 @@ torchcmp/rc3/configs/evaluator.yaml, i.e. ramp [2, 8], hfds formula, offset 0, O
 model trains under the settings it is scored with.
 
     python cft/make_cft_configs.py train <ARM> --recipe B|C --atm CKPT --ocn CKPT [options]
+        e.g. --atm runs/atm-s3/training_checkpoints/ema_ckpt_0006.tar (a3e6) and --ocn De50 (B4's frozen ocean,
+        the CFS path in DE50; "De50" is accepted as a shorthand), torchcmp/rc3/checkpoints/ocean.tar (Se50) or
+        runs/ocn-*/training_checkpoints/ema_ckpt_0050.tar
         writes configs/cpl-cft-<ARM>.yaml (experiment_dir runs/cpl-cft-<ARM>; refuses to overwrite). Queue it with
         tools/make_task.sh <prio> cpl-cft-<ARM> 4  (node-train.sh runs fme.coupled.train for a coupled config).
     python cft/make_cft_configs.py train <ARM> ... --smoke
@@ -25,14 +28,19 @@ Recipes (O LOG 11-25..11-28; fme.coupled.train, one optimizer over both componen
        batch 16 (4 nodes, local batch 1), gradient accumulation on.
   C  = O's C2 (joint, for variability): B's atmosphere settings, and the ocean trains too (its parent's loss, all
        steps, windows 0/1/2/4 ocean steps with p .1/.3/.3/.3). C2 raised OHU to 1.16-1.58 and failed the trends,
-       so joint arms need guards. Guards this fme supports (flags below):
-         --single-component   optimize_single_component_per_batch: each batch optimizes ONE realm (50/50)
-         --ocn-loss-weight W  ocean loss weight (default 1); --atm-loss-weight likewise
-         --ocn-steps          ocean window (e.g. "1:.5,2:.5"), shorter windows = less ocean drift signal
-         --max-grad-norm X    global gradient clipping (OptimizationConfig.max_grad_norm, both realms together)
+       so joint arms need guards. Options for C (reviews notes/review/2026-12-13-cft-plan/):
+         --ocn-steps S        ocean window distribution, e.g. "0:.8,1:.1,2:.1" = sparse ocean updates (0 = the ocean
+                              takes no gradient that batch): the one effective ocean-specific lever available now
          --ocn-trainable P    freeze the ocean except parameters matching the glob(s) P (FrozenParameterConfig)
-       NOT available: a per-component learning rate (one optimizer, one lr for stepper.modules), and L2-SP
-       (ParameterInitializationConfig.alpha) is ignored by the coupled stepper (it never adds the regularizer loss).
+         --max-grad-norm X    global gradient clipping (OptimizationConfig.max_grad_norm, both realms together)
+         --ocn-loss-weight W / --single-component (optimize_single_component_per_batch): available but NOT guards:
+                              under one AdamW a constant loss scale largely cancels in the update, and the
+                              single-component switch only halves each realm's updates while still running both.
+       NOT available: a per-component learning rate (OptimizationConfig.build puts every parameter of
+       stepper.modules into ONE AdamW group), and L2-SP (ParameterInitializationConfig.alpha) is ignored by the
+       coupled stepper (it never adds the regularizer loss).
+       Note: the atmosphere and ocean window samplers are both np.random.RandomState(seed + 5 + 684) and draw once per
+       batch, so their window lengths are perfectly rank-correlated (cft/window_hist.py prints the joint table).
   Both: n_ensemble 2 (our atmospheres and the Se50-family oceans train with EnsembleLoss), 4 coupled steps (20 days)
   per window. Train data 0101 1940-01-06..1990-01-01 + 0201 1990-01-06..2040-01-01 (~7300 windows/epoch);
   validation 0101 2045-01-06..2045-07-01 (outside every parent's training span). Inline inference off.
@@ -59,12 +67,17 @@ from make_ens import coupled_config  # noqa: E402
 
 RUNS = f"{EXP}/runs"
 SMOKE_DIR = f"{RUNS}/.cft-smoke"
+CFS_OLD = "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10"
 # Training configs of the rc3 components' parents (the shipped checkpoints have no job/train.yaml next to them):
 # rc3 atmosphere = B4e3 (CFT of E66S06 e9, loss unchanged), rc3 ocean = Se50 (ocn-prod-stoch-2m-s1 e50).
 PARENT_YAML = {
     os.path.realpath(f"{C.RC3}/checkpoints/atmosphere.tar"): f"{C.OLD_EXP}/configs/atm-S-prod-p2-3m-resA-s6.yaml",
     os.path.realpath(f"{C.RC3}/checkpoints/ocean.tar"): f"{C.OLD_EXP}/configs/ocn-prod-stoch-2m-s1.yaml",
+    # De50, B4's original frozen deterministic ocean (CFS copy, md5 d115a2cb6e29c9fc4798e26d2629b057): MSE loss
+    f"{CFS_OLD}/runs/ocn-prod-det-2m-s1/training_checkpoints/ema_ckpt_0050.tar":
+        f"{CFS_OLD}/configs/ocn-prod-det-2m-s1.yaml",
 }
+DE50 = f"{CFS_OLD}/runs/ocn-prod-det-2m-s1/training_checkpoints/ema_ckpt_0050.tar"
 FROZEN = [{"frozen": {"exclude": []}}]  # exclude=[] -> every parameter frozen (requires_grad False)
 ATM_STEPS = [(1, 0.25), (4, 0.25), (21, 0.3), (41, 0.2)]  # O B2/B4/C2
 OCN_STEPS = [(0, 0.1), (1, 0.3), (2, 0.3), (4, 0.3)]  # O C2
@@ -116,7 +129,7 @@ def member_dataset(member, start, stop):
 def build(a):
     name = f"cpl-cft-{a.arm}"
     exp_dir = f"{SMOKE_DIR}/{a.arm}" if a.smoke else f"{RUNS}/{name}"
-    atm_ckpt, ocn_ckpt = os.path.realpath(a.atm), os.path.realpath(a.ocn)
+    atm_ckpt, ocn_ckpt = os.path.realpath(a.atm), os.path.realpath(DE50 if a.ocn == "De50" else a.ocn)
     for p in (atm_ckpt, ocn_ckpt):
         assert os.path.exists(p), p
     train_ocn = a.recipe == "C"
@@ -230,6 +243,10 @@ def cmd_train(a):
 def cmd_eval(a):
     system = {"atm_ckpt": os.path.realpath(a.atm), "ocn_ckpt": os.path.realpath(a.ocn), "variant": a.variant}
     c = coupled_config(system, a.member, a.start, a.days / 365.0, a.seed, monthly=None)
+    ovr = c["checkpoint_path"]["ocean_stepper_override"]
+    if ovr.get("noise_scale") == 1.0:
+        # a no-op for the stochastic oceans, but fme refuses any noise_scale for a deterministic ocean (De50)
+        del ovr["noise_scale"]
     c = {"experiment_dir": a.exp_dir, **c}
     with open(a.out, "w") as f:
         f.write(f"# GENERATED by cft/make_cft_configs.py eval: atm {system['atm_ckpt']}, ocn {system['ocn_ckpt']}, "
@@ -249,7 +266,8 @@ def main(argv=None):
     t.add_argument("--atm-yaml", help="parent training config for the atmosphere loss (default: found from the path)")
     t.add_argument("--ocn-yaml", help="parent training config for the ocean loss (default: found from the path)")
     t.add_argument("--variant", default="", choices=sorted(C.VARIANTS), help="eval/common.py inference variant")
-    t.add_argument("--seed", type=int, default=1)
+    t.add_argument("--seed", type=int, default=1,
+                   help="training seed; the window/data samplers use seed+epoch, so use widely spaced seeds (100, 200)")
     t.add_argument("--max-epochs", type=int, default=4)
     t.add_argument("--warmup", type=int, default=100)
     t.add_argument("--lr", type=float, default=1.0e-5)
