@@ -79,8 +79,8 @@ OLD_ATM = {"E66S06e9": "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/atm-S
 # trained ocean extracted to runs/<run>/ocn-ema<E>.tar, e.g. acS1e1-ocS1e1 (own ocean) and acS1e1-orc3 (control).
 CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
            "bD2": "cpl-cft-B-a3e6-De50-s200", "bS2": "cpl-cft-B-a3e6-Se50-s200",
-           "cS1": "cpl-cft-C-a3e6-Se50-s100"}
-CFT_OCN = {"cS1": "cpl-cft-C-a3e6-Se50-s100"}
+           "cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
+CFT_OCN = {"cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
 
 
 def cft_atm_path(arm: str, epoch: int) -> str:
