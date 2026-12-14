@@ -2917,7 +2917,17 @@ def _train_on_batch_recording_gradients(
     crps_training: bool,
     use_gradient_accumulation: bool,
     pushforward_steps: int,
-) -> tuple[TrainOutput, list[torch.Tensor], list[torch.Tensor]]:
+) -> tuple[
+    TrainOutput,
+    list[torch.Tensor | None],
+    list[torch.Tensor],
+    list[EnsembleTensorDict],
+]:
+    """Train on one batch, returning the output, the gradients just before
+    the optimizer step (None for a parameter without one), the updated
+    parameters, and the per-step outputs as stored during the rollout when
+    they were offloaded (empty otherwise).
+    """
     torch.manual_seed(0)
     train_stepper, data = get_regression_stepper_and_data(
         crps_training=crps_training,
@@ -2931,19 +2941,35 @@ def _train_on_batch_recording_gradients(
         use_gradient_accumulation=use_gradient_accumulation,
     ).build(train_stepper.modules, max_epochs=1)
     params = list(train_stepper.modules.parameters())
-    gradients: list[torch.Tensor] = []
+    gradients: list[torch.Tensor | None] = []
     step_weights = optimization._step_weights
 
     def record_gradients_and_step():
-        gradients.extend(
-            torch.zeros_like(p) if p.grad is None else p.grad.clone() for p in params
-        )
+        gradients.extend(None if p.grad is None else p.grad.clone() for p in params)
         step_weights()
 
-    with patch.object(optimization, "_step_weights", record_gradients_and_step):
+    with (
+        patch.object(optimization, "_step_weights", record_gradients_and_step),
+        patch(
+            "fme.ace.stepper.single_module._restore_to_device",
+            wraps=ace_single_module._restore_to_device,
+        ) as restore,
+    ):
         output = train_stepper.train_on_batch(data, optimization)
     assert len(gradients) == len(params)
-    return output, gradients, [p.detach().clone() for p in params]
+    stored = [call.args[0] for call in restore.call_args_list]
+    return output, gradients, [p.detach().clone() for p in params], stored
+
+
+def _assert_stored_offloaded(stored: list[EnsembleTensorDict], n_steps: int):
+    assert len(stored) == n_steps
+    for step_outputs in stored:
+        for value in step_outputs.values():
+            assert value.device.type == "cpu"
+            assert not value.requires_grad
+            if torch.cuda.is_available():
+                # non-blocking copies from the device land in pinned memory
+                assert value.is_pinned()
 
 
 @pytest.mark.parametrize("enable_with", ["config", "env_var"])
@@ -2969,20 +2995,29 @@ def test_train_on_batch_offload_step_outputs_matches_no_offload(
         pushforward_steps=pushforward_steps,
     )
     monkeypatch.delenv("FME_OFFLOAD_STEP_OUTPUTS", raising=False)
-    reference, reference_grads, reference_params = _train_on_batch_recording_gradients(
-        offload_step_outputs=False, **kwargs
+    reference, reference_grads, reference_params, reference_stored = (
+        _train_on_batch_recording_gradients(offload_step_outputs=False, **kwargs)
     )
+    assert reference_stored == []
     if enable_with == "env_var":
         monkeypatch.setenv("FME_OFFLOAD_STEP_OUTPUTS", "1")
-    offloaded, offloaded_grads, offloaded_params = _train_on_batch_recording_gradients(
-        offload_step_outputs=enable_with == "config", **kwargs
+    offloaded, offloaded_grads, offloaded_params, offloaded_stored = (
+        _train_on_batch_recording_gradients(
+            offload_step_outputs=enable_with == "config", **kwargs
+        )
     )
+    _assert_stored_offloaded(offloaded_stored, n_steps=2)
     torch.testing.assert_close(
         offloaded.metrics["loss"], reference.metrics["loss"], rtol=0, atol=0
     )
-    assert any(g.abs().sum() > 0 for g in reference_grads)
+    assert any(g is not None and g.abs().sum() > 0 for g in reference_grads)
+    assert len(offloaded_grads) == len(reference_grads)
     for reference_grad, offloaded_grad in zip(reference_grads, offloaded_grads):
-        torch.testing.assert_close(offloaded_grad, reference_grad, rtol=0, atol=0)
+        if reference_grad is None:
+            assert offloaded_grad is None
+        else:
+            assert offloaded_grad is not None
+            torch.testing.assert_close(offloaded_grad, reference_grad, rtol=0, atol=0)
     for reference_param, offloaded_param in zip(reference_params, offloaded_params):
         torch.testing.assert_close(offloaded_param, reference_param, rtol=0, atol=0)
     assert offloaded.gen_data.keys() == reference.gen_data.keys()
@@ -2996,6 +3031,21 @@ def test_train_on_batch_offload_step_outputs_matches_no_offload(
         # outputs of the optimized steps are still attached to the graph
         assert not offloaded_value.requires_grad
         assert reference_value.requires_grad
+
+
+@pytest.mark.skipif(
+    not torch.cuda.is_available(),
+    reason="on the CPU the offloaded copy is the device tensor itself",
+)
+def test_offload_step_outputs_stored_pinned_on_cpu_off_the_device():
+    _, _, _, stored = _train_on_batch_recording_gradients(
+        offload_step_outputs=True,
+        crps_training=False,
+        use_gradient_accumulation=False,
+        pushforward_steps=0,
+    )
+    assert DEVICE.type == "cuda"
+    _assert_stored_offloaded(stored, n_steps=2)
 
 
 def test_offload_step_outputs_inactive_in_eval_mode(monkeypatch: pytest.MonkeyPatch):

@@ -189,6 +189,11 @@ def test_overwrite_weights_size_mismatch_message():
     to_module = SimpleLinearModule(10, 10)
     from_state = {"custom_param": torch.randn(12)}
     with pytest.raises(
-        ValueError, match=r"custom_param with shape \(10,\) has size 10.*\(12,\)"
+        ValueError,
+        match=(
+            r"custom_param with shape \(10,\) has size 10 along axis 0, "
+            r"which needs to be greater than or equal to the loaded parameter "
+            r"size 12 \(loaded shape \(12,\)\)"
+        ),
     ):
         overwrite_weights(from_state, to_module)
