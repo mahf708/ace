@@ -107,20 +107,21 @@ def atm_ckpt(tok: str) -> str:
 
 
 def ocn_ckpt(tok: str) -> str:
-    """'rc3', '<seed>e<epoch>' (ocn-s<seed>) or 'nr<seed>e<epoch>' (ocn-noramp-s<seed>)."""
+    """'rc3', '<seed>e<epoch>' (ocn-s<seed>), 'nr<seed>e<epoch>' (ocn-noramp-s<seed>) or '2m<seed>e<epoch>' (ocn-2m-s<seed>,
+    X5: Se50's recipe on 0101+0201)."""
     if tok == "rc3":
         return f"{RC3}/checkpoints/ocean.tar"
     m = re.fullmatch(r"(c[DS]\d+)e(\d+)", tok)
     if m and m[1] in CFT_OCN:
         return cft_ocn_path(m[1], int(m[2]))
-    m = re.fullmatch(r"(nr)?(\d+)e(\d+)", tok)
+    m = re.fullmatch(r"(nr|2m)?(\d+)e(\d+)", tok)
     if not m:
-        raise ValueError(f"ocean token {tok!r}: want rc3, <seed>e<epoch> or nr<seed>e<epoch>")
-    arm = f"ocn-noramp-s{m[2]}" if m[1] else f"ocn-s{m[2]}"
+        raise ValueError(f"ocean token {tok!r}: want rc3, <seed>e<epoch>, nr<seed>e<epoch> or 2m<seed>e<epoch>")
+    arm = {"nr": f"ocn-noramp-s{m[2]}", "2m": f"ocn-2m-s{m[2]}"}.get(m[1], f"ocn-s{m[2]}")
     return f"{EXP}/runs/{arm}/training_checkpoints/ema_ckpt_{int(m[3]):04d}.tar"
 
 
-SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+|[bc][DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
+SYSTEM_RE = re.compile(r"^(?:rc3|a(?P<a>rc3|\d+e\d+|[bc][DS]\d+e\d+)-o(?P<o>rc3|nr\d+e\d+|2m\d+e\d+|\d+e\d+|c[DS]\d+e\d+))(?:-v(?P<v>[a-z0-9]+))?$")
 
 
 def parse_system(name: str) -> dict:
