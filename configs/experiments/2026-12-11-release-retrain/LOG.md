@@ -577,3 +577,14 @@
   - queue: extracts new epochs (create_decoupled_checkpoint.py, run's frozen src, atomic), writes + commits configs, queues 54-cft-atm-gates-e<E> (alone, probes, L6 seeds 1-3), 54-cft-cpl-screen-e<E> (with orc3, seeds 101-106), 57-cft-co2core-e<E>, 59-cft-mini-s2d-e<E>. Markers in logs/cft-eval/queued/.
   - Parent baseline: only a3e6's L6 seeds 2,3 were missing -> queued 54-cft-a3e6-l6seeds.
   - score: runs gates.py/co2.py/score_mini.py on finished sets, the ENSO feedbacks (notes/review/2026-12-13-enso definitions; npz in notes/review/2026-12-13-cft-plan/enso-data/), writes notes/review/2026-12-13-cft-plan/B-epochs.md with the synthesis kill rule (report only). Parent row reproduces the ENSO README (SD 1.06, noise 3.53/4.13, a_sw 1.81/1.95).
+- 12-13 21:45 **Atm noise-scale sweep (57-cpl-atmnoise) — REJECTED as an ENSO lever.** 10-yr coupled screens, 6 seeds each, with Se50. Mean Niño3.4 SD ratio:
+  - rc3: 1.0 → 0.74, 1.2 → 0.80, 1.4 → 0.62.
+  - a3e6-orc3: 1.0 → 0.70, 1.2 → 0.55, 1.4 → 0.38.
+  - Raising the noise warms the mean state instead:
+    - G3 +0.2 → +2.4 → +5.5 (rc3);
+    - 0–700 m OHU ratio about 1.7 → 7.3 → 15;
+    - last-yr SST bias +0.0 → +0.2 → +0.55 K;
+    - at 1.4, 1–2 collapse months in 11 of 12 runs and every RMSE fails.
+  - The SFNO noise channel is not separable from the radiative and energy state. Wind-noise amplitude has to come from training (CFT), not from inference scaling.
+- 12-13 21:30 atm e10 in all 5 runs (tasks done). Queued 54-atm-gates-e10 (30), 59-co2-e10 (320: core + aimip/erf battery, 6 nodes), 59-cpl-screen-e10 (5), 59-mini-s2d-e10 (60, 8 nodes), 57-ocn-gates-e80 (3).
+  - Slip: a wildcard mv also moved 4 staged, unrelated files from eval/pending-tasks into pool/tasks (30-rc3-gates, 31-rc3-ens-tier2, 56-diag-pi-{rc3,a3e6-orc3}). Moved back within a minute, unclaimed and not run.
