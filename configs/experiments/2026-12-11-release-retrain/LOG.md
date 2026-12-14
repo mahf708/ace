@@ -682,3 +682,6 @@
   - eval/common.py: new ocean token 2m<seed>e<epoch> → runs/ocn-2m-s<seed>.
   - Queued 57-ocn2m-early: ocean-alone gates gate-o2m{1,2,3}e{10,15}-alone-10y-r (6 runs) and 10-yr coupled screens with the rc3 atmosphere, arc3-o2m{1,2,3}e{10,15} × seeds 101-106 (36 runs). These pair with the existing arc3-o{1,2,3}e* screens and gate-o*e10-r.
 - 12-14 05:32 user: submitted two 16-node pools now (63163889, 63163890; 48 h, e3sm_g, pending on Priority). Allocation at 05:30: e3sm_g project 714,503 of 725,674 charged (~11.2k left); user cap 65,040 of 100,000. m5451_g and m5129_g are exhausted. Live pools: 63072727/8 end ~11:10/11:35; 63099750 ends ~03:45 12-15; 63099749 ends ~07:00 12-15.
+
+## 2026-12-14 06:16 check-in
+- Release recipe recorded (EXPERIMENTS.md top, exceptions ledger). atm-2m e6 screens staged (57-atm2m-e6, released by watcher). X8b cS2 e2 evals queued (finish only; arm frozen). Training: atm-2m e2, ocn-2m e17-18, ocn-s e93-96, noramp e79-83. abD2e4 40-yr, rolls, 57-ocn2m-early running.
