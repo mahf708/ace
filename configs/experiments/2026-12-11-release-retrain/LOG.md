@@ -504,3 +504,14 @@
   - Old-campaign context for CFT: C2 (joint, aimed at variability) gave OHU 1.16–1.58 and failed (i)/(ii). B4 (atm-only vs frozen deterministic D) gave rc3's ENSO amplitude. The ~3-yr ENSO period (E3SM 5.6) survived every fine-tune (O notes/FINETUNE-REPORT-20261127.md).
 - 12-13 ~20:55 diagnostics port plan done (notes/DIAG-PORT-PLAN.md). ens runs save only 6 atm + 2 ocean monthly fields, so ENSO feedbacks, thermocline/WWV and AMOC need paper-output reruns (~18 node-h/system for Phase 1). Implementation agent started on Phase 0 (outputs infra, smoke incl. bit-identity) + Phase 1 (CPU analyses on existing runs; GPU -po/pi runs for rc3, a3e6-orc3 on idle nodes). CFT plan review sent to codex (gpt-6.3-astra high) and agy (gemini-4-neon high): notes/review/2026-12-13-cft-plan/.
 - 12-13 ~21:15 CFT plan reviewed by codex + agy → notes/review/2026-12-13-cft-plan/SYNTHESIS.md. Arm B first: a3e6 vs the frozen ORIGINAL deterministic De50 (found in CFS, MD5 verified) and vs Se50, seeds 100/200. No joint C yet: loss_weight is inert under AdamW and single-component selection only wastes steps. C waits for per-component LR + ocn-2m e50. ENSO target reframed to 4–8 yr power share, lag-12 ACF and Q, not the single-member peak. CFT agent told to support De50 and an --ocn-steps option.
+- 12-13 ~21:35 **ENSO diagnosis** (notes/review/2026-12-13-enso/README.md; tables verified against tier2_feedbacks.tsv):
+  - **Bjerknes wind feedback is fine:** 6.2–8.1 vs E3SM 6.6–7.7; rc3 = a3e6 at 1990 (7.33 / 7.35).
+  - **Net heat-flux damping is ~25% too strong** in every emulator (about −9.3 vs −7.2 W m-2 K-1). The weak SW cloud feedback drives it, but this does not separate rc3 from a3e6.
+  - **The amplitude gap tracks residual (stochastic) equatorial wind-stress noise:**
+    - correlation with amplitude r 0.88–0.92 within each start;
+    - rc3 0.79–0.94 of E3SM, non-CFT atmospheres 0.68–0.84;
+    - atm-alone on E3SM SST: rc3 0.96, a3e6 0.89.
+    - The CFT atmosphere's ENSO advantage is weather noise, not feedback.
+  - **The 1990 target is an outlier:** 0101's 1990–2029 Niño3.4 SD (1.62) is the highest of 106 sliding windows across 6 members (median 1.32). Against the median, rc3 = 0.95 and a3e6/a3e8/a2e8 = 0.77–0.81. Score ENSO against the cross-member spread from now on.
+  - **Period:** emulators are moderately too biennial (13–21% of variance > 4 yr vs 23%). The likely cause is the wind response sitting 5–8° too far west, plus the excess damping. Unproven without emulator SSH.
+  - Queued **57-cpl-atmnoise**: atmosphere noise_scale 1.2 / 1.4 at inference, on rc3 and a3e6-orc3, 6 seeds each (24 × 10 yr, 6 nodes). Baselines at 1.0 exist.
