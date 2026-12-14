@@ -685,3 +685,4 @@
 
 ## 2026-12-14 06:16 check-in
 - Release recipe recorded (EXPERIMENTS.md top, exceptions ledger). atm-2m e6 screens staged (57-atm2m-e6, released by watcher). X8b cS2 e2 evals queued (finish only; arm frozen). Training: atm-2m e2, ocn-2m e17-18, ocn-s e93-96, noramp e79-83. abD2e4 40-yr, rolls, 57-ocn2m-early running.
+- 2026-12-14 07:35: user OK ("do whatever it takes"): X9 ocn-2m seeds 101/201/301 queued; X10 CFT --full-span added (configs identical without the flag), shared-ocean-noise fme option being implemented by an agent; X11 bS1e4/bS2e4 40-yr controls queued. Ocean-alone depth-band OHU added to gates.py: no correlation with tier-2 deep OHU (r -0.33..+0.30, n=10), so it is not a selector (review/2026-12-14-recipe/SYNTHESIS.md).
