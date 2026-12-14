@@ -29,6 +29,7 @@ from fme.ace.inference.test_evaluator import (
     validate_stepper_ocean,
 )
 from fme.ace.registry.sfno import SphericalFourierNeuralOperatorBuilder
+from fme.ace.stepper import single_module as ace_single_module
 from fme.ace.stepper.channel_weights import DynamicChannelWeightsConfig
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig, ForcingDeriver
 from fme.ace.stepper.forcing_jitter import ForcingJitterConfig
@@ -2802,6 +2803,7 @@ def test_load_stepper_does_not_double_buffer_on_gpu(tmp_path: pathlib.Path):
 
 def get_regression_stepper_and_data(
     crps_training: bool = False,
+    **train_config_kwargs,
 ) -> tuple[TrainStepper, BatchData]:
     in_names = ["a", "b"]
     out_names = ["b", "c"]
@@ -2849,7 +2851,7 @@ def get_regression_stepper_and_data(
 
     dataset_info = get_dataset_info(img_shape=img_shape)
     train_stepper = _get_train_stepper(
-        config, dataset_info, loss=loss, n_ensemble=n_ensemble
+        config, dataset_info, loss=loss, n_ensemble=n_ensemble, **train_config_kwargs
     )
     data = BatchData.new_on_device(
         data={
@@ -2908,6 +2910,110 @@ def test_stepper_train_on_batch_regression(use_optimization: bool, crps_training
             filename,
         ),
     )
+
+
+def _train_on_batch_recording_gradients(
+    offload_step_outputs: bool,
+    crps_training: bool,
+    use_gradient_accumulation: bool,
+    pushforward_steps: int,
+) -> tuple[TrainOutput, list[torch.Tensor], list[torch.Tensor]]:
+    torch.manual_seed(0)
+    train_stepper, data = get_regression_stepper_and_data(
+        crps_training=crps_training,
+        offload_step_outputs=offload_step_outputs,
+        pushforward_steps=pushforward_steps,
+    )
+    train_stepper.set_train()
+    optimization = OptimizationConfig(
+        optimizer_type="Adam",
+        lr=0.01,
+        use_gradient_accumulation=use_gradient_accumulation,
+    ).build(train_stepper.modules, max_epochs=1)
+    params = list(train_stepper.modules.parameters())
+    gradients: list[torch.Tensor] = []
+    step_weights = optimization._step_weights
+
+    def record_gradients_and_step():
+        gradients.extend(
+            torch.zeros_like(p) if p.grad is None else p.grad.clone() for p in params
+        )
+        step_weights()
+
+    with patch.object(optimization, "_step_weights", record_gradients_and_step):
+        output = train_stepper.train_on_batch(data, optimization)
+    assert len(gradients) == len(params)
+    return output, gradients, [p.detach().clone() for p in params]
+
+
+@pytest.mark.parametrize("enable_with", ["config", "env_var"])
+@pytest.mark.parametrize(
+    "crps_training, use_gradient_accumulation, pushforward_steps",
+    [
+        pytest.param(False, False, 0, id="mse"),
+        pytest.param(True, False, 0, id="crps"),
+        pytest.param(False, True, 0, id="mse-gradient_accumulation"),
+        pytest.param(False, False, 1, id="mse-pushforward"),
+    ],
+)
+def test_train_on_batch_offload_step_outputs_matches_no_offload(
+    enable_with: str,
+    crps_training: bool,
+    use_gradient_accumulation: bool,
+    pushforward_steps: int,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    kwargs = dict(
+        crps_training=crps_training,
+        use_gradient_accumulation=use_gradient_accumulation,
+        pushforward_steps=pushforward_steps,
+    )
+    monkeypatch.delenv("FME_OFFLOAD_STEP_OUTPUTS", raising=False)
+    reference, reference_grads, reference_params = _train_on_batch_recording_gradients(
+        offload_step_outputs=False, **kwargs
+    )
+    if enable_with == "env_var":
+        monkeypatch.setenv("FME_OFFLOAD_STEP_OUTPUTS", "1")
+    offloaded, offloaded_grads, offloaded_params = _train_on_batch_recording_gradients(
+        offload_step_outputs=enable_with == "config", **kwargs
+    )
+    torch.testing.assert_close(
+        offloaded.metrics["loss"], reference.metrics["loss"], rtol=0, atol=0
+    )
+    assert any(g.abs().sum() > 0 for g in reference_grads)
+    for reference_grad, offloaded_grad in zip(reference_grads, offloaded_grads):
+        torch.testing.assert_close(offloaded_grad, reference_grad, rtol=0, atol=0)
+    for reference_param, offloaded_param in zip(reference_params, offloaded_params):
+        torch.testing.assert_close(offloaded_param, reference_param, rtol=0, atol=0)
+    assert offloaded.gen_data.keys() == reference.gen_data.keys()
+    for name, reference_value in reference.gen_data.items():
+        offloaded_value = offloaded.gen_data[name]
+        assert offloaded_value.device == reference_value.device == DEVICE
+        torch.testing.assert_close(
+            offloaded_value, reference_value.detach(), rtol=0, atol=0
+        )
+        # the offloaded outputs went through the detached copy; the reference
+        # outputs of the optimized steps are still attached to the graph
+        assert not offloaded_value.requires_grad
+        assert reference_value.requires_grad
+
+
+def test_offload_step_outputs_inactive_in_eval_mode(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("FME_OFFLOAD_STEP_OUTPUTS", "1")
+    train_stepper, data = get_regression_stepper_and_data(offload_step_outputs=True)
+    train_stepper.set_eval()
+    with patch(
+        "fme.ace.stepper.single_module._offload_to_cpu",
+        side_effect=AssertionError("offloaded in eval mode"),
+    ):
+        train_stepper.train_on_batch(data, NullOptimization())
+    train_stepper.set_train()
+    with patch(
+        "fme.ace.stepper.single_module._offload_to_cpu",
+        wraps=ace_single_module._offload_to_cpu,
+    ) as offload:
+        train_stepper.train_on_batch(data, NullOptimization())
+    assert offload.call_count == 2  # once per forward step
 
 
 def test_stepper_predict_regression():

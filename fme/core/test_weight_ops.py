@@ -176,3 +176,19 @@ def test_overwrite_weights_zero_remainder(zero_remainder: bool):
     else:
         assert torch.all(extra != 0)
     torch.testing.assert_close(large.linear.weight.data[:, :10], small.linear.weight)
+
+
+def test_overwrite_weights_dimension_mismatch_message():
+    to_module = SimpleLinearModule(10, 10)
+    from_state = {"custom_param": torch.randn(10, 1)}
+    with pytest.raises(ValueError, match=r"custom_param has 1 dimensions.* 2"):
+        overwrite_weights(from_state, to_module)
+
+
+def test_overwrite_weights_size_mismatch_message():
+    to_module = SimpleLinearModule(10, 10)
+    from_state = {"custom_param": torch.randn(12)}
+    with pytest.raises(
+        ValueError, match=r"custom_param with shape \(10,\) has size 10.*\(12,\)"
+    ):
+        overwrite_weights(from_state, to_module)

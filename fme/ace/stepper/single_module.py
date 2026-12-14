@@ -2,6 +2,7 @@ import contextlib
 import dataclasses
 import datetime
 import logging
+import os
 import pathlib
 from collections.abc import Callable, Generator, Mapping
 from typing import Any, Literal, cast
@@ -42,6 +43,7 @@ from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.dataset.schedule import IntSchedule
 from fme.core.dataset.utils import encode_timestep
 from fme.core.dataset_info import DatasetInfo, MissingDatasetInfo
+from fme.core.device import get_device
 from fme.core.distributed import Distributed
 from fme.core.distributed.parameter_sharding import gathered_parameter_shards
 from fme.core.ema import load_ema_params_if_available
@@ -93,6 +95,36 @@ from fme.core.typing_ import EnsembleTensorDict, TensorDict, TensorMapping
 
 DEFAULT_TIMESTEP = datetime.timedelta(hours=6)
 DEFAULT_ENCODED_TIMESTEP = encode_timestep(DEFAULT_TIMESTEP)
+
+# Setting this environment variable to "1" turns on
+# TrainStepperConfig.offload_step_outputs regardless of the config.
+OFFLOAD_STEP_OUTPUTS_ENV_VAR = "FME_OFFLOAD_STEP_OUTPUTS"
+
+
+def _offload_step_outputs_from_env() -> bool:
+    return os.environ.get(OFFLOAD_STEP_OUTPUTS_ENV_VAR, "0") == "1"
+
+
+def _offload_to_cpu(tensors: EnsembleTensorDict) -> EnsembleTensorDict:
+    """Detached CPU copies of ``tensors``; the originals and their autograd
+    graph are left untouched.
+
+    Copies from a CUDA device are non-blocking (into pinned memory), so their
+    values may only be read on the host after the device's stream is
+    synchronized; copying them back to the device on the same stream is
+    ordered after them and needs no synchronization.
+    """
+    return EnsembleTensorDict(
+        {k: v.detach().to("cpu", non_blocking=True) for k, v in tensors.items()}
+    )
+
+
+def _restore_to_device(
+    tensors: EnsembleTensorDict, device: torch.device
+) -> EnsembleTensorDict:
+    return EnsembleTensorDict(
+        {k: v.to(device, non_blocking=True) for k, v in tensors.items()}
+    )
 
 
 def load_weights_and_history(path: str | None) -> StepperWeightsAndHistory:
@@ -1776,6 +1808,20 @@ class TrainStepperConfig:
             stepper_training defaults to off). Other metrics are computed
             against the raw data either way. Off by default, which keeps the
             objective of runs trained before it existed.
+        offload_step_outputs: Whether, while training, to keep each forward
+            step's outputs on the CPU instead of the device until the
+            optimizer step is done. The outputs are needed only for the
+            metrics and the returned ``TrainOutput`` after the optimizer step,
+            so this frees device memory during the rollout and backward pass
+            of long autoregressive training rollouts, at the cost of a copy
+            to the CPU and back per step. The loss, gradients and returned
+            output values are unchanged; only the stored copy is detached
+            from the autograd graph (the loss is computed from the outputs
+            on the device), so the returned outputs carry no graph. Has no
+            effect in evaluation mode (validation, inference); on the CPU
+            nothing is copied. Setting the environment variable
+            ``FME_OFFLOAD_STEP_OUTPUTS=1`` turns it on regardless of this
+            value.
     """
 
     loss: StepLossConfig = dataclasses.field(default_factory=lambda: StepLossConfig())
@@ -1790,6 +1836,7 @@ class TrainStepperConfig:
     prescribe_sst_in_loss_target: bool = False
     forcing_jitter: list[ForcingJitterConfig] = dataclasses.field(default_factory=list)
     dynamic_channel_weights: DynamicChannelWeightsConfig | None = None
+    offload_step_outputs: bool = False
 
     def __post_init__(self):
         if self.dynamic_channel_weights is not None and self.loss.weights:
@@ -2023,6 +2070,7 @@ class TrainStepper(
         data = self._stepper.forcing_deriver(data)
 
         optimization.set_mode(self._stepper.modules)
+        offload_step_outputs = self._offload_step_outputs
         output_list, per_channel_losses = self._accumulate_loss(
             data,
             target_data,
@@ -2030,6 +2078,7 @@ class TrainStepper(
             metrics,
             n_forward_steps=n_data_steps if evaluate_all_steps else n_loss_steps,
             n_loss_steps=n_loss_steps,
+            offload_step_outputs=offload_step_outputs,
         )
 
         regularizer_loss = self._stepper.get_regularizer_loss()
@@ -2049,6 +2098,9 @@ class TrainStepper(
         for name, value in self._stepper.learned_corrector_values().items():
             metrics[f"corrector/{name}"] = value
 
+        if offload_step_outputs:
+            device = get_device()
+            output_list = [_restore_to_device(o, device) for o in output_list]
         gen_data = process_ensemble_prediction_generator_list(output_list)
 
         stepped = TrainOutput(
@@ -2069,6 +2121,12 @@ class TrainStepper(
         # apply post-processing and return
         return stepped
 
+    @property
+    def _offload_step_outputs(self) -> bool:
+        return self._training and (
+            self._config.offload_step_outputs or _offload_step_outputs_from_env()
+        )
+
     def _accumulate_loss(
         self,
         data: BatchData,
@@ -2077,6 +2135,7 @@ class TrainStepper(
         metrics: dict[str, float],
         n_forward_steps: int,
         n_loss_steps: int,
+        offload_step_outputs: bool = False,
     ) -> tuple[list[EnsembleTensorDict], dict[str, ChannelLossInfo] | None]:
         input_data = self._stepper.prescribe_rollout_ic_sst(
             data.get_start(self._prognostic_names, self.n_ic_timesteps), data
@@ -2146,6 +2205,7 @@ class TrainStepper(
                 n_loss_steps,
                 n_ensemble,
                 ensemble_parallel,
+                offload_step_outputs=offload_step_outputs,
             )
 
     def _ensemble_member_generator(self, dist: Distributed) -> torch.Generator:
@@ -2172,7 +2232,14 @@ class TrainStepper(
         n_loss_steps: int,
         n_ensemble: int,
         ensemble_parallel: bool,
+        offload_step_outputs: bool = False,
     ) -> tuple[list[EnsembleTensorDict], dict[str, ChannelLossInfo] | None]:
+        """Run the rollout, accumulating the loss of its optimized steps.
+
+        With ``offload_step_outputs``, the returned per-step outputs are
+        detached copies on the CPU; the loss is computed from the outputs on
+        the device, so the optimized graph is unchanged.
+        """
         dist = Distributed.get_instance()
         output_list: list[EnsembleTensorDict] = []
         output_iterators = [iter(g) for g in output_generators]
@@ -2194,7 +2261,11 @@ class TrainStepper(
                         for o in step_outputs
                     ]
                 )
-                output_list.append(gen_step)
+                # under ensemble parallelism gen_step holds only this rank's
+                # members, which is what the returned outputs hold either way
+                output_list.append(
+                    _offload_to_cpu(gen_step) if offload_step_outputs else gen_step
+                )
                 # Deltas come from the StepOutput, never the StepDiagnostics carriage.
                 deltas = _concat_members(
                     [
@@ -2231,6 +2302,10 @@ class TrainStepper(
                     # group's members must be summed, not averaged
                     step_total_loss = step_total_loss * dist.ensemble_parallel_size
                 optimization.accumulate_loss(step_total_loss)
+        if offload_step_outputs and torch.cuda.is_available():
+            # one synchronization for all the non-blocking copies to the CPU,
+            # so the stored outputs are safe to read on the host
+            torch.cuda.current_stream().synchronize()
         return output_list, _finalize_per_channel_losses(weighted_sums, total_counts)
 
     def _accumulate_step_loss(
