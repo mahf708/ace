@@ -412,3 +412,21 @@
 - 12-13 17:20 check-in: atm e9 in all runs; queued 54-atm-gates-e9, 59-co2core-e9, 59-cpl-screen-e9, 59-mini-s2d-e9 (30/260/5/60 configs, as e8). All 6 vfx flux-fix tasks placed. Ensembles: arc3-o1/o2/o3e50 9/12/12 of 28, onr 8 each, a2e8/a3e8 8 each. Ocean ocn-s e74-75, noramp e56-60.
 - 12-13 18:30 check-in. A1 e9 (damping / L6 day1 / (iii)): a1 2.00/.120 FAIL, a2 1.92/.123 FAIL, a3 1.90/.075 PASS (4th consecutive epoch), a4 0.87 FAIL, a5 1.86/.086 PASS (2nd consecutive). Coupled e9 (RMSE / Nino ratio): a1 1.03/0.88, a2 1.04/0.74, a3 1.03/0.78, a5 0.97/0.80 all PASS; a4 FAIL (SST -3.3 K, ice 6.6). Mini-S2D e9 L4-9 d vs rc3: a1 -0.001, a2 -0.002, a3 -0.009, a5 +0.001, a4 -0.42. a5 has recovered (e8, e9 (iii) PASS, e9 coupled PASS); the plan said never extend a5, so flag at e10.
 - All 8 tier-2 ensembles done (arc3-o{1,2,3}e50, arc3-onr{1,2,3}e50, a2e8-orc3, a3e8-orc3): queued 53-score-ens-batch2 (CPU). Ocean e75 in all ocn-s: queued 59-cpl-replicates-e75 (arc3-o{1,2,3}e75 seeds 101-106, plus arc3-o2e50/o3e50 seeds 102-106; 28 runs, 7 nodes). vfx flux-fix: the 2040 arms are done (8/8 each); the 1950/1990 arms are running.
+- 12-13 ~18:50 batch-2 tier-2 scored (eval/results/score.md). OHU ratio / spurious-ice members (max Mkm2) / Nino std, all with rc3 atm unless noted:
+  | system | OHU ratio | spurious ice (max Mkm2) | Nino std |
+  |---|---|---|---|
+  | rc3 (Se50) | 1.21 | 1/28 (0.13) | 0.76 |
+  | o1e50 | 1.60 | 12/28 (0.42) | 0.66 |
+  | onr1e50 | 1.66 | 0/28 | 0.71 |
+  | o2e50 | 1.21 | 6/28 (4.0) | 0.75 |
+  | onr2e50 | 1.56 | 5/28 (1.7) | 0.69 |
+  | o3e50 | 0.31 | 24/28 (6.7; cold runaway) | 0.79 |
+  | onr3e50 | 1.25 | 16/28 (8.5) | 0.70 |
+  - 1990-start absolute OHU error (W m-2): rc3 +0.10; ours +0.10 to +0.33 (o3 -0.34, cooled by ice).
+  - Verdict on the ocean hypotheses: none of the six new ocean seeds matches Se50 in 40-yr coupled runs.
+    - (H1) Large seed-to-seed spread.
+    - The freezing ramp in training worsens spurious ice in all three seed pairs (12 vs 0, 6 vs 5, 24 vs 16 members).
+    - The no-ramp seeds (Se50's recipe) still exceed Se50's OHU at 1990 in 3/3 (+0.33/+0.27/+0.12 vs +0.10), and 2/3 have ice events. So either Se50 was a lucky seed of the same recipe or an unidentified recipe difference remains (H2 partly).
+    - H3 (interaction with non-CFT a3e6) is ruled out as the main cause: the failures appear with rc3's atmosphere.
+  - Consequence: the release keeps rc3's ocean (Se50). Queued tier-2 arc3-o{1,2,3}e75 (55-ens-arc3-o*e75-tier2) to test whether more ocean epochs help.
+  - Atm: a3e8-orc3 score 1.57 (a3e6 1.11): OHU 1.11, ice 0/28, Nino 0.65 (a3e6 0.61), trends worse (1990-2009 n=8 -0.103 vs -0.069; 2040 -0.127 vs -0.098). a2e8-orc3 score 1.79: OHU 1.29 (FAIL ii), Nino 0.65, trends -0.100/-0.092. So a3e6 is still the best atmosphere checkpoint; e8 does not recover ENSO and degrades trends.
