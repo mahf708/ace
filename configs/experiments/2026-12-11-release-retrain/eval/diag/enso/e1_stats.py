@@ -220,10 +220,10 @@ def plots(res, spec, lock, systems):
             if (start, lab) not in spec:
                 continue
             f, p = spec[(start, lab)][0][0], np.mean([q for _, q in spec[(start, lab)]], 0)
-            ax.loglog(1 / f, p, color=COL[lab], lw=2 if lab == "E3SM" else 1.4, label=lab)
+            ax.loglog(1 / f, p, color=COL.get(lab, '#CC79A7'), lw=2 if lab == "E3SM" else 1.4, label=lab)
         for name in res["refs"]:
             f, p = spec[("ref", name)][0][0], np.mean([q for _, q in spec[("ref", name)]], 0)
-            ax.loglog(1 / f, p, color=COL[name], lw=1, ls="--", label=name)
+            ax.loglog(1 / f, p, color=COL.get(name, '#CC79A7'), lw=1, ls="--", label=name)
         ax.set_xlim(1, 20)
         ax.set_title(f"start {start}")
         ax.set_xlabel("period (yr)")
@@ -238,9 +238,9 @@ def plots(res, spec, lock, systems):
         ax.plot(range(12), res["e3sm"][start]["all"]["sd_month"], color="k", lw=2, label="E3SM")
         for s in systems:
             if (start, s) in lock:
-                ax.plot(range(12), lock[(start, s)], color=COL[s], label=s)
+                ax.plot(range(12), lock[(start, s)], color=COL.get(s, '#CC79A7'), label=s)
         for name, d in res["refs"].items():
-            ax.plot(range(12), d["sd_month_mean"], color=COL[name], ls="--", label=name)
+            ax.plot(range(12), d["sd_month_mean"], color=COL.get(name, '#CC79A7'), ls="--", label=name)
         ax.set_xticks(range(12), list(MON))
         ax.set_title(f"start {start}")
         ax.grid(alpha=0.3)
@@ -261,11 +261,11 @@ def plots(res, spec, lock, systems):
                 if d:
                     ax.errorbar([x + 0.2 * (j - 1)], [d[key]["median"]],
                                 yerr=[[d[key]["median"] - d[key]["min"]], [d[key]["max"] - d[key]["median"]]],
-                                fmt="o", color=COL[s], ms=4, label=s if start == starts[0] else None)
+                                fmt="o", color=COL.get(s, '#CC79A7'), ms=4, label=s if start == starts[0] else None)
             ticks.append(start)
             x += 1
         for name, d in res["refs"].items():
-            ax.axhspan(d[key]["min"], d[key]["max"], color=COL[name], alpha=0.12, label=f"{name} range")
+            ax.axhspan(d[key]["min"], d[key]["max"], color=COL.get(name, '#CC79A7'), alpha=0.12, label=f"{name} range")
         ax.set_xticks(range(len(ticks)), ticks)
         ax.set_title(lab)
         ax.grid(alpha=0.3)

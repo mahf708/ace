@@ -662,3 +662,8 @@
   - Every arm passes (iii) except bD2 e4 (damping 2.22) and bS2 e2. No collapses; RMSE 0.975-1.004.
   - Conclusion: the 10-yr screens cannot separate the arms at this effect size. The paired 40-yr 1990 ensembles (8 members, same seeds as a3e6-orc3) decide. abD2e2 is at 6 of 8, abS2e2 is running.
   - No further kills, to avoid acting on noise. Training is finished anyway, so the kills only change what gets evaluated.
+- 12-14 03:39 **40-yr ENSO check: CFT bD2e2 (X3 seed 200, e2) restores the amplitude.** 1990 start, 8 members, same seeds as a3e6-orc3:
+  - Niño3.4 SD median 1.12 [1.02, 1.37] vs 0.95 [0.85, 1.15] for a3e6-orc3 (rc3 1.17; E3SM 0101 1.54; LE 40-yr chunks 1.20).
+  - Paired per member: +0.185 ± 0.065 K (t = 2.9), higher in 6 of 8 members.
+  - It restores negative skew (−0.21 vs −0.03) but also rc3's biennial tendency (acf12 −0.46 vs −0.34; >4 yr share 0.10 vs 0.12).
+  - Promotion by the rule (beats a3e6-orc3 on ENSO; (iii) PASS at e2: damping 1.85, L6 .067; ERF 1.46): queued the full tier-2 (55-ens-abD2e2-orc3-tier2, the 20 runs missing for 1950/2040/0201) and the S2D A set (55-s2d-abD2e2-orc3, 78 starts). It becomes the candidate only if the tier-2 criteria hold; codex review requested. abS2e2 40-yr is still running.
