@@ -126,8 +126,19 @@ def _hfds_offset(v):
 # stand-in for a CO2-dependent offset; use each only with its own start).
 HFDS_FIX = {"fx1950": -0.166, "fx1990": -0.124, "fx2040": -0.063}
 
+def _atm_noise(v):
+    def f(c):
+        c["atmosphere_stepper_override"] = {"noise_scale": v}
+    return f
+
+
+# Atmosphere noise-scale sweep (notes/review/2026-12-13-enso/README.md: the ENSO amplitude gap tracks weak residual
+# equatorial wind-stress noise, r 0.88-0.92; Bjerknes is fine): an<NN> = atmosphere noise_scale NN/10 at inference.
+ATM_NOISE = {"an12": 1.2, "an14": 1.4}
+
 # Each variant edits a copy of the checkpoint_path block.
-VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277, **{k: _hfds_offset(v) for k, v in HFDS_FIX.items()}}
+VARIANTS = {"": None, "noramp": _no_ramp, "g277": _g277, **{k: _hfds_offset(v) for k, v in HFDS_FIX.items()},
+            **{k: _atm_noise(v) for k, v in ATM_NOISE.items()}}
 
 
 def ocean_stepper_override(variant: str = "") -> dict:
