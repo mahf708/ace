@@ -644,3 +644,4 @@
   - bS1: 1.16 → 0.97. First strike under the amended rule; it runs to e3.
   - bS2: (iii) FAIL (damping 2.22); its e2 coupled screens are pending, and a second SD strike would stop it.
   - The coupled SW feedback stays far below E3SM in every arm. The 10-yr SD screens are noisy (±0.05-0.08 on a 6-seed median), so a winner needs 40-yr confirmation.
+- 12-14 00:12 Queued 55-ens-abD2e2-orc3-1990 (8 x 40 yr, same seeds as a3e6-orc3's 1990 start). Purpose: a low-noise ENSO amplitude check of the current CFT leader before e4, compared paired with a3e6-orc3 (1990 SD 0.95, ratio 0.61) and rc3 (1.17).
