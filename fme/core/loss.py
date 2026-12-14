@@ -11,7 +11,7 @@ import torch.nn.functional as F
 from fme.core.device import get_device
 from fme.core.distributed.distributed import Distributed
 from fme.core.ensemble import get_crps, get_energy_score
-from fme.core.gridded_ops import GriddedOperations
+from fme.core.gridded_ops import GriddedOperations, LatLonOperations
 from fme.core.name_and_prefix_matcher import NameAndPrefixSelection
 from fme.core.normalizer import StandardNormalizer
 from fme.core.packer import Packer
@@ -671,12 +671,30 @@ class CRPSLoss(torch.nn.Module):
     avoiding numerical issues with fair CRPS.
     """
 
-    def __init__(self, alpha: float):
+    def __init__(
+        self,
+        alpha: float,
+        area_weighted_mean: Callable[[torch.Tensor], torch.Tensor] | None = None,
+    ):
+        """
+        Args:
+            alpha: almost-fair CRPS alpha.
+            area_weighted_mean: if given, reduces the pointwise CRPS over the
+                horizontal dims with this (normalized) area-weighted mean
+                instead of an unweighted mean over grid points. It must be
+                exact under spatial parallelism (e.g.
+                ``GriddedOperations.area_weighted_mean``, which sums each
+                tile's weighted values and weights over the spatial group).
+        """
         super().__init__()
         self.alpha = alpha
+        self._area_weighted_mean = area_weighted_mean
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> list[LossComponent]:
-        return [StandardLoss(_spatial_mean(get_crps(x, y, alpha=self.alpha)))]
+        crps = get_crps(x, y, alpha=self.alpha)
+        if self._area_weighted_mean is not None:
+            return [StandardLoss(self._area_weighted_mean(crps))]
+        return [StandardLoss(_spatial_mean(crps))]
 
 
 class FiniteDifferenceCRPSLoss(torch.nn.Module):
@@ -688,35 +706,89 @@ class FiniteDifferenceCRPSLoss(torch.nn.Module):
     lat and lon diffs have incompatible shapes).
     """
 
-    def __init__(self, alpha: float, levels: int = 1):
+    def __init__(
+        self,
+        alpha: float,
+        levels: int = 1,
+        area_weights: torch.Tensor | None = None,
+    ):
+        """
+        Args:
+            alpha: almost-fair CRPS alpha.
+            levels: number of (2x2 average-pooled) resolution levels.
+            area_weights: optional ``(H, W)`` area weights of the global grid.
+                If given, each difference field is reduced with a normalized
+                area-weighted mean (latitude differences use the mean weight
+                of the two rows, coarser levels use sum-pooled weights)
+                instead of an unweighted mean. Not supported under spatial
+                parallelism.
+        """
         super().__init__()
         if levels < 1:
             raise ValueError(f"levels must be at least 1, got {levels}")
         self.alpha = alpha
         self.levels = levels
+        self._area_weights = area_weights
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> list[LossComponent]:
-        result = _get_finite_difference_crps_loss(x, y, self.alpha, levels=self.levels)
+        weights = self._area_weights
+        if weights is not None:
+            if Distributed.get_instance().has_spatial_parallelism:
+                raise NotImplementedError(
+                    "Area-weighted finite-difference CRPS is not supported "
+                    "under spatial parallelism."
+                )
+            weights = weights.reshape(weights.shape[-2:]).to(
+                device=x.device, dtype=x.dtype
+            )
+        result = _get_finite_difference_crps_loss(
+            x, y, self.alpha, levels=self.levels, weights=weights
+        )
         return [StandardLoss(result / self.levels)]
 
 
-def _reduce_spatial(t: torch.Tensor) -> torch.Tensor:
-    """Reduce trailing (non-batch, non-channel) dims of a ``(B, C, ...)`` tensor."""
+def _reduce_spatial(
+    t: torch.Tensor, weights: torch.Tensor | None = None
+) -> torch.Tensor:
+    """Reduce trailing (non-batch, non-channel) dims of a ``(B, C, ...)`` tensor.
+
+    If ``weights`` (broadcastable to the last two dims) is given, the last two
+    dims are reduced with a normalized weighted mean.
+    """
     if t.ndim <= 2:
         return t
+    if weights is not None:
+        w = weights.expand(t.shape[-2:])
+        t = (t * w).sum(dim=(-2, -1)) / w.sum()
+        if t.ndim <= 2:
+            return t
     return t.mean(dim=tuple(range(2, t.ndim)))
 
 
 def _get_finite_difference_crps_loss(
-    x: torch.Tensor, y: torch.Tensor, alpha: float, levels: int
+    x: torch.Tensor,
+    y: torch.Tensor,
+    alpha: float,
+    levels: int,
+    weights: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Returns a ``(B, C)`` tensor summing contributions from each level."""
+    """Returns a ``(B, C)`` tensor summing contributions from each level.
+
+    ``weights`` is an optional ``(H, W)`` area-weight field for ``x``/``y``.
+    """
     x_diff_lat = x[..., 1:, :] - x[..., :-1, :]
     y_diff_lat = y[..., 1:, :] - y[..., :-1, :]
-    crps_lat = _reduce_spatial(get_crps(x_diff_lat, y_diff_lat, alpha=alpha))
+    if weights is not None:
+        w_lat: torch.Tensor | None = 0.5 * (weights[1:, :] + weights[:-1, :])
+        w_lon: torch.Tensor | None = 0.5 * (
+            weights + torch.roll(weights, shifts=-1, dims=-1)
+        )
+    else:
+        w_lat = w_lon = None
+    crps_lat = _reduce_spatial(get_crps(x_diff_lat, y_diff_lat, alpha=alpha), w_lat)
     x_diff_lon = torch.roll(x, shifts=-1, dims=-1) - x
     y_diff_lon = torch.roll(y, shifts=-1, dims=-1) - y
-    crps_lon = _reduce_spatial(get_crps(x_diff_lon, y_diff_lon, alpha=alpha))
+    crps_lon = _reduce_spatial(get_crps(x_diff_lon, y_diff_lon, alpha=alpha), w_lon)
     level_crps = 0.5 * (crps_lat + crps_lon)
     if levels > 1:
         x_flat = x.reshape(-1, 1, x.shape[-2], x.shape[-1])
@@ -729,8 +801,17 @@ def _get_finite_difference_crps_loss(
         y_coarse = y_pooled.reshape(
             *y.shape[:-2], y_pooled.shape[-2], y_pooled.shape[-1]
         )
+        if weights is not None:
+            # total area of each coarse cell
+            weights = F.avg_pool2d(
+                weights[None, None],
+                kernel_size=2,
+                stride=2,
+                ceil_mode=True,
+                divisor_override=1,
+            )[0, 0]
         return level_crps + _get_finite_difference_crps_loss(
-            x_coarse, y_coarse, alpha=alpha, levels=levels - 1
+            x_coarse, y_coarse, alpha=alpha, levels=levels - 1, weights=weights
         )
     return level_crps
 
@@ -745,7 +826,32 @@ class EnsembleLoss(torch.nn.Module):
         finite_difference_crps_levels: int = 1,
         almost_fair_crps_alpha: float = 1.0,
         energy_score_whitening: SpectralWhitening | None = None,
+        area_weighted_crps: bool = False,
+        area_weighted_mean: Callable[[torch.Tensor], torch.Tensor] | None = None,
+        area_weights: torch.Tensor | None = None,
     ):
+        """
+        Args:
+            crps_weight: weight of the pointwise CRPS term.
+            energy_score_weight: weight of the spectral energy score term.
+            sht: real SHT used by the energy score.
+            finite_difference_crps_weight: weight of the finite-difference
+                CRPS term.
+            finite_difference_crps_levels: number of finite-difference levels.
+            almost_fair_crps_alpha: almost-fair CRPS alpha.
+            energy_score_whitening: optional spectral whitening of the energy
+                score.
+            area_weighted_crps: if True, reduce the CRPS (and finite-difference
+                CRPS) over the horizontal dims with a normalized area-weighted
+                mean instead of an unweighted mean over grid points. A
+                spatially constant CRPS field gives the same value either way.
+                The energy score is unaffected.
+            area_weighted_mean: the area-weighted mean to use for the CRPS
+                when ``area_weighted_crps`` is True.
+            area_weights: global ``(H, W)`` area weights, required when
+                ``area_weighted_crps`` is True and the finite-difference CRPS
+                is enabled.
+        """
         super().__init__()
         if crps_weight < 0 or energy_score_weight < 0:
             raise ValueError(
@@ -762,12 +868,26 @@ class EnsembleLoss(torch.nn.Module):
                 "crps_weight and energy_score_weight must sum to a positive value, "
                 f"got {crps_weight} and {energy_score_weight}"
             )
-        self.crps_loss = CRPSLoss(alpha=almost_fair_crps_alpha)
+        if area_weighted_crps:
+            if area_weighted_mean is None:
+                raise ValueError("area_weighted_crps=True requires area_weighted_mean")
+            if finite_difference_crps_weight > 0 and area_weights is None:
+                raise ValueError(
+                    "area_weighted_crps=True with finite_difference_crps_weight "
+                    "> 0 requires area_weights"
+                )
+        else:
+            area_weighted_mean = None
+            area_weights = None
+        self.crps_loss = CRPSLoss(
+            alpha=almost_fair_crps_alpha, area_weighted_mean=area_weighted_mean
+        )
         if finite_difference_crps_weight > 0:
             self.diff_crps_loss: FiniteDifferenceCRPSLoss | None = (
                 FiniteDifferenceCRPSLoss(
                     alpha=almost_fair_crps_alpha,
                     levels=finite_difference_crps_levels,
+                    area_weights=area_weights,
                 )
             )
         else:
@@ -875,11 +995,27 @@ class LossConfig:
             whitening = (
                 whitening_config.build() if whitening_config is not None else None
             )
+            area_weighted_crps = bool(kwargs.pop("area_weighted_crps", False))
+            area_weights = None
+            if (
+                area_weighted_crps
+                and kwargs.get("finite_difference_crps_weight", 0.0) > 0
+            ):
+                if not isinstance(gridded_operations, LatLonOperations):
+                    raise ValueError(
+                        "area_weighted_crps with finite_difference_crps_weight "
+                        "> 0 requires a lat-lon grid, got "
+                        f"{type(gridded_operations).__name__}"
+                    )
+                area_weights = gridded_operations.global_area_weights
             main_loss = EnsembleLoss(
                 sht=gridded_operations.get_real_sht(),
                 crps_weight=crps_weight,
                 energy_score_weight=energy_score_weight,
                 energy_score_whitening=whitening,
+                area_weighted_crps=area_weighted_crps,
+                area_weighted_mean=gridded_operations.area_weighted_mean,
+                area_weights=area_weights,
                 **kwargs,
             )
 

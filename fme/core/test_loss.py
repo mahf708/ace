@@ -1,9 +1,11 @@
 import dacite
+import numpy as np
 import pytest
 import torch
 
 from fme.core import metrics
 from fme.core.device import get_device
+from fme.core.ensemble import get_crps
 from fme.core.gridded_ops import GriddedOperations, LatLonOperations
 from fme.core.loss import (
     AreaWeightedMSELoss,
@@ -1403,3 +1405,108 @@ def test_regularizer_channels_come_from_the_deltas():
     torch.testing.assert_close(
         regularizer(deltas).total(), _expected_penalty(deltas, ["b_0"])
     )
+
+
+def _gaussian_area_weights(n_lat: int, n_lon: int) -> torch.Tensor:
+    x, _ = np.polynomial.legendre.leggauss(n_lat)
+    lat = torch.as_tensor(np.arcsin(x), dtype=torch.float32)
+    return torch.cos(lat)[:, None].expand(n_lat, n_lon).clone()
+
+
+def _build_ensemble_loss(n_lat, n_lon, **kwargs):
+    config = LossConfig(type="EnsembleLoss", kwargs=kwargs)
+    return config.build(
+        gridded_operations=LatLonOperations(
+            _gaussian_area_weights(n_lat, n_lon).to(get_device())
+        )
+    )
+
+
+@pytest.mark.parametrize("fd_weight", [0.0, 0.5])
+def test_area_weighted_crps_constant_field_matches_unweighted(fd_weight: float):
+    """A spatially constant error field gives the same loss either way."""
+    n_lat, n_lon = 8, 16
+    torch.manual_seed(0)
+    base = {"crps_weight": 1.0, "finite_difference_crps_weight": fd_weight}
+    if fd_weight > 0:
+        base["finite_difference_crps_levels"] = 2
+    loss_u = _build_ensemble_loss(n_lat, n_lon, **base)
+    loss_w = _build_ensemble_loss(n_lat, n_lon, area_weighted_crps=True, **base)
+    # pointwise CRPS is constant in space (and the FD-CRPS is zero)
+    gen = torch.randn(4, 2, 3, 1, 1).expand(4, 2, 3, n_lat, n_lon).clone()
+    target = torch.randn(4, 1, 3, 1, 1).expand(4, 1, 3, n_lat, n_lon).clone()
+    gen, target = gen.to(get_device()), target.to(get_device())
+    torch.testing.assert_close(
+        _components_total(loss_w(gen, target)),
+        _components_total(loss_u(gen, target)),
+    )
+
+
+def test_area_weighted_finite_difference_crps_constant_field_matches():
+    """Spatially constant pointwise FD-CRPS gives the same value either way."""
+    n_lat, n_lon = 8, 16
+    torch.manual_seed(0)
+    # a lat ramp gives constant lat differences and zero lon differences
+    lat_ramp = torch.arange(n_lat, dtype=torch.float32)[:, None].expand(n_lat, n_lon)
+    gen = torch.randn(4, 2, 3, 1, 1) * lat_ramp
+    target = torch.randn(4, 1, 3, 1, 1) * lat_ramp
+    weights = _gaussian_area_weights(n_lat, n_lon)
+    unweighted = FiniteDifferenceCRPSLoss(alpha=1.0, levels=1)
+    weighted = FiniteDifferenceCRPSLoss(alpha=1.0, levels=1, area_weights=weights)
+    torch.testing.assert_close(
+        _components_total(weighted(gen, target)),
+        _components_total(unweighted(gen, target)),
+    )
+
+
+@pytest.mark.parametrize("fd_weight", [0.0, 0.5])
+def test_area_weighted_crps_downweights_poles(fd_weight: float):
+    n_lat, n_lon = 16, 32
+    torch.manual_seed(0)
+    base = {"crps_weight": 1.0, "finite_difference_crps_weight": fd_weight}
+    loss_u = _build_ensemble_loss(n_lat, n_lon, **base)
+    loss_w = _build_ensemble_loss(n_lat, n_lon, area_weighted_crps=True, **base)
+    polar = torch.zeros(n_lat, n_lon)
+    polar[:2] = 1.0
+    polar[-2:] = 1.0
+    gen = (torch.randn(4, 2, 3, n_lat, n_lon) * polar).to(get_device())
+    target = (torch.randn(4, 1, 3, n_lat, n_lon) * polar).to(get_device())
+    total_u = _components_total(loss_u(gen, target))
+    total_w = _components_total(loss_w(gen, target))
+    assert total_u > 0
+    assert total_w < 0.5 * total_u
+
+
+def test_area_weighted_crps_matches_manual_weighted_mean():
+    n_lat, n_lon = 8, 16
+    torch.manual_seed(0)
+    weights = _gaussian_area_weights(n_lat, n_lon)
+    loss_w = _build_ensemble_loss(
+        n_lat, n_lon, crps_weight=1.0, area_weighted_crps=True
+    )
+    gen = torch.randn(4, 2, 3, n_lat, n_lon, device=get_device())
+    target = torch.randn(4, 1, 3, n_lat, n_lon, device=get_device())
+    crps = get_crps(gen, target, alpha=1.0)
+    w = weights.to(get_device())
+    expected = ((crps * w).sum(dim=(-2, -1)) / w.sum()).mean()
+    torch.testing.assert_close(_components_total(loss_w(gen, target)), expected)
+
+
+@pytest.mark.parametrize("fd_weight", [0.0, 0.5])
+def test_area_weighted_crps_default_unchanged(fd_weight: float):
+    n_lat, n_lon = 8, 16
+    torch.manual_seed(0)
+    base = {"crps_weight": 0.9, "energy_score_weight": 0.1}
+    base["finite_difference_crps_weight"] = fd_weight
+    loss_default = _build_ensemble_loss(n_lat, n_lon, **base)
+    loss_false = _build_ensemble_loss(n_lat, n_lon, area_weighted_crps=False, **base)
+    gen = torch.randn(4, 2, 3, n_lat, n_lon, device=get_device())
+    target = torch.randn(4, 1, 3, n_lat, n_lon, device=get_device())
+    out_default = _components_total(loss_default(gen, target))
+    out_false = _components_total(loss_false(gen, target))
+    crps = get_crps(gen, target, alpha=1.0).mean(dim=(-2, -1))
+    assert loss_default.crps_loss._area_weighted_mean is None
+    torch.testing.assert_close(out_default, out_false, rtol=0, atol=0)
+    if fd_weight == 0.0:
+        es = _components_total(loss_default.energy_score_loss(gen, target))
+        torch.testing.assert_close(out_default, 0.9 * crps.mean() + 0.1 * es)
