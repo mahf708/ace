@@ -681,3 +681,4 @@
 - 12-14 05:25 user: run an early read on ocn-2m (X5). Training curves at e15 track ocn-s within <1 % validation loss; time-mean SST bias is slightly smaller (|bias| ≤ 0.01 K vs up to 0.033). Those curves cannot show the coupled failure modes of ocn-s (spurious ice, deep OHU, ENSO).
   - eval/common.py: new ocean token 2m<seed>e<epoch> → runs/ocn-2m-s<seed>.
   - Queued 57-ocn2m-early: ocean-alone gates gate-o2m{1,2,3}e{10,15}-alone-10y-r (6 runs) and 10-yr coupled screens with the rc3 atmosphere, arc3-o2m{1,2,3}e{10,15} × seeds 101-106 (36 runs). These pair with the existing arc3-o{1,2,3}e* screens and gate-o*e10-r.
+- 12-14 05:32 user: submitted two 16-node pools now (63163889, 63163890; 48 h, e3sm_g, pending on Priority). Allocation at 05:30: e3sm_g project 714,503 of 725,674 charged (~11.2k left); user cap 65,040 of 100,000. m5451_g and m5129_g are exhausted. Live pools: 63072727/8 end ~11:10/11:35; 63099750 ends ~03:45 12-15; 63099749 ends ~07:00 12-15.
