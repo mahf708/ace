@@ -70,10 +70,11 @@ def extract(arm, e, dry):
     tmp = f"{out}.tmp{os.getpid()}"
     os.makedirs(LOGD, exist_ok=True)
     env = dict(os.environ, PYTHONPATH=f"{run}/src", OMP_NUM_THREADS="8", CUDA_VISIBLE_DEVICES="")
-    cmd = ["/usr/bin/time", "-v", *PY, f"{C.REPO}/scripts/coupled/create_decoupled_checkpoint.py",
+    # not -I: PYTHONPATH must select the run's frozen fme (peak RSS ~5.3 GB measured on e1: fine on a login node)
+    cmd = ["/usr/bin/time", "-v", PY[0], f"{C.REPO}/scripts/coupled/create_decoupled_checkpoint.py",
            "--component", "atmosphere", "--input_path", src, "--output_path", tmp]
     with open(f"{LOGD}/extract-{arm}-e{e}.log", "w") as f:
-        rc = subprocess.run(cmd, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
+        rc = subprocess.run(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, cwd=run).returncode
     if rc != 0 or not os.path.exists(tmp):
         print(f"EXTRACT FAILED {arm} e{e} (log {LOGD}/extract-{arm}-e{e}.log)")
         if os.path.exists(tmp):
