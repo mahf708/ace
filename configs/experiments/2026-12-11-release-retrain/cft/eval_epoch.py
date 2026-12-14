@@ -44,8 +44,9 @@ OCN = "orc3"  # deploy ocean (Se50)
 CPL_SEEDS = (101, 102, 103, 104, 105, 106)
 L6_SEEDS = (1, 2, 3)
 PARENT = "3e6"
-KINDS = {"atm-gates": "54", "cpl-screen": "54", "co2core": "57", "mini-s2d": "59"}
-NODES = {"atm-gates": 3, "cpl-screen": 4, "co2core": 4, "mini-s2d": None}
+KINDS = {"atm-gates": "54", "cpl-screen": "54", "co2core": "57", "mini-s2d": "59", "cpl-own": "54", "ocn-gate": "57"}
+NODES = {"atm-gates": 3, "cpl-screen": 4, "co2core": 4, "mini-s2d": None, "cpl-own": 2, "ocn-gate": 1}
+OCN_KINDS = ("cpl-own", "ocn-gate")  # only arms whose ocean trains (C.CFT_OCN): own-ocean screens, ocean-alone gate
 
 
 def sh(cmd, **kw):
@@ -59,8 +60,16 @@ def epochs_of(arm):
 
 
 def extract(arm, e, dry):
+    """atmosphere of every arm; also the ocean of arms in C.CFT_OCN. True when all needed files exist."""
+    ok = extract_one(arm, e, dry, "atmosphere")
+    if arm in C.CFT_OCN:
+        ok = extract_one(arm, e, dry, "ocean") and ok
+    return ok
+
+
+def extract_one(arm, e, dry, comp):
     run = f"{RUNS}/{C.CFT_ATM[arm]}"
-    out = C.cft_atm_path(arm, e)
+    out = C.cft_atm_path(arm, e) if comp == "atmosphere" else C.cft_ocn_path(arm, e)
     if os.path.exists(out):
         return True
     if dry:
@@ -72,16 +81,17 @@ def extract(arm, e, dry):
     env = dict(os.environ, PYTHONPATH=f"{run}/src", OMP_NUM_THREADS="8", CUDA_VISIBLE_DEVICES="")
     # not -I: PYTHONPATH must select the run's frozen fme (peak RSS ~5.3 GB measured on e1: fine on a login node)
     cmd = ["/usr/bin/time", "-v", PY[0], f"{C.REPO}/scripts/coupled/create_decoupled_checkpoint.py",
-           "--component", "atmosphere", "--input_path", src, "--output_path", tmp]
-    with open(f"{LOGD}/extract-{arm}-e{e}.log", "w") as f:
+           "--component", comp, "--input_path", src, "--output_path", tmp]
+    log = f"{LOGD}/extract-{arm}-e{e}.log" if comp == "atmosphere" else f"{LOGD}/extract-{arm}-e{e}-{comp}.log"
+    with open(log, "w") as f:
         rc = subprocess.run(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, cwd=run).returncode
     if rc != 0 or not os.path.exists(tmp):
-        print(f"EXTRACT FAILED {arm} e{e} (log {LOGD}/extract-{arm}-e{e}.log)")
+        print(f"EXTRACT FAILED {arm} e{e} {comp} (log {log})")
         if os.path.exists(tmp):
             os.remove(tmp)
         return False
     os.replace(tmp, out)
-    print(f"extracted {arm} e{e} -> {out}")
+    print(f"extracted {arm} e{e} {comp} -> {out}")
     return True
 
 
@@ -92,6 +102,11 @@ def configs_for(kind, toks):
         out = sh([*PY, f"{C.EVAL}/make_gates.py", "atm", *toks, "--l6-seeds", ",".join(map(str, L6_SEEDS))])
     elif kind == "cpl-screen":
         out = sh([*PY, f"{C.EVAL}/make_gates.py", "cpl", *systems, "--cpl-seeds", ",".join(map(str, CPL_SEEDS))])
+    elif kind == "cpl-own":
+        own = [f"a{t}-o{t}" for t in toks]
+        out = sh([*PY, f"{C.EVAL}/make_gates.py", "cpl", *own, "--cpl-seeds", ",".join(map(str, CPL_SEEDS))])
+    elif kind == "ocn-gate":
+        out = sh([*PY, f"{C.EVAL}/make_gates.py", "ocn", *toks])
     elif kind == "co2core":
         out = sh([*PY, f"{C.EVAL}/make_co2.py", *toks, "--core"])
     elif kind == "mini-s2d":
@@ -145,13 +160,15 @@ def cmd_queue(a):
     for e in allep:
         ready = [arm for arm in C.CFT_ATM if e in epochs_of(arm) and extract(arm, e, a.dry_run)]
         for kind in KINDS:
-            toks = [f"{arm}e{e}" for arm in ready if not os.path.exists(f"{MARK}/{kind}-{arm}e{e}")]
+            toks = [f"{arm}e{e}" for arm in ready if not os.path.exists(f"{MARK}/{kind}-{arm}e{e}")
+                    and (kind not in OCN_KINDS or arm in C.CFT_OCN)]
             if not toks:
                 continue
             arms = [t.split("e")[0] for t in toks]
-            name = f"cft-{kind}-e{e}" + ("" if len(toks) == len(C.CFT_ATM) else "-" + "-".join(arms))
+            b_arms = sorted(x for x in C.CFT_ATM if x.startswith("b"))
+            name = f"cft-{kind}-e{e}" + ("" if sorted(arms) == b_arms else "-" + "-".join(arms))
             cfgs = configs_for(kind, toks)
-            commit(cfgs, f"release-retrain: CFT B eval configs {kind} e{e} ({', '.join(toks)})", a.dry_run)
+            commit(cfgs, f"release-retrain: CFT eval configs {kind} e{e} ({', '.join(toks)})", a.dry_run)
             queue_task(kind, name, cfgs, a.dry_run)
             if not a.dry_run:
                 for t in toks:
@@ -279,8 +296,15 @@ def f2(x, n=2):
     return "-" if x is None else f"{x:.{n}f}"
 
 
-def row_for(tok, label):
-    sysn = f"a{tok}-{OCN}"
+def score_ocn(tok):
+    res = f"{C.RESULTS}/gates-o{tok}-r.json"
+    if not os.path.exists(res) and done(f"gate-o{tok}-alone-10y-r"):
+        run_scorer([*PY, f"{C.EVAL}/gates.py", "ocn", tok], f"{LOGD}/score.log")
+    return jload(res)
+
+
+def row_for(tok, label, ocn=OCN):
+    sysn = f"a{tok}-{ocn}"
     g = score_atm(tok, L6_SEEDS)
     cp = score_cpl(sysn)
     co = score_co2(tok)
@@ -318,6 +342,10 @@ def row_for(tok, label):
     if ea:
         r["noise_alone"] = ea[0]["noise_eqp"]
         r["asw_alone"] = ea[0].get("a_sw")
+    if ocn != OCN:
+        og = score_ocn(tok)
+        if og and "bias" in og:
+            r["ocn_bias"], r["ocn_share"] = og.get("bias"), og.get("share_all")
     if mi and mi.get("paired_vs_ref"):
         r["mini_d"] = mi["paired_vs_ref"]["L4-9"]["diff"]
         r["mini_acc"] = mi["scores"].get("acc_L4-9") if isinstance(mi.get("scores"), dict) else None
@@ -337,6 +365,8 @@ def cmd_score(a):
         for arm in C.CFT_ATM:
             if os.path.exists(f"{MARK}/atm-gates-{arm}e{e}"):
                 rows.append(row_for(f"{arm}e{e}", f"{arm} ({C.CFT_ATM[arm][8:]}) e{e}"))
+            if arm in C.CFT_OCN and os.path.exists(f"{MARK}/cpl-own-{arm}e{e}"):
+                rows.append(row_for(f"{arm}e{e}", f"{arm} ({C.CFT_ATM[arm][8:]}) e{e}, OWN ocean", ocn=f"o{arm}e{e}"))
     e3 = e3sm_10y()
     write_table(parent, rows, e3)
 
@@ -393,6 +423,20 @@ def write_table(parent, rows, e3):
                  f"{r.get('collapse', 0) + r.get('nonfinite', 0) if 'collapse' in r else '-'} | {f2(r.get('sd'))} | "
                  f"{f2(r.get('nino_ratio'))} | {f2(r.get('noise_cpl'))} / {f2(r.get('noise_alone'))} | "
                  f"{f2(r.get('asw_cpl'))} / {f2(r.get('asw_alone'))} | {f2(r.get('mini_d'), 3)} | {k} |")
+    crow = [r for r in rows if r["tok"].startswith("c")]
+    if crow:
+        L += ["", "Arm C (X8, cS1 = runs/cpl-cft-C-a3e6-Se50-s100: the ocean trains too) vs bS1 (X4, Se50 seed 100) at "
+              "the same epoch: rows above with orc3 (control) and with its OWN extracted ocean (ocn-ema<E>.tar). "
+              "Ocean-alone gate of the trained ocean (gate-ocS1e<E>-alone-10y-r, release settings): SST bias / trend "
+              "share vs E3SM (%). Same kill rule applied, report only.", ""]
+        byt = {(x["tok"], "own" in x["label"]): x for x in rows}
+        for r in crow:
+            b = byt.get((r["tok"].replace("cS1", "bS1"), False), {})
+            d = lambda k, n=2: f"{f2(r.get(k), n)} vs {f2(b.get(k), n)}"  # noqa: E731
+            L.append(f"- {r['label']}: RMSE {d('rmse', 3)}, Nino SD {d('sd')}, noise cpl {d('noise_cpl')}, "
+                     f"a_sw cpl {d('asw_cpl')}, coll {r.get('collapse', '-')}, ice {f2(r.get('ice'), 3)}"
+                     + (f"; ocean gate bias {f2(r.get('ocn_bias'), 3)} K, trend share {f2(r.get('ocn_share'), 0)}%"
+                        if "own" in r["label"] else ""))
     L += ["", "Kill rule (synthesis, agy): (iii) fails at e1 and e2, any collapse, coupled RMSE worse than the parent "
           "by > 0.05, or Nino3.4 SD below the parent. 'pending' = results incomplete. Report only: runs are stopped "
           "by the user / check-in, not by this script."]
