@@ -17,6 +17,10 @@ All runs are fme.ace.evaluator (atmosphere alone, SST and sea ice prescribed). O
   3 erf    co2-erf-a<tok>-x{0p5,1,1p25,1p5,2,4}-s{1,2}   [O/scripts/idealized_co2/make_configs5.erf10 via
            make_configs2.alone_base]: E3SM piControl SST/ice (v3.LR.piControl.aigo, read from CFS; the old copy
            on scratch is gone), 10 yr (14600 steps) from 0500-01-06, seeds 1001/1002, piControl co2vmr x k.
+  5 piclim co2-piclim-a<tok>-y<YYYY>-s{1,2} (new 12-15; manuscript fig05c): the ERF setup (piControl SST/ice, 10 yr
+           from 0500-01-06, seeds 1001/1002) with global_mean_co2 = the 0101 annual-mean CO2 of year YYYY (PICLIM_CO2;
+           y1850 = piControl CO2). Scored as ERF rungs against y1850: the rc3 land T2m at preindustrial SST and that
+           year's CO2, the like-for-like counterpart of E3SM piClim-histall/histGHG (preindustrial SST, evolving forcing).
   4 p4k    co2-p4k-a<tok>-{p0,p4}-s{1..4}   [O/configs/sstprobe5-Scft-B4-e3-p{0,4}-s{1..4}.yaml]: 0101 SST
            +0 / +4 K (sea ice held), 5 yr (7300 steps) from 1990-01-06, seeds 951-954, no monthly files.
 
@@ -134,6 +138,31 @@ def erf(tok, cd, rd, smoke):
     return out
 
 
+PIC_CO2 = 284.317  # v3.LR.piControl.aigo eam.h0 0500-01 co2vmr (ppm)
+# year -> ppm: v3.LR.historical_0101.aigo eam.h0 annual-mean co2vmr (read 12-15; SSP2-4.5 after 2014)
+PICLIM_CO2 = {1850: PIC_CO2, 1960: 316.96, 1970: 325.09, 1980: 339.38, 1990: 354.71, 1995: 361.12, 2000: 369.90,
+              2005: 379.95, 2010: 389.82, 2015: 401.52, 2020: 415.83, 2024: 427.54}
+
+
+def piclim(tok, cd, rd, smoke):
+    out = []
+    years = 1.0 if smoke else 10.0
+    for s, seed in ERF_SEEDS.items():
+        if smoke and s != 1:
+            continue
+        for y, ppm in sorted(PICLIM_CO2.items()):
+            k = ppm / PIC_CO2
+            c = {"n_forward_steps": int(round(years * 365 * C.ATM_STEPS_PER_DAY)), "forward_steps_in_memory": 20,
+                 "checkpoint_path": C.atm_ckpt(tok), "logging": dict(C.LOGGING), "loader": pic_loader(),
+                 "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ERF_NAMES)},
+                 "seed": seed}
+            c["loader"]["dataset"]["base"]["overwrite"]["multiply_scalar"]["global_mean_co2"] = float(k)
+            out.append(C.write_config(f"co2-piclim-a{tok}-y{y}-s{s}", c,
+                                      f"{HEADER} {tok}: piClim-like arm, piControl SST/ice, CO2 of {y} ({ppm:.2f} ppm,"
+                                      f" x {k:.4f}), {c['n_forward_steps']} steps from 0500-01-06, seed {seed}", cd, rd))
+    return out
+
+
 def p4k(tok, cd, rd, smoke):
     out = []
     years = 1.0 if smoke else 5.0
@@ -156,13 +185,13 @@ ERF_ARMS: tuple = ()  # --erf-arms: restrict the ERF multipliers (empty = all)
 # Per-epoch core set (EVAL-PLAN amendment 2026-12-12): the cheap tests, ERF only at x1 and x1.25 (~7 GPU-h per atmosphere).
 CORE = {"only": "erf,p4k,step", "erf_arms": "x1,x1p25"}
 
-TESTS = {"aimip": aimip, "erf": erf, "p4k": p4k, "step": step}  # longest first: list order = pool order
+TESTS = {"aimip": aimip, "erf": erf, "p4k": p4k, "step": step, "piclim": piclim}  # longest first: list order = pool order
 
 
 def main(argv=None) -> list[str]:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("tok", nargs="+")
-    ap.add_argument("--only", default=",".join(TESTS))
+    ap.add_argument("--only", default="aimip,erf,p4k,step")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--erf-arms", default="", help="comma list of ERF arms, e.g. x1,x1p25 (default all)")
     ap.add_argument("--core", action="store_true", help="the per-epoch core set: --only erf,p4k,step --erf-arms x1,x1p25")
