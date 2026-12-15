@@ -17,9 +17,11 @@ W40 = 1990-2029 land T2m trends (K/dec); retained = held/hist; R_fast = W35 [his
 | a5e3 | +0.412 | +0.405 | +0.241 | 0.60 | +0.164 | +0.142 | 2.96 [-1.93, 11.40] | 1.42 [0.57, 1.65] | 0.74 |
 | a5e6 | +0.412 | +0.272 | +0.062 | 0.23 | +0.210 | +0.193 | 4.02 [2.44, 10.41] | 1.00 [0.53, 1.17] | 0.84 |
 | aE66S06e9 | +0.412 | +0.415 | +0.244 | 0.59 | +0.171 | +0.176 | 3.67 [2.23, 9.52] | 1.03 [0.99, 1.05] | 1.00 |
+| abD2e4 (fig) | +0.412 | +0.402 | +0.247 | 0.61 | +0.155 | +0.151 | 3.15 [1.91, 8.16] | 1.03 [0.98, 1.05] | 1.05 |
+| abS2e4 (fig) | +0.412 | +0.411 | +0.251 | 0.61 | +0.160 | +0.151 | 3.14 [1.90, 8.16] | 1.02 [0.96, 1.04] | 1.04 |
 | arc3 (fig) | +0.412 | +0.407 | +0.256 | 0.63 | +0.150 | +0.159 | 3.31 [2.00, 8.65] | 1.02 [0.97, 1.04] | 1.00 |
 
-Atmospheres in eval/results without an aimip arm (CO2 core set only: erf/p4k/step), so no fig05 values: a1e4, a1e5, a1e7, a1e8, a1e9, a2e4, a2e5, a2e7, a2e8, a2e9, a3e4, a3e5, a3e7, a3e8, a3e9, a4e4, a4e5, a4e7, a4e8, a4e9, a5e4, a5e5, a5e7, a5e8, a5e9, abD1e1, abD1e2, abD2e1, abD2e2, abD2e3, abD2e4, abD3e1, abD3e2, abD3e3, abD4e1, abD4e2, abD4e3, abN2e1, abN2e2, abN2e3, abN2e4, abS1e1, abS1e2, abS1e3, abS1e4, abS2e1, abS2e2, abS2e3, abS2e4, abS3e1, abS4e1, acS1e1, acS1e2, acS2e1, acS2e2.
+Atmospheres in eval/results without an aimip arm (CO2 core set only: erf/p4k/step), so no fig05 values: a1e4, a1e5, a1e7, a1e8, a1e9, a2e4, a2e5, a2e7, a2e8, a2e9, a3e4, a3e5, a3e7, a3e8, a3e9, a4e4, a4e5, a4e7, a4e8, a4e9, a5e4, a5e5, a5e7, a5e8, a5e9, abD1e1, abD1e2, abD1e3, abD2e1, abD2e2, abD2e3, abD3e1, abD3e2, abD3e3, abD4e1, abD4e2, abD4e3, abD5e1, abD5e2, abD6e1, abD6e2, abN2e1, abN2e2, abN2e3, abN2e4, abS1e1, abS1e2, abS1e3, abS1e4, abS2e1, abS2e2, abS2e3, abS3e1, abS3e2, abS4e1, abS4e2, abS5e1, abS5e2, abS6e1, abS6e2, acS1e1, acS1e2, acS2e1, acS2e2.
 To add one (GPU, 4 x 40-yr atmosphere-only runs): python -I eval/make_co2.py <tok> --only aimip (tok = tag without the leading a, e.g. bD2e4); python -I eval/make_task.py ...; then python -I eval/co2.py <tok>.
 
 Tropical W40 profile T_0..T_7 (K/dec):
@@ -33,3 +35,7 @@ Tropical W40 profile T_0..T_7 (K/dec):
 | arc3 held | +0.017 | +0.054 | +0.321 | +0.293 | +0.223 | +0.211 | +0.167 | +0.144 |
 | a3e6 hist | -0.443 | +0.128 | +0.407 | +0.373 | +0.284 | +0.262 | +0.232 | +0.190 |
 | a3e6 held | -0.033 | +0.004 | +0.265 | +0.253 | +0.200 | +0.186 | +0.151 | +0.129 |
+| abD2e4 hist | -0.448 | +0.126 | +0.427 | +0.392 | +0.301 | +0.277 | +0.236 | +0.192 |
+| abD2e4 held | -0.031 | +0.006 | +0.304 | +0.280 | +0.220 | +0.206 | +0.166 | +0.141 |
+| abS2e4 hist | -0.447 | +0.131 | +0.419 | +0.384 | +0.295 | +0.272 | +0.234 | +0.193 |
+| abS2e4 held | -0.013 | +0.017 | +0.305 | +0.284 | +0.223 | +0.208 | +0.166 | +0.141 |
