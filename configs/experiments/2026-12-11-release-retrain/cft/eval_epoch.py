@@ -56,7 +56,8 @@ def sh(cmd, **kw):
 
 def epochs_of(arm):
     run = f"{RUNS}/{C.CFT_ATM[arm]}"
-    return sorted(int(os.path.basename(p)[9:13]) for p in glob.glob(f"{run}/training_checkpoints/ema_ckpt_0*.tar"))
+    eps = (int(os.path.basename(p)[9:13]) for p in glob.glob(f"{run}/training_checkpoints/ema_ckpt_0*.tar"))
+    return sorted(e for e in eps if e <= 4 or e % 2 == 0)  # 12-14: X14 extended to e10; screen e6/e8/e10 only
 
 
 def extract(arm, e, dry):
