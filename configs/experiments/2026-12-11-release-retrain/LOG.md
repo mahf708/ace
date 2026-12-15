@@ -752,3 +752,5 @@
 - Pending pools shrunk to 19 h. Released 4 stale ocean-training claims (47-ocn-2m-rn-s1, s101, s201, s301; owner pools timed out). eval_epoch queued e1 screens for the a2m3e6 CFT runs (xS1/xN1/xD1/xN2). X14 40-yr: 15/24 pairs done (S3e2/e4, S5e4 queued; S4, S5e2, S6, D6e4 running). Fig 5c pichist jobs 63255482/63255487 still PD.
 
 - 2026-12-15 11:15 check-in: pool 63214315 (24n, 11.5 h) started; 63214317/63215898 end at ~11:18 (their tasks requeue next sweep). Pending pools shrunk to 18 h. ocn-2m-s2 reached e50 and ocn-noramp-s1 finished -> queued 57-ocn2m-s2e50 (alone + 6-seed cpl). X14 40-yr: all 12 De50 pairs done, Se50 4/12 done (rest running/queued). Fig 5c pichist jobs still PD.
+
+- 2026-12-15 12:15 check-in: pools 63214317 (24n) and 63215898 (16n) timed out 11:18 -> released 13 stale claims (atm-2m-s5, 6 X14/X10 CFT trainings resume from checkpoints; 6 Se50 40-yr 1990 pair evals restart from scratch). X14 De50-s500 finished (e10). Pending pools shrunk to 17 h. Only 32 nodes running (63214315 24n + 2 interactive); 72 nodes pending. Fig 5c pichist jobs still PD.
