@@ -24,7 +24,7 @@ Q=" $(squeue -u "$USER" -h -o %i | tr '\n' ' ') "
 n=0
 for c in $(awk '/<<.LIST_EOF/{f=1;next} /^LIST_EOF/{f=0} f' "$T"); do
   [ "$n" -ge "$MAX" ] && break
-  b=$(basename "$c" .yaml); r=$(awk -F': ' '/^experiment_dir:/{print $2; exit}' "$c")
+  b=$(basename "$(dirname "$c")")-$(basename "$c" .yaml); jn=j$(echo "$c" | md5sum | cut -c1-6); r=$(awk -F': ' '/^experiment_dir:/{print $2; exit}' "$c")
   [ -e "$r/DONE" ] && continue
   if [ -f "$r/.claim/owner" ]; then
     o=$(sed -n 's/^job=\([0-9]*\).*/\1/p' "$r/.claim/owner")
@@ -32,9 +32,9 @@ for c in $(awk '/<<.LIST_EOF/{f=1;next} /^LIST_EOF/{f=0} f' "$T"); do
     rm -rf "$r/.claim"
   fi
   # a queued shared job for this config already?
-  pend=$(squeue -u "$USER" -h -o "%i %j" | awk -v j="j$(echo "$b" | md5sum | cut -c1-6)" '$2==j' | head -1)
+  pend=$(squeue -u "$USER" -h -o "%i %j" | awk -v j="$jn" '$2==j' | head -1)
   [ -n "$pend" ] && continue
-  id=$(sbatch --parsable -t "$WT" -J "j$(echo "$b" | md5sum | cut -c1-6)" -o "$D/$b-%j.out" "$W" "$CODE" "$c") || continue
+  id=$(sbatch --parsable -t "$WT" -J "$jn" -o "$D/$b-%j.out" "$W" "$CODE" "$c") || continue
   echo "$id $b $(basename "$T")" >> "$D/jobs.tsv"; n=$((n + 1))
 done
 echo "$(basename "$T"): submitted $n"
