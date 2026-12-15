@@ -405,6 +405,12 @@ class Trainer:
         """
         if not self.params.save_checkpoint:
             return
+        # The gathers below need fresh device memory (NCCL buffers, full
+        # tensors on the root); after a long-rollout step the caching
+        # allocator can hold nearly all of it, so hand it back first.
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         self._saved_checkpoints = {}
         try:
             with self.optimization.consolidated_state():
