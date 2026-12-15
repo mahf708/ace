@@ -71,3 +71,9 @@ Scorer: eval/diag/manuscript/ens25.py, outputs in eval/diag/out/manuscript/ens25
 Reading: the retrain rc3 run reproduces every manuscript ENS25 headline within member noise, so the deficits are properties of the
 weights, not of the old code or scorer. a3e6-orc3 does NOT fix the 1950-2014 warming deficit (0.125 vs 0.155) or the September
 ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-specific, not a fix for the multidecadal trend.
+
+## fig05 R_fast check (12-15 06:00; eval/diag/manuscript/fig05_fast_ts.py -> eval/diag/out/manuscript/fig05_fast_ts.*)
+- ACE's only anthropogenic input is global_mean_co2, so AIMIP [hist - held] is the response to a proxy of ALL anthropogenic forcing; the published denominator is E3SM v3 piClim-histGHG (GHG only, 1 member).
+- v3 histGHG fast land trend is robust to the window (1960-2024 +0.049 +- 0.008; 1990-2024 +0.048 +- 0.021) -> more histGHG members would mainly shrink the CI.
+- E3SM-2-0 RFMIP (NERSC CMIP6 mirror, 3 members, to 2014): piClim-histall fast land trend +0.066-0.068 K/dec (1960/1970-2014, volcanic years dropped); 1990-2014 +0.112 is inflated by Pinatubo. histall - histaer +0.051-0.052 (consistent with v3 GHG +0.04-0.05).
+- R_fast vs all-forcing (~0.067): arc3 ~2.4, a3e6 ~2.5, abD2e4/abS2e4 ~2.3 (W35 numerators 0.159/0.167/0.151/0.151) instead of 3.1-3.5 vs GHG-only. Excess fast response stays (>2) but is ~1/3 smaller. Caveats: E3SM-2-0 != v3; numerator window 1990-2024 vs denominator 1960/1970-2014; 2 ACE seeds.
