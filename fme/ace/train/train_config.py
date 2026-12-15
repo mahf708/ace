@@ -358,6 +358,11 @@ class TrainConfig:
         seed: Random seed for reproducibility. If set, is used for all types of
             randomization, including data shuffling and model initialization.
             If unset, weight initialization is not reproducible but data shuffling is.
+        decorrelate_noise_across_data_parallel_ranks: If True, reseed the
+            global torch RNG per data-parallel rank once the trainer is built
+            (after model initialization), so stochastic noise differs across
+            data-parallel ranks. Default False keeps the previous behavior
+            (identical draws on every rank).
         copy_weights_after_batch: Configuration for copying weights from the
             base model to the training model after each batch.
         ema: Configuration for exponential moving average of model weights.
@@ -413,6 +418,7 @@ class TrainConfig:
         default_factory=lambda: TrainAggregatorConfig()
     )
     seed: int | None = None
+    decorrelate_noise_across_data_parallel_ranks: bool = False
     copy_weights_after_batch: list[CopyWeightsConfig] = dataclasses.field(
         default_factory=list
     )

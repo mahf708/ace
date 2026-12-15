@@ -36,6 +36,17 @@ def set_seed(seed: int):
     dist.set_seed(seed + 5)
 
 
+def reseed_global_torch_rng_per_data_parallel_rank(offset: int = 7919) -> None:
+    """Reseed the global torch RNG so data-parallel ranks draw independent
+    noise. ``set_seed`` seeds every rank identically, so without this all
+    data-parallel ranks draw the same noise each step. Spatial-parallel
+    co-ranks (same data-parallel rank) stay synchronized. Same formula as
+    the coupled ``decorrelate_noise_across_data_parallel_ranks`` option.
+    """
+    dist = Distributed.get_instance()
+    torch.manual_seed(dist.get_seed() + offset * (1 + dist.data_parallel_rank))
+
+
 def randn_like(x: torch.Tensor, **kwargs):
     if _ACTIVE_GENERATOR is not None:
         device = kwargs.pop("device", x.device)

@@ -116,3 +116,18 @@ def test_set_random_sampler():
     assert torch.allclose(
         torch.as_tensor(first_results), torch.as_tensor(second_results)
     )
+
+
+def test_reseed_global_torch_rng_per_data_parallel_rank_is_deterministic():
+    from fme.core.rand import reseed_global_torch_rng_per_data_parallel_rank, set_seed
+
+    set_seed(0)
+    reseed_global_torch_rng_per_data_parallel_rank()
+    a = torch.randn(4)
+    set_seed(0)
+    reseed_global_torch_rng_per_data_parallel_rank()
+    b = torch.randn(4)
+    set_seed(0)
+    c = torch.randn(4)
+    torch.testing.assert_close(a, b)
+    assert not torch.equal(a, c)

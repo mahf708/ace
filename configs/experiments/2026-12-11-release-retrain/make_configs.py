@@ -210,6 +210,12 @@ def main():
     for s in OCN_2M_WIDE_SEEDS:
         made[f"ocn-2m-s{s}"] = (ocn(s, ramp=False, name=f"ocn-2m-s{s}", epochs=50, two_members=True),
                                 "configs/ocn-prod-stoch-2m-s1.yaml")
+    # X12 (user 12-14 19:35): ocn-2m-s1 with independent noise per data-parallel rank (fme opt-in; set_seed is
+    # rank-independent, so every other run draws one noise field per step for all GPUs). Same seed = same init and
+    # sample order as ocn-2m-s1: the only difference is the noise draws.
+    cfg = ocn(1, ramp=False, name="ocn-2m-rn-s1", epochs=50, two_members=True)
+    cfg["decorrelate_noise_across_data_parallel_ranks"] = True
+    made["ocn-2m-rn-s1"] = (cfg, "configs/ocn-prod-stoch-2m-s1.yaml")
     for s in ATM_2M_SEEDS:
         made[f"atm-2m-s{s}"] = (atm(s, two_members=True), "configs/atm-S-prod-p2-3m-resA-s6.yaml")
     for name, (cfg, src) in made.items():

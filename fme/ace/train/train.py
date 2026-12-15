@@ -60,6 +60,7 @@ import fme
 from fme.ace.train.train_config import TrainConfig
 from fme.core.cli import prepare_config, prepare_directory
 from fme.core.distributed import Distributed
+from fme.core.rand import reseed_global_torch_rng_per_data_parallel_rank
 from fme.core.generics.trainer import Trainer
 
 __all__ = [
@@ -88,6 +89,8 @@ def run_train(config: TrainConfig):
             f"Resuming training from results in {config.resume_results.existing_dir}"
         )
     trainer = config.build_trainer()
+    if config.decorrelate_noise_across_data_parallel_ranks:
+        reseed_global_torch_rng_per_data_parallel_rank()
     trainer.train()
     logging.info(f"DONE ---- rank {dist.rank}")
 
