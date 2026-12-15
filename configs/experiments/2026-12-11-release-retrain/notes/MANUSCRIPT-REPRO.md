@@ -35,3 +35,19 @@ the rc3 ocean (Se50). Candidate column is filled when a CFT/X-experiment winner 
   C11/C12 1950-2014 and 2015-2063 trends from one 1940 state, AMOC (C9 in the port plan), ENSO 30-yr windows.
 - 56-diag-pi-* (staged, after HPSS restore): piControl drift and ENSO spectra (E3, B7).
 - R1 ENS25 (C18, C15 T2/T3 tiers): only for the final candidate (Phase 3, ~54 node-h per system).
+
+## Manuscript figure port (12-14 23:00 onward; eval/diag/manuscript -> eval/diag/out/manuscript)
+
+READMEs: `eval/diag/out/manuscript/README-figs-2-4-7.md` and `README-figs-3-5-6.md`. Status and numbers:
+
+| fig | manuscript (old) | rc3 (N) | a3e6-orc3 (N) | candidates | status |
+|---|---|---|---|---|---|
+| fig07: Niño3.4 ACC, leads 4-9, May / Nov (n = 36) | 0.749 / 0.774 (no-ramp); E3SM 0.820 / 0.725; XRO-cv 0.759 / 0.750 | 0.729 / 0.786 | 0.748 / 0.773 (May minus E3SM -0.072 [-0.205, -0.012]) | abD2e2 0.748 / 0.760; abD2e4 and abS2e4 S2D queued | final |
+| fig07: year-2 (leads 13-24) May / Nov | 0.379 / 0.423 | 0.285 / 0.414 | 0.311 / 0.374 | abD2e2 0.307 / 0.234 (Nov ACC negative at leads 22-24) | final |
+| fig04: 1970-2014 OHU, 0-700 / 0-2000 / full depth (W m-2) | no-ramp 25: 0.286 / 0.367 / 0.427; ramp 8: 0.293 / 0.373 / 0.411; 0101: 0.299 / 0.367 / 0.360 | 0.273 / 0.354 / 0.423 | 0.286 / 0.376 / 0.440 | - | preliminary (annual path; 0101 recomputed 0.296 / 0.364 / 0.357); 56-ms-collect-roll gives the final cache-path values |
+| fig05: AIMIP land trend 1990-2029, transient / held (share kept) | B4e3 0.404 / 0.244 (0.60); E3SM 0.412 | arc3 0.407 / 0.256 (0.63) | 0.391 / 0.215 (0.55) | bD2e4 and bS2e4 AIMIP queued (58-co2-aimip-bD2e4-bS2e4) | done |
+| fig05: fast-response ratio [90 %] | 3.11 [1.88, 8.06] | 3.31 [2.00, 8.65] | 3.48 [2.10, 9.04] | - | done (ratio is descriptive; see the manuscript review) |
+| fig06a / fig03: variability, SMOKE 8 x 1950-1989 (EMU/T3 own-forced, 1960-1989: GMST / ocean / land / Niño3.4) | 0.78 / 0.72 / 0.91 / 0.90 (1970-2014) | 0.74 / 0.63 / 0.93 / 0.89 | 0.61 / 0.63 / 0.78 / 0.72 | le-rc3 and le-abD2e4-orc3 queued (58-diag-le-*) | smoke only |
+| fig02: RMSE ratio vs obs, 14 fields | SST 1.021, PRECT 1.020, TREFHT 1.008, PSL 1.061 | pending | pending | - | 56-ms-e3smdiags queued |
+
+Port checks: T3 (le_series.npz) reproduces the snapshot score.json exactly. The old no-ramp caches m9-m25 reproduce the per-member values exactly. arc3 AIMIP reproduces B4e3 within seed noise.
