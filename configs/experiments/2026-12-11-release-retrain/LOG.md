@@ -754,3 +754,5 @@
 - 2026-12-15 11:15 check-in: pool 63214315 (24n, 11.5 h) started; 63214317/63215898 end at ~11:18 (their tasks requeue next sweep). Pending pools shrunk to 18 h. ocn-2m-s2 reached e50 and ocn-noramp-s1 finished -> queued 57-ocn2m-s2e50 (alone + 6-seed cpl). X14 40-yr: all 12 De50 pairs done, Se50 4/12 done (rest running/queued). Fig 5c pichist jobs still PD.
 
 - 2026-12-15 12:15 check-in: pools 63214317 (24n) and 63215898 (16n) timed out 11:18 -> released 13 stale claims (atm-2m-s5, 6 X14/X10 CFT trainings resume from checkpoints; 6 Se50 40-yr 1990 pair evals restart from scratch). X14 De50-s500 finished (e10). Pending pools shrunk to 17 h. Only 32 nodes running (63214315 24n + 2 interactive); 72 nodes pending. Fig 5c pichist jobs still PD.
+
+- 2026-12-15 12:30 Fig 5c: standalone pichist jobs still PD -> queued guarded pool copies pool/tasks/34-pichist1940-arc3.sh (needs >=10 h pool time) and 34-pichist1850-arc3.sh (>=13.5 h), min_pool_nodes=8; per-run .claim prevents duplicates; cancel the standalone once one copy runs.
