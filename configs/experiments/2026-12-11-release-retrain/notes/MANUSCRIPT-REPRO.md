@@ -51,3 +51,23 @@ READMEs: `eval/diag/out/manuscript/README-figs-2-4-7.md` and `README-figs-3-5-6.
 | fig02: RMSE ratio vs obs, 14 fields | SST 1.021, PRECT 1.020, TREFHT 1.008, PSL 1.061 | pending | pending | - | 56-ms-e3smdiags queued |
 
 Port checks: T3 (le_series.npz) reproduces the snapshot score.json exactly. The old no-ramp caches m9-m25 reproduce the per-member values exactly. arc3 AIMIP reproduces B4e3 within seed noise.
+
+### ENS25 metrics from the 8 uninterrupted 1940-2064 runs (SMOKE: 8 members from 1940, not the 25 x 1950 design; 12-15 00:40)
+
+Scorer: eval/diag/manuscript/ens25.py, outputs in eval/diag/out/manuscript/ens25/SMOKE-roll-*/compare_old.md. T3 recomputed equals the snapshot.
+
+| metric | manuscript rc3 ENS25 (25) | rc3 retrain roll (8) | a3e6-orc3 roll (8) | E3SM T1 / T2 / T3 |
+|---|---|---|---|---|
+| T2m trend 1950-2014 (K/dec) | 0.122 (sd 0.010) | 0.126 (0.011) | 0.125 (0.008) | 0.145 / 0.151 / 0.155 (0.018) |
+| T2m trend 1979-2014 | 0.163 | 0.175 | 0.170 | 0.242 / 0.237 / 0.257 |
+| T2m trend 2015-2063 | 0.369 | 0.342 | 0.355 | 0.335 (0101) / 0.328 |
+| SST trend 1950-2014 | 0.067 | 0.072 | 0.069 | 0.099 / 0.089 / 0.094 |
+| Sept NH ice area 1981-2010 (1e6 km2) | 4.31 | 4.21 | - | 3.42 / 3.57 / 3.65 |
+| Sept ice trend 1979-2014 (1e6 km2/dec) | -0.24 | -0.33 | -0.27 | -0.94 / -0.92 / -0.96 |
+| Sept ice trend 2015-2063 | -0.73 | -0.52 | -0.58 | -0.37 / -0.39 |
+| Niño3.4 SD 1950-2014 (K) | 1.30 | 1.30 | see md | 1.33 / 1.23 / 1.29 |
+| 2-3 yr share of Niño3.4 2-7 yr power | 0.67 | 0.64 | see md | 0.55 / 0.52 / 0.52 |
+
+Reading: the retrain rc3 run reproduces every manuscript ENS25 headline within member noise, so the deficits are properties of the
+weights, not of the old code or scorer. a3e6-orc3 does NOT fix the 1950-2014 warming deficit (0.125 vs 0.155) or the September
+ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-specific, not a fix for the multidecadal trend.
