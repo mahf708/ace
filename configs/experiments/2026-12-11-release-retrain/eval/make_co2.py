@@ -21,11 +21,12 @@ All runs are fme.ace.evaluator (atmosphere alone, SST and sea ice prescribed). O
            from 0500-01-06, seeds 1001/1002) with global_mean_co2 = the 0101 annual-mean CO2 of year YYYY (PICLIM_CO2;
            y1850 = piControl CO2). Scored as ERF rungs against y1850: the rc3 land T2m at preindustrial SST and that
            year's CO2, the like-for-like counterpart of E3SM piClim-histall/histGHG (preindustrial SST, evolving forcing).
-  6 pichist co2-pichist-a<tok>-{hist,held}-s{1,2} (new 12-15; manuscript fig05c, supersedes the piclim ladder): ACE on
-           piControl SST/ice (0401-0531 read, start 0440-01-06, 85 yr to 0525-01-06), global_mean_co2 = historical 0101
-           co2vmr shifted by -1500 yr (eval/make_pichist_forcing.py: 0440 -> 1940 ... 0525 -> 2025) or held at its
-           1940-01-06 value (311.36 ppm, in the training range); seeds 1101/1102, the same in both arms. hist - held
-           = the transient fast response to the historical CO2 input at preindustrial SST, like E3SM piClim-histall.
+  6 pichist co2-pichist{1940,1850}-a<tok>-{hist,held}-s{1,2} (new 12-15; manuscript fig05c, supersedes the piclim
+           ladder): ACE on piControl SST/ice (0401-0531 on CFS), global_mean_co2 = E3SM inputdata CO2 on the piControl
+           axis (eval/make_pichist_forcing.py), seeds 1101/1102 (same in both arms). 1940: start 0440 = 1940, 85 yr to
+           2025, held at 1940 (311.357 ppm, in the training range). 1850: start 0401 = 1850, 129 yr to 1979 (the SST/ice
+           on disk ends 0531), held = piControl 284.317 ppm. hist - held = the transient fast response to historical CO2
+           at preindustrial SST, like E3SM piClim-histall minus piClim-control.
   4 p4k    co2-p4k-a<tok>-{p0,p4}-s{1..4}   [O/configs/sstprobe5-Scft-B4-e3-p{0,4}-s{1..4}.yaml]: 0101 SST
            +0 / +4 K (sea ice held), 5 yr (7300 steps) from 1990-01-06, seeds 951-954, no monthly files.
 
@@ -168,36 +169,39 @@ def piclim(tok, cd, rd, smoke):
     return out
 
 
-PICHIST_FILE_DIR = f"{C.EVAL}/ref/co2/forcing/pichist-0101-offset1500"
-PICHIST_START, PICHIST_YEARS, PICHIST_SEEDS = "0440-01-06T00:00:00", 85.0, {1: 1101, 2: 1102}
-CO2_1940 = 311.363e-6  # make_pichist_forcing.py: the file's value at 0440-01-06 (= 0101 co2vmr 1940-01-06)
+# start -> (CO2 file dir, run start, years, held-arm CO2 or None = the piControl value already in the base files)
+PICHIST = {"1940": (f"{C.EVAL}/ref/co2/forcing/pichist-inputdata-start1940", "0440-01-06T00:00:00", 85.0, 311.357e-6),
+           "1850": (f"{C.EVAL}/ref/co2/forcing/pichist-inputdata-start1850", "0401-01-06T00:00:00", 129.0, None)}
+PICHIST_SEEDS = {1: 1101, 2: 1102}
 
 
 def pichist(tok, cd, rd, smoke):
     out = []
-    years = 1.0 if smoke else PICHIST_YEARS
-    for s, seed in PICHIST_SEEDS.items():
-        if smoke and s != 1:
-            continue
-        for arm in ("hist", "held"):
-            ld = pic_loader()
-            eam = ld["dataset"]["base"]
-            eam["file_pattern"] = f"{PIC_CASE}.eam.h0.0[45][0-9][0-9]-*.nc"
-            for m in ld["dataset"]["source"]["merge"]:
-                m["file_pattern"] = m["file_pattern"].replace(".05[0-7][0-9]-", ".0[45][0-9][0-9]-")
-            if arm == "hist":
-                del eam["rename"]["co2vmr"]
-                ld["dataset"]["base"] = {"merge": [eam, {"data_path": PICHIST_FILE_DIR, "file_pattern": "global_mean_co2.nc"}]}
-            else:
-                eam["overwrite"]["constant"] = {"global_mean_co2": CO2_1940}
-            ld["start_indices"] = {"times": [PICHIST_START]}
-            c = {"n_forward_steps": int(round(years * 365 * C.ATM_STEPS_PER_DAY)), "forward_steps_in_memory": 20,
-                 "checkpoint_path": C.atm_ckpt(tok), "logging": dict(C.LOGGING), "loader": ld,
-                 "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ERF_NAMES)},
-                 "seed": seed}
-            out.append(C.write_config(f"co2-pichist-a{tok}-{arm}-s{s}", c,
-                                      f"{HEADER} {tok}: piClim-histall-like arm {arm} (CO2 {'historical 0101, 0440 = 1940' if arm == 'hist' else 'held at 1940'}),"
-                                      f" piControl SST/ice, {c['n_forward_steps']} steps from {PICHIST_START}, seed {seed}", cd, rd))
+    for start, (fdir, t0, years, held) in PICHIST.items():
+        for s, seed in PICHIST_SEEDS.items():
+            if smoke and s != 1:
+                continue
+            for arm in ("hist", "held"):
+                ld = pic_loader()
+                eam = ld["dataset"]["base"]
+                eam["file_pattern"] = f"{PIC_CASE}.eam.h0.0[45][0-9][0-9]-*.nc"
+                for m in ld["dataset"]["source"]["merge"]:
+                    m["file_pattern"] = m["file_pattern"].replace(".05[0-7][0-9]-", ".0[45][0-9][0-9]-")
+                if arm == "hist":
+                    del eam["rename"]["co2vmr"]
+                    ld["dataset"]["base"] = {"merge": [eam, {"data_path": fdir, "file_pattern": "global_mean_co2.nc"}]}
+                elif held is not None:
+                    eam["overwrite"]["constant"] = {"global_mean_co2": held}
+                ld["start_indices"] = {"times": [t0]}
+                n = int(round((1.0 if smoke else years) * 365 * C.ATM_STEPS_PER_DAY))
+                c = {"n_forward_steps": n, "forward_steps_in_memory": 20, "checkpoint_path": C.atm_ckpt(tok),
+                     "logging": dict(C.LOGGING), "loader": ld, "seed": seed,
+                     "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ERF_NAMES)}}
+                desc = (f"CO2 E3SM inputdata from {start}" if arm == "hist" else
+                        f"CO2 held at {start} ({(held or PIC_CO2 * 1e-6) * 1e6:.3f} ppm)")
+                out.append(C.write_config(f"co2-pichist{start}-a{tok}-{arm}-s{s}", c,
+                                          f"{HEADER} {tok}: piClim-histall-like arm {arm} ({desc}), piControl SST/ice"
+                                          f" (start {t0} = {start}-01-06), {n} steps, seed {seed}", cd, rd))
     return out
 
 
