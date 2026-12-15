@@ -84,7 +84,9 @@ CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
            "bN2": "cpl-cft-B-a3e6-Se50sn-s200",
            # X14: seeds 300/400 of both arms
            "bD3": "cpl-cft-B-a3e6-De50-s300", "bS3": "cpl-cft-B-a3e6-Se50-s300",
-           "bD4": "cpl-cft-B-a3e6-De50-s400", "bS4": "cpl-cft-B-a3e6-Se50-s400"}
+           "bD4": "cpl-cft-B-a3e6-De50-s400", "bS4": "cpl-cft-B-a3e6-Se50-s400",
+           "bD5": "cpl-cft-B-a3e6-De50-s500", "bS5": "cpl-cft-B-a3e6-Se50-s500",
+           "bD6": "cpl-cft-B-a3e6-De50-s600", "bS6": "cpl-cft-B-a3e6-Se50-s600"}
 CFT_OCN = {"cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
 
 
