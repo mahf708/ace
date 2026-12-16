@@ -768,3 +768,5 @@
 - 2026-12-15 16:29 check-in: X14 Se50 40-yr pairs 33/64 members DONE (rest finishing ~16:45). All 41 ocn-2m e40/e50 gate runs done on shared QOS; scoring detached (eval/logs/gates-o2m-e30e50-12151626.log). New eval/x14_verdict.py (pre-registered paired rule at e2/e4). Shared S2D abD2e4: 29/78 done. Fig 5c reruns stepping (1850 held loading). Mirror copy 63287259 running. Se50-s600 training finished e10. Pending pools -> 13 h.
 
 - 2026-12-15 17:24 check-in: in-sample S2D abD2e4 + abS2e4 (156 hindcasts on QOS shared) all DONE -> score_s2d.py running detached. X14 interim verdict recorded (e4 fails, e2 1.9 SE with seed 5 pending; S5e2/S5e4/S4e4-m8 rerunning on shared). ocn-2m gate summary in X5. Pending pools -> 12 h; 24n pool 5.5 h left; interactive pools regrabbed (63291334/63291360).
+
+- 2026-12-15 18:14 check-in: pichist 8 runs healthy (1940 ~2320/6205, 1850 ~2150-2420/9417; ETA ~21:00 / ~00:30). S2D scoring for abD2e4/abS2e4 moved to GPU-shared jobs 63295712/13 (login node load 244 stalled it). Pending pools -> 11 h; 24n pool 4.5 h left. No failures.
