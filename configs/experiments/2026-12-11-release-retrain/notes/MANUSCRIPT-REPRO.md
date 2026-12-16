@@ -42,8 +42,8 @@ READMEs: `eval/diag/out/manuscript/README-figs-2-4-7.md` and `README-figs-3-5-6.
 
 | fig | manuscript (old) | rc3 (N) | a3e6-orc3 (N) | candidates | status |
 |---|---|---|---|---|---|
-| fig07: Niño3.4 ACC, leads 4-9, May / Nov (n = 36) | 0.749 / 0.774 (no-ramp); E3SM 0.820 / 0.725; XRO-cv 0.759 / 0.750 | 0.729 / 0.786 | 0.748 / 0.773 (May minus E3SM -0.072 [-0.205, -0.012]) | abD2e2 0.748 / 0.760; abD2e4 and abS2e4 S2D queued | final |
-| fig07: year-2 (leads 13-24) May / Nov | 0.379 / 0.423 | 0.285 / 0.414 | 0.311 / 0.374 | abD2e2 0.307 / 0.234 (Nov ACC negative at leads 22-24) | final |
+| fig07: Niño3.4 ACC, leads 4-9, May / Nov (n = 36) | 0.749 / 0.774 (no-ramp); E3SM 0.820 / 0.725; XRO-cv 0.759 / 0.750 | 0.729 / 0.786 | 0.748 / 0.773 (May minus E3SM -0.072 [-0.205, -0.012]) | abD2e2 0.748 / 0.760; abD2e4 0.761 / 0.770 (May d vs rc3 +0.030 [-0.013,+0.100], Nov -0.018 [-0.047,+0.009]); abS2e4 0.759 / 0.739 (May +0.028, Nov -0.047 [-0.095,-0.019]: significantly below rc3) | final |
+| fig07: year-2 (leads 13-24) May / Nov | 0.379 / 0.423 | 0.285 / 0.414 | 0.311 / 0.374 | abD2e2 0.307 / 0.234 (Nov ACC negative at leads 22-24); abD2e4 0.314 / 0.343; abS2e4 0.360 / 0.383 | final |
 | fig04: 1970-2014 OHU, 0-700 / 0-2000 / full depth (W m-2) | no-ramp 25: 0.286 / 0.367 / 0.427; ramp 8: 0.293 / 0.373 / 0.411; 0101: 0.299 / 0.367 / 0.360 | 0.276 / 0.357 / 0.427 (full-depth ratio to 0101 1.19; member range 0.341-0.523) | 0.288 / 0.379 / 0.444 (ratio 1.23) | - | FINAL (cache path; 0101 recomputed = manuscript exactly: 0.299 / 0.367 / 0.360). The manuscript conclusion reproduces: upper 2000 m matched, excess below 2000 m |
 | fig05: AIMIP land trend 1990-2029, transient / held (share kept) | B4e3 0.404 / 0.244 (0.60); E3SM 0.412 | arc3 0.407 / 0.256 (0.63) | 0.391 / 0.215 (0.55) | bD2e4 0.402 / 0.247 (0.61); bS2e4 0.411 / 0.251 (0.61) | done |
 | fig05: fast-response ratio [90 %] | 3.11 [1.88, 8.06] | 3.31 [2.00, 8.65] | 3.48 [2.10, 9.04] | bD2e4 3.15 [1.91, 8.16]; bS2e4 3.14 [1.90, 8.16] | done (ratio is descriptive; see the manuscript review) |
