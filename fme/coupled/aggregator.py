@@ -56,6 +56,15 @@ from fme.coupled.dataset_info import CoupledDatasetInfo
 from fme.coupled.stepper import CoupledTrainOutput
 
 
+def _ocean_context():
+    """Under spatial parallelism the ocean runs on the global grid on every
+    rank (see ``CoupledStepper``), so its aggregators are built and used as
+    without it, and only the root writes and plots (see
+    ``Distributed.spatially_replicated``).
+    """
+    return Distributed.get_instance().spatially_replicated()
+
+
 class TrainAggregator(AggregatorABC[CoupledTrainOutput]):
     def __init__(self):
         self._n_batches = 0
@@ -338,21 +347,24 @@ class InferenceEvaluatorAggregatorConfig:
             timestep=dataset_info.atmosphere.timestep,
             log_zonal_mean_images=log_zonal_mean_images,
         )
-        ocean_agg = build_inference_evaluator_aggregator(
-            metrics=ocean_metrics,
-            dataset_info=dataset_info.ocean,
-            n_ic_steps=1,
-            n_forward_steps=n_timesteps_ocean - 1,
-            initial_time=initial_time,
-            normalize=ocean_normalize,
-            monthly_reference_data=self.monthly_reference_data,
-            time_mean_reference_data=self.time_mean_reference_data,
-            output_dir=(
-                os.path.join(output_dir, "ocean") if output_dir is not None else None
-            ),
-            channel_mean_names=ocean_channel_mean_names,
-            save_diagnostics=save_diagnostics,
-        )
+        with _ocean_context():
+            ocean_agg = build_inference_evaluator_aggregator(
+                metrics=ocean_metrics,
+                dataset_info=dataset_info.ocean,
+                n_ic_steps=1,
+                n_forward_steps=n_timesteps_ocean - 1,
+                initial_time=initial_time,
+                normalize=ocean_normalize,
+                monthly_reference_data=self.monthly_reference_data,
+                time_mean_reference_data=self.time_mean_reference_data,
+                output_dir=(
+                    os.path.join(output_dir, "ocean")
+                    if output_dir is not None
+                    else None
+                ),
+                channel_mean_names=ocean_channel_mean_names,
+                save_diagnostics=save_diagnostics,
+            )
         atmosphere_agg = build_inference_evaluator_aggregator(
             metrics=atmosphere_metrics,
             dataset_info=dataset_info.atmosphere,
@@ -468,7 +480,8 @@ class InferenceEvaluatorAggregator(
             self._num_channels_ocean = len(data.ocean_data.prediction)
         if self._num_channels_atmos is None:
             self._num_channels_atmos = len(data.atmosphere_data.prediction)
-        ocean_logs = self.ocean.record_batch(data.ocean_data)
+        with _ocean_context():
+            ocean_logs = self.ocean.record_batch(data.ocean_data)
         atmos_logs = self.atmosphere.record_batch(data.atmosphere_data)
         n_times_ocean = data.ocean_data.time["time"].size
         n_times_atmos = data.atmosphere_data.time["time"].size
@@ -484,7 +497,10 @@ class InferenceEvaluatorAggregator(
 
         May only be recorded once, before any calls to record_batch.
         """
-        ocean_logs = self.ocean.record_initial_condition(initial_condition.ocean_data)
+        with _ocean_context():
+            ocean_logs = self.ocean.record_initial_condition(
+                initial_condition.ocean_data
+            )
         atmos_logs = self.atmosphere.record_initial_condition(
             initial_condition.atmosphere_data
         )
@@ -495,7 +511,8 @@ class InferenceEvaluatorAggregator(
     def get_summary(self) -> InferenceSummary:
         if self._num_channels_ocean is None or self._num_channels_atmos is None:
             raise ValueError("No data recorded.")
-        ocean_summary = self.ocean.get_summary()
+        with _ocean_context():
+            ocean_summary = self.ocean.get_summary()
         atmos_summary = self.atmosphere.get_summary()
         ocean_logs = dict(ocean_summary.logs)
         atmos_logs = dict(atmos_summary.logs)
@@ -539,8 +556,9 @@ class InferenceEvaluatorAggregator(
         Flushes diagnostics to netCDF files, in separate directories for ocean and
         atmosphere.
         """
-        for aggregator in self._aggregators.values():
-            aggregator.flush_diagnostics(subdir)
+        with _ocean_context():
+            self.ocean.flush_diagnostics(subdir)
+        self.atmosphere.flush_diagnostics(subdir)
 
 
 @dataclasses.dataclass
@@ -573,12 +591,13 @@ class InferenceAggregatorConfig:
             time_mean_reference_data=self.atmosphere_time_mean_reference_data,
             log_global_mean_time_series=self.log_global_mean_time_series,
         )
-        ocean_agg = ocean_ace_config.build(
-            dataset_info=dataset_info.ocean,
-            n_timesteps=n_timesteps_ocean,
-            output_dir=os.path.join(output_dir, "ocean"),
-            save_diagnostics=True,
-        )
+        with _ocean_context():
+            ocean_agg = ocean_ace_config.build(
+                dataset_info=dataset_info.ocean,
+                n_timesteps=n_timesteps_ocean,
+                output_dir=os.path.join(output_dir, "ocean"),
+                save_diagnostics=True,
+            )
         atmosphere_agg = atmosphere_ace_config.build(
             dataset_info=dataset_info.atmosphere,
             n_timesteps=n_timesteps_atmosphere,
@@ -625,7 +644,8 @@ class InferenceAggregator(
 
     @torch.no_grad()
     def record_batch(self, data: CoupledPairedData) -> InferenceLogs:
-        ocean_logs = self.ocean.record_batch(data.ocean_data)
+        with _ocean_context():
+            ocean_logs = self.ocean.record_batch(data.ocean_data)
         atmos_logs = self.atmosphere.record_batch(data.atmosphere_data)
         n_times_ocean = data.ocean_data.time["time"].size
         n_times_atmos = data.atmosphere_data.time["time"].size
@@ -641,7 +661,10 @@ class InferenceAggregator(
 
         May only be recorded once, before any calls to record_batch.
         """
-        ocean_logs = self.ocean.record_initial_condition(initial_condition.ocean_data)
+        with _ocean_context():
+            ocean_logs = self.ocean.record_initial_condition(
+                initial_condition.ocean_data
+            )
         atmos_logs = self.atmosphere.record_initial_condition(
             initial_condition.atmosphere_data
         )
@@ -649,7 +672,8 @@ class InferenceAggregator(
         return _combine_logs(ocean_logs, atmos_logs, n_atmos_steps_per_ocean_step=1)
 
     def get_summary(self) -> InferenceSummary:
-        ocean_summary = self.ocean.get_summary()
+        with _ocean_context():
+            ocean_summary = self.ocean.get_summary()
         atmos_summary = self.atmosphere.get_summary()
         duplicates = set(ocean_summary.logs.keys()) & set(atmos_summary.logs.keys())
         if len(duplicates) > 0:
@@ -670,5 +694,6 @@ class InferenceAggregator(
         Flushes diagnostics to netCDF files, in separate directories for ocean and
         atmosphere.
         """
-        for aggregator in self._aggregators.values():
-            aggregator.flush_diagnostics(subdir)
+        with _ocean_context():
+            self.ocean.flush_diagnostics(subdir)
+        self.atmosphere.flush_diagnostics(subdir)

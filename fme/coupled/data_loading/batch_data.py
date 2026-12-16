@@ -54,6 +54,21 @@ class CoupledPrognosticState:
             self.ocean_data.as_batch_data(), self.atmosphere_data.as_batch_data()
         )
 
+    def scatter_atmosphere_spatial(
+        self, atmosphere_img_shape: tuple[int, int]
+    ) -> "CoupledPrognosticState":
+        """This rank's spatial tile of the atmosphere state, with the global
+        ocean state (see ``CoupledBatchData.scatter_atmosphere_spatial``).
+        """
+        return CoupledPrognosticState(
+            self.ocean_data,
+            PrognosticState(
+                self.atmosphere_data.as_batch_data().scatter_spatial(
+                    atmosphere_img_shape
+                )
+            ),
+        )
+
 
 @dataclasses.dataclass
 class CoupledBatchData:
@@ -64,6 +79,20 @@ class CoupledBatchData:
         return self.__class__(
             ocean_data=self.ocean_data.to_device(),
             atmosphere_data=self.atmosphere_data.to_device(),
+        )
+
+    def scatter_atmosphere_spatial(
+        self, atmosphere_img_shape: tuple[int, int]
+    ) -> "CoupledBatchData":
+        """Slice the atmosphere data to this rank's spatial tile (passing it
+        through if it already is the tile) and keep the global ocean data.
+
+        Under spatial parallelism only the atmosphere is split spatially; the
+        ocean runs on the global grid on every rank (see ``CoupledStepper``).
+        """
+        return self.__class__(
+            ocean_data=self.ocean_data,
+            atmosphere_data=self.atmosphere_data.scatter_spatial(atmosphere_img_shape),
         )
 
     @classmethod

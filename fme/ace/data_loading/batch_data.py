@@ -398,6 +398,20 @@ class BatchData:
         """
         self._raise_if_step_diagnostics("scatter_spatial")
         dist = Distributed.get_instance()
+        stepper_state = self.stepper_state
+        if (
+            stepper_state is not None
+            and stepper_state.unprescribed_surface_temperature is not None
+        ):
+            # a field of the state, e.g. from a restart file
+            name = "unprescribed_surface_temperature"
+            stepper_state = dataclasses.replace(
+                stepper_state,
+                unprescribed_surface_temperature=dist.scatter_spatial(
+                    {name: stepper_state.unprescribed_surface_temperature},
+                    global_img_shape,
+                )[name],
+            )
         return self.__class__(
             data=dist.scatter_spatial(dict(self.data), global_img_shape),
             time=self.time,
@@ -406,7 +420,7 @@ class BatchData:
             labels=self.labels,
             n_ensemble=self.n_ensemble,
             data_mask=self.data_mask,
-            stepper_state=self.stepper_state,
+            stepper_state=stepper_state,
         )
 
     def gather_spatial_to_root(self) -> "BatchData | None":
@@ -430,6 +444,21 @@ class BatchData:
             gathered = dist.gather_spatial_tile_to_root(self.data[name])
             if gathered is not None:
                 data[name] = gathered.cpu()
+        stepper_state = self.stepper_state
+        if (
+            stepper_state is not None
+            and stepper_state.unprescribed_surface_temperature is not None
+        ):
+            # a field of the state, the same on every tile otherwise
+            temperature = dist.gather_spatial_tile_to_root(
+                stepper_state.unprescribed_surface_temperature
+            )
+            stepper_state = dataclasses.replace(
+                stepper_state,
+                unprescribed_surface_temperature=(
+                    None if temperature is None else temperature.cpu()
+                ),
+            )
         if not dist.is_spatial_root():
             return None
         return self.__class__(
@@ -440,7 +469,7 @@ class BatchData:
             labels=self.labels,
             n_ensemble=self.n_ensemble,
             data_mask=self.data_mask,
-            stepper_state=self.stepper_state,
+            stepper_state=stepper_state,
         )
 
     def to_cpu(self) -> "BatchData":

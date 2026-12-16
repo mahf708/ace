@@ -9,6 +9,7 @@ import xarray as xr
 from fme.core.dataset.data_typing import VariableMetadata
 from fme.core.dataset.properties import DatasetProperties
 from fme.core.dataset_info import DatasetInfo
+from fme.core.distributed import Distributed
 from fme.core.generics.data import (
     DataLoader,
     GriddedDataABC,
@@ -161,6 +162,11 @@ def _get_initial_condition(
     raise ValueError("No initial condition found in loader")
 
 
+def _atmosphere_img_shape(properties: CoupledDatasetProperties) -> tuple[int, int]:
+    shape = properties.atmosphere.horizontal_coordinates.shape
+    return (shape[-2], shape[-1])
+
+
 class InferenceGriddedData(InferenceDataABC[CoupledPrognosticState, CoupledBatchData]):
     def __init__(
         self,
@@ -172,12 +178,25 @@ class InferenceGriddedData(InferenceDataABC[CoupledPrognosticState, CoupledBatch
         self._loader = loader
         self._properties = properties.to_device()
         self._n_initial_conditions: int | None = None
+        # Under spatial parallelism the atmosphere runs on this rank's tile of
+        # its grid and the ocean on the global grid, on every rank (see
+        # CoupledStepper). The properties (coordinates, masks) stay global.
+        self._spatial = Distributed.get_instance().has_spatial_parallelism
+        self._atmosphere_img_shape = _atmosphere_img_shape(self._properties)
         if isinstance(initial_condition, CoupledPrognosticStateDataRequirements):
             self._initial_condition: CoupledPrognosticState = _get_initial_condition(
                 loader, initial_condition
             )
         else:
             self._initial_condition = initial_condition.to_device()
+        if self._spatial:
+            # an initial condition given as data (e.g. read from a file) holds
+            # the global atmosphere fields; one from the loader may too
+            self._initial_condition = (
+                self._initial_condition.scatter_atmosphere_spatial(
+                    self._atmosphere_img_shape
+                )
+            )
 
     @property
     def atmosphere_properties(self) -> DatasetProperties:
@@ -208,8 +227,19 @@ class InferenceGriddedData(InferenceDataABC[CoupledPrognosticState, CoupledBatch
 
     @property
     def loader(self) -> DataLoader[CoupledBatchData]:
-        def on_device(x: CoupledBatchData) -> CoupledBatchData:
-            return x.to_device()
+        if self._spatial:
+
+            def on_device(x: CoupledBatchData) -> CoupledBatchData:
+                # the atmosphere is loaded as this rank's tile if its dataset
+                # supports it, and sliced to it here otherwise
+                return x.to_device().scatter_atmosphere_spatial(
+                    self._atmosphere_img_shape
+                )
+
+        else:
+
+            def on_device(x: CoupledBatchData) -> CoupledBatchData:
+                return x.to_device()
 
         return SizedMap(on_device, self._loader)
 

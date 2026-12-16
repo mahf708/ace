@@ -15,6 +15,7 @@ from fme import get_device
 from fme.core.distributed import Distributed, model_torch_distributed, torch_distributed
 from fme.core.distributed.external.pnd_manager import DistributedManager
 from fme.core.distributed.model_torch_distributed import ModelTorchDistributed
+from fme.core.distributed.non_distributed import SpatialReplicaBackend
 from fme.core.distributed.torch_distributed import (
     TorchDistributed,
     _gather_irregular,
@@ -662,3 +663,25 @@ def test_all_reduce_any_device_passes_through_gloo(monkeypatch):
     x = torch.ones(3)
     model_torch_distributed._all_reduce_any_device(x)
     assert calls == [x]
+
+
+def test_spatially_replicated_is_a_no_op_without_spatial_parallelism():
+    dist = Distributed.get_instance()
+    backend = dist._distributed
+    with dist.spatially_replicated() as instance:
+        assert instance is dist
+        assert dist._distributed is backend
+
+
+def test_spatial_replica_backend_keeps_the_rank():
+    with Distributed.replace_backend(SpatialReplicaBackend(rank=3)) as dist:
+        assert not dist.is_root()
+        assert not dist.has_spatial_parallelism
+        assert not dist.is_distributed()
+        assert dist.data_parallel_rank == 0
+        assert dist.total_data_parallel_ranks == 1
+        assert dist.get_local_slices((4, 5)) == (slice(None), slice(None))
+        tensor = torch.ones(2, 3)
+        assert dist.spatial_reduce_sum(tensor) is tensor
+    with Distributed.replace_backend(SpatialReplicaBackend(rank=0)) as dist:
+        assert dist.is_root()

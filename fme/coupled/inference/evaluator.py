@@ -16,6 +16,7 @@ from fme.core.cli import prepare_config, prepare_directory
 from fme.core.cloud import makedirs
 from fme.core.derived_variables import get_derived_variable_metadata
 from fme.core.device import configure_gpu_kernels
+from fme.core.distributed import Distributed
 from fme.core.generics.inference import get_record_to_wandb, run_inference
 from fme.core.logging_utils import LoggingConfig
 from fme.core.timing import GlobalTimer
@@ -172,11 +173,14 @@ class StandaloneComponentCheckpointsConfig:
         )
 
     def load_stepper(self, use_ema_if_available: bool = False) -> CoupledStepper:
-        ocean = load_single_stepper(
-            self.ocean.path,
-            self.ocean_stepper_override,
-            use_ema_if_available=use_ema_if_available,
-        )
+        # the ocean runs on the global grid on every rank under spatial
+        # parallelism (see CoupledStepper._validate_spatial_parallelism)
+        with Distributed.get_instance().spatially_replicated():
+            ocean = load_single_stepper(
+                self.ocean.path,
+                self.ocean_stepper_override,
+                use_ema_if_available=use_ema_if_available,
+            )
         atmosphere = load_single_stepper(
             self.atmosphere.path,
             self.atmosphere_stepper_override,
@@ -282,7 +286,9 @@ def load_stepper(
     if atmosphere_stepper_override is not None:
         apply_stepper_override(stepper.atmosphere, atmosphere_stepper_override)
     if ocean_stepper_override is not None:
-        apply_stepper_override(stepper.ocean, ocean_stepper_override)
+        # may rebuild the ocean's modules, which run on the global grid
+        with Distributed.get_instance().spatially_replicated():
+            apply_stepper_override(stepper.ocean, ocean_stepper_override)
     # overrides may have changed prescribed_prognostic_names after
     # CoupledStepperConfig.__post_init__ validated them
     stepper.config.validate_prescribed_prognostic_names()
