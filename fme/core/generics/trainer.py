@@ -610,7 +610,12 @@ class Trainer:
         if self._current_epoch_num_batches_seen == 0:
             self.stepper.set_epoch(self._epochs_trained + 1)
         wandb = WandB.get_instance()
-        names_to_log = ("batch_loss", "training_samples_per_second_on_rank_0", "lr")
+        names_to_log = (
+            "batch_loss",
+            "batch_global_mean_loss",  # only present with a global-mean loss
+            "training_samples_per_second_on_rank_0",
+            "lr",
+        )
         n_samples_seen_since_logging = 0
         self.stepper.set_train()
         if self.num_batches_seen == 0:

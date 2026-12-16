@@ -66,6 +66,10 @@ class EnsembleComponentLoss(LossComponent):
         return self.loss.mean(dim=dims) if dims else self.loss
 
 
+class GlobalMeanComponentLoss(StandardLoss):
+    """``(B, C)`` global-mean loss term, tagged so it can be logged on its own."""
+
+
 class LossOutput:
     """Container for loss values returned by WeightedMappingLoss/StepLoss.
 
@@ -146,6 +150,18 @@ class LossOutput:
             name: ChannelLossInfo(loss=pc[i], count=counts[i])
             for i, name in enumerate(self._channel_names)
         }
+
+    def component_total(
+        self, component_type: type[LossComponent]
+    ) -> torch.Tensor | None:
+        """The share of :meth:`total` from components of exactly this type.
+
+        Returns None if there are no such components.
+        """
+        selected = [c for c in self._losses if type(c) is component_type]
+        if not selected:
+            return None
+        return LossOutput(selected, self._channel_names, mask=self._mask).total()
 
     def scale(self, weight: float) -> "LossOutput":
         """Return a new ``LossOutput`` with every component scaled."""
@@ -437,6 +453,34 @@ class GlobalMean(torch.nn.Module):
              n_channels, n_lat, n_lon).
         """
         return self._area_weighted_mean(x)
+
+
+class GlobalMeanMSELoss(torch.nn.Module):
+    """Squared error of the area-weighted global means, per sample and channel.
+
+    For ensemble ``(B, E, C, H, W)`` inputs (target ``(B, 1, C, H, W)``) the
+    global mean of the prediction is averaged over the ensemble members first,
+    so the term penalizes the bias of the ensemble mean and leaves the spread
+    of the members' global means to the main (ensemble) loss. For ``(B, C, H,
+    W)`` inputs it is the squared error of each sample's global means.
+
+    Returns a ``(B, C)`` :class:`GlobalMeanComponentLoss`, so its channel mean
+    adds to the main loss's channel mean like any other component. The global
+    mean must be exact under spatial parallelism (e.g.
+    ``GriddedOperations.area_weighted_mean``).
+    """
+
+    def __init__(self, area_weighted_mean: Callable[[torch.Tensor], torch.Tensor]):
+        super().__init__()
+        self.global_mean = GlobalMean(area_weighted_mean)
+
+    def forward(self, x: torch.Tensor, y: torch.Tensor) -> list[LossComponent]:
+        x_mean = self.global_mean(x)
+        y_mean = self.global_mean(y)
+        if x_mean.ndim == 3:  # (B, E, C): ensemble mean of the global means
+            x_mean = x_mean.mean(dim=1)
+            y_mean = y_mean.mean(dim=1)
+        return [GlobalMeanComponentLoss((x_mean - y_mean) ** 2)]
 
 
 class VariableWeightingLoss(torch.nn.Module):
@@ -929,7 +973,11 @@ class LossConfig:
         type: the type of the loss function
         kwargs: data for a loss function instance of the indicated type
         global_mean_type: the type of the loss function to apply to the global
-            mean of each sample, by default no loss is applied
+            mean of each sample, by default no loss is applied. "LpLoss" is
+            a relative error, ill-conditioned for global means near zero and
+            not for ensemble (EnsembleLoss) predictions. "MSE" is the squared
+            error of the area-weighted global means of the normalized fields
+            (of the ensemble mean for ensemble predictions), per channel.
         global_mean_kwargs: data for a loss function instance of the indicated
             type to apply to the global mean of each sample
         global_mean_weight: the weight to apply to the global mean loss
@@ -940,7 +988,7 @@ class LossConfig:
         "MSE"
     )
     kwargs: Mapping[str, Any] = dataclasses.field(default_factory=lambda: {})
-    global_mean_type: Literal["LpLoss"] | None = None
+    global_mean_type: Literal["LpLoss", "MSE"] | None = None
     global_mean_kwargs: Mapping[str, Any] = dataclasses.field(
         default_factory=lambda: {}
     )
@@ -956,7 +1004,7 @@ class LossConfig:
             "EnsembleLoss",
         ):
             raise NotImplementedError(self.type)
-        if self.global_mean_type is not None and self.global_mean_type != "LpLoss":
+        if self.global_mean_type not in (None, "LpLoss", "MSE"):
             raise NotImplementedError(self.global_mean_type)
 
     def build(
@@ -1022,10 +1070,21 @@ class LossConfig:
         if self.global_mean_type is not None:
             if gridded_operations is None:
                 raise ValueError("gridded_operations is required for global mean loss")
-            global_mean_loss = GlobalMeanLoss(
-                area_weighted_mean=gridded_operations.area_weighted_mean,
-                loss=LpLoss(**self.global_mean_kwargs),
-            )
+            global_mean_loss: torch.nn.Module
+            if self.global_mean_type == "MSE":
+                if self.global_mean_kwargs:
+                    raise ValueError(
+                        "global_mean_type 'MSE' takes no global_mean_kwargs, got "
+                        f"{dict(self.global_mean_kwargs)}"
+                    )
+                global_mean_loss = GlobalMeanMSELoss(
+                    area_weighted_mean=gridded_operations.area_weighted_mean,
+                )
+            else:
+                global_mean_loss = GlobalMeanLoss(
+                    area_weighted_mean=gridded_operations.area_weighted_mean,
+                    loss=LpLoss(**self.global_mean_kwargs),
+                )
             final_loss = WeightedSum(
                 modules=[main_loss, global_mean_loss],
                 weights=[1.0, self.global_mean_weight],
@@ -1087,7 +1146,11 @@ class StepLossConfig:
         type: the type of the loss function
         kwargs: data for a loss function instance of the indicated type
         global_mean_type: the type of the loss function to apply to the global
-            mean of each sample, by default no loss is applied
+            mean of each sample, by default no loss is applied. "LpLoss" is
+            a relative error, ill-conditioned for global means near zero and
+            not for ensemble (EnsembleLoss) predictions. "MSE" is the squared
+            error of the area-weighted global means of the normalized fields
+            (of the ensemble mean for ensemble predictions), per channel.
         global_mean_kwargs: data for a loss function instance of the indicated
             type to apply to the global mean of each sample
         global_mean_weight: the weight to apply to the global mean loss
@@ -1101,7 +1164,7 @@ class StepLossConfig:
 
     type: Literal["LpLoss", "L1", "MSE", "AreaWeightedMSE", "EnsembleLoss"] = "MSE"
     kwargs: Mapping[str, Any] = dataclasses.field(default_factory=lambda: {})
-    global_mean_type: Literal["LpLoss"] | None = None
+    global_mean_type: Literal["LpLoss", "MSE"] | None = None
     global_mean_kwargs: Mapping[str, Any] = dataclasses.field(
         default_factory=lambda: {}
     )
