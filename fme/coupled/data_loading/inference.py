@@ -14,6 +14,7 @@ from fme.ace.data_loading.inference import (
     local_ic_range,
 )
 from fme.ace.requirements import DataRequirements
+from fme.core.dataset.dataset import restrict_to_local_spatial_tile
 from fme.core.dataset.dummy import DummyDataset
 from fme.core.dataset.merged import MergedXarrayDataset
 from fme.core.dataset.properties import DatasetProperties
@@ -116,6 +117,9 @@ class InferenceDataset(torch.utils.data.Dataset):
         atmosphere, atmosphere_properties = config.dataset.atmosphere.build(
             atmosphere_reqs.names, atmosphere_reqs.n_timesteps_schedule
         )
+        # under spatial parallelism the atmosphere runs on this rank's tile
+        # and the ocean on the global grid (see CoupledStepper)
+        restrict_to_local_spatial_tile(atmosphere)
         properties = CoupledDatasetProperties(ocean_properties, atmosphere_properties)
         dataset = CoupledDataset(
             ocean=ocean,
@@ -172,7 +176,9 @@ class InferenceDataset(torch.utils.data.Dataset):
         i_start = index * self._coupled_steps_in_memory
         samples = []
         local_start, local_end = local_ic_range(
-            self._n_initial_conditions, dist.rank, dist.world_size
+            self._n_initial_conditions,
+            dist.data_parallel_rank,
+            dist.total_data_parallel_ranks,
         )
         for i_member in range(local_start, local_end):
             i_window_start = i_start + self._start_indices[i_member]
@@ -194,7 +200,7 @@ class InferenceDataset(torch.utils.data.Dataset):
         result = self._get_batch_data(index)
         assert (
             result.ocean_data.time.shape[0]
-            == self._n_initial_conditions // dist.world_size
+            == self._n_initial_conditions // dist.total_data_parallel_ranks
         )
         return result
 

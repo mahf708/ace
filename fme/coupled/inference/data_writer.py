@@ -10,6 +10,7 @@ from fme.ace.inference.data_writer.dataset_metadata import DatasetMetadata
 from fme.ace.inference.data_writer.main import DataWriterConfig, PairedDataWriter
 from fme.core.cloud import makedirs
 from fme.core.dataset.data_typing import VariableMetadata
+from fme.core.distributed import Distributed
 from fme.core.generics.writer import WriterABC
 from fme.coupled.data_loading.batch_data import (
     CoupledPairedData,
@@ -54,8 +55,10 @@ class CoupledDataWriterConfig:
         makedirs(ocean_dir, exist_ok=True)
         atmos_dir = os.path.join(experiment_dir, ATMOSPHERE_OUTPUT_DIR_NAME)
         makedirs(atmos_dir, exist_ok=True)
-        return CoupledPairedDataWriter(
-            ocean_writer=self.ocean.build_paired(
+        dist = Distributed.get_instance()
+        ocean_writer: PairedDataWriter | None = None
+        if not dist.has_spatial_parallelism:
+            ocean_writer = self.ocean.build_paired(
                 experiment_dir=ocean_dir,
                 initial_condition_times=initial_condition_times,
                 n_timesteps=n_timesteps_ocean,
@@ -63,7 +66,22 @@ class CoupledDataWriterConfig:
                 variable_metadata=variable_metadata,
                 coords=coords.ocean,
                 dataset_metadata=dataset_metadata["ocean"],
-            ),
+            )
+        elif dist.is_root():
+            # the ocean data is global and the same on every rank (see
+            # CoupledStepper), so the root alone writes it
+            with dist.spatially_replicated():
+                ocean_writer = self.ocean.build_paired(
+                    experiment_dir=ocean_dir,
+                    initial_condition_times=initial_condition_times,
+                    n_timesteps=n_timesteps_ocean,
+                    timestep=ocean_timestep,
+                    variable_metadata=variable_metadata,
+                    coords=coords.ocean,
+                    dataset_metadata=dataset_metadata["ocean"],
+                )
+        return CoupledPairedDataWriter(
+            ocean_writer=ocean_writer,
             atmosphere_writer=self.atmosphere.build_paired(
                 experiment_dir=atmos_dir,
                 initial_condition_times=initial_condition_times,
@@ -79,24 +97,43 @@ class CoupledDataWriterConfig:
 class CoupledPairedDataWriter(WriterABC[CoupledPrognosticState, CoupledPairedData]):
     def __init__(
         self,
-        ocean_writer: PairedDataWriter,
+        ocean_writer: PairedDataWriter | None,
         atmosphere_writer: PairedDataWriter,
     ):
+        """
+        Args:
+            ocean_writer: The ocean writer. Under spatial parallelism, where
+                the ocean data is global and the same on every rank, it is
+                built on the root only (None elsewhere) and used as without
+                spatial parallelism (see ``Distributed.spatially_replicated``).
+            atmosphere_writer: The atmosphere writer, which assembles the
+                tiles of the atmosphere data on the root under spatial
+                parallelism.
+        """
         self._ocean_writer = ocean_writer
         self._atmosphere_writer = atmosphere_writer
 
     def write(self, data: CoupledPrognosticState, filename: str):
-        self._ocean_writer.write(data.ocean_data, filename)
+        if self._ocean_writer is not None:
+            with Distributed.get_instance().spatially_replicated():
+                self._ocean_writer.write(data.ocean_data, filename)
+        # its final barrier also makes the ocean file visible to every rank
         self._atmosphere_writer.write(data.atmosphere_data, filename)
 
     def append_batch(self, batch: CoupledPairedData):
-        self._ocean_writer.append_batch(batch.ocean_data)
+        if self._ocean_writer is not None:
+            with Distributed.get_instance().spatially_replicated():
+                self._ocean_writer.append_batch(batch.ocean_data)
         self._atmosphere_writer.append_batch(batch.atmosphere_data)
 
     def flush(self):
-        self._ocean_writer.flush()
+        if self._ocean_writer is not None:
+            with Distributed.get_instance().spatially_replicated():
+                self._ocean_writer.flush()
         self._atmosphere_writer.flush()
 
     def finalize(self):
-        self._ocean_writer.finalize()
+        if self._ocean_writer is not None:
+            with Distributed.get_instance().spatially_replicated():
+                self._ocean_writer.finalize()
         self._atmosphere_writer.finalize()

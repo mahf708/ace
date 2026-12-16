@@ -166,3 +166,25 @@ class NonDistributed(DistributedBackend):
 
     def abort(self):
         return
+
+
+class SpatialReplicaBackend(NonDistributed):
+    """The backend of one rank of a spatial group computing, like each of its
+    co-ranks, the same global fields (see
+    ``Distributed.spatially_replicated``).
+
+    It is ``NonDistributed`` -- no collectives, the full grid as the local
+    tile -- except that it keeps the rank's global ``rank``, so that only the
+    root (``Distributed.is_root``) writes files and makes plots.
+    """
+
+    def __init__(self, rank: int):
+        self._rank = rank
+
+    @property
+    def rank(self) -> int:
+        return self._rank
+
+    @property
+    def data_parallel_rank(self) -> int:
+        return 0

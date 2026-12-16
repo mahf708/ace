@@ -39,6 +39,7 @@ from fme.ace.stepper.single_module import (
 from fme.ace.stepper.time_length_probabilities import TimeLengthProbabilities
 from fme.core.dataset_info import DatasetInfo
 from fme.core.distributed import Distributed
+from fme.core.distributed.distributed import SpatialParallelismNotImplemented
 from fme.core.ema import load_ema_params_if_available
 from fme.core.generics.inference import PredictFunction
 from fme.core.generics.optimization import OptimizationABC
@@ -46,6 +47,7 @@ from fme.core.generics.train_stepper import TrainOutputABC, TrainStepperABC
 from fme.core.loss import StepLoss, StepLossConfig
 from fme.core.ocean import OceanConfig
 from fme.core.optimization import NullOptimization
+from fme.core.spatial_mask_provider import SpatialMaskProviderABC
 from fme.core.step.output import StepOutput
 from fme.core.stepper_state import StepperState
 from fme.core.surface_fractions import (
@@ -907,10 +909,13 @@ class CoupledStepperConfig:
                 "Ocean timestep must match the dataset timestep. "
                 f"Got {self.ocean_timestep} and {dataset_info.timestep}, respectively."
             )
-        return self.ocean.stepper.get_stepper(
-            dataset_info=dataset_info,
-            parameter_initializer=parameter_initializer,
-        )
+        # the ocean runs on the global grid on every rank under spatial
+        # parallelism (see CoupledStepper._validate_spatial_parallelism)
+        with Distributed.get_instance().spatially_replicated():
+            return self.ocean.stepper.get_stepper(
+                dataset_info=dataset_info,
+                parameter_initializer=parameter_initializer,
+            )
 
     def _get_atmosphere_stepper(
         self,
@@ -1135,6 +1140,9 @@ class CoupledStepper:
         config.atmosphere.stepper = atmosphere.config
         self._dataset_info = dataset_info
         self._ocean_spatial_mask_provider = dataset_info.ocean_spatial_mask_provider
+        # the ocean masks on this rank's tile of the atmosphere grid, under
+        # spatial parallelism (see _ocean_masks_on_atmosphere_tile)
+        self._local_ocean_spatial_mask_provider: Any = None
 
         _: PredictFunction[  # for type checking
             CoupledPrognosticState,
@@ -1190,6 +1198,64 @@ class CoupledStepper:
     def n_inner_steps(self) -> int:
         """Number of atmosphere steps per ocean step."""
         return self._config.n_inner_steps
+
+    # Spatial parallelism (inference only): the atmosphere runs on this rank's
+    # tile of its grid, as in standalone inference, while the ocean, which
+    # need not be spatially shardable (e.g. a convolutional UNet), runs on the
+    # global grid identically on every rank of the spatial group (see
+    # Distributed.spatially_replicated). The fields the ocean hands the
+    # atmosphere are sliced to the tile, and the atmosphere's window means
+    # handed to the ocean are assembled from the tiles. Both components must
+    # be on the same grid. Without spatial parallelism none of this applies.
+
+    def _validate_spatial_parallelism(self) -> None:
+        ocean_shape = tuple(self._dataset_info.ocean.horizontal_coordinates.shape)
+        atmosphere_shape = tuple(
+            self._dataset_info.atmosphere.horizontal_coordinates.shape
+        )
+        if ocean_shape != atmosphere_shape:
+            raise SpatialParallelismNotImplemented(
+                "Coupled inference with spatial parallelism requires the ocean "
+                "and the atmosphere to be on the same horizontal grid, got "
+                f"{ocean_shape} and {atmosphere_shape}."
+            )
+
+    def _ocean_fields_on_atmosphere_tile(self, fields: TensorMapping) -> TensorDict:
+        """Slice global ocean fields to this rank's atmosphere tile."""
+        if not fields:
+            return {}
+        shape = next(iter(fields.values())).shape
+        return Distributed.get_instance().scatter_spatial(
+            dict(fields), (shape[-2], shape[-1])
+        )
+
+    def _ocean_masks_on_atmosphere_tile(self):
+        """The ocean's spatial masks, on this rank's atmosphere tile under
+        spatial parallelism.
+        """
+        if not Distributed.get_instance().has_spatial_parallelism:
+            return self._ocean_spatial_mask_provider
+        if self._local_ocean_spatial_mask_provider is None:
+            provider = self._ocean_spatial_mask_provider
+            if not isinstance(provider, SpatialMaskProviderABC):
+                raise SpatialParallelismNotImplemented(
+                    f"The ocean masks ({type(provider).__name__}) cannot be "
+                    "split spatially."
+                )
+            self._local_ocean_spatial_mask_provider = provider.localize()
+        return self._local_ocean_spatial_mask_provider
+
+    def _ocean_derive_func(self):
+        """The ocean's derive function, run on the global ocean fields."""
+        dist = Distributed.get_instance()
+        if not dist.has_spatial_parallelism:
+            return self.ocean.derive_func
+
+        def derive(data: TensorMapping, forcing_data: TensorMapping) -> TensorDict:
+            with dist.spatially_replicated():
+                return self.ocean.derive_func(data, forcing_data)
+
+        return derive
 
     @property
     def _ocean_forcing_exogenous_names(self) -> list[str]:
@@ -1307,14 +1373,14 @@ class CoupledStepper:
                     **forcings_from_ocean,
                     ocean_frac_name: atmos_forcing_data[ocean_frac_name],
                 },
-                self._ocean_spatial_mask_provider,
+                self._ocean_masks_on_atmosphere_tile(),
             )
         # compute the partition from the land fraction and the ocean-predicted
         # sea ice, with the function standalone atmosphere training uses
         return self._config.ocean_fraction_prediction.ocean_fields_for_atmosphere(
             forcings_from_ocean,
             atmos_forcing_data,
-            self._ocean_spatial_mask_provider,
+            self._ocean_masks_on_atmosphere_tile(),
             ocean_fraction_name=ocean_frac_name,
             sst_name=self._config.sst_name,
         )
@@ -1340,6 +1406,10 @@ class CoupledStepper:
         # forcings from ocean are constant during the fast atmosphere steps
         # NOTE: only n_ic_timesteps = 1 is currently supported
         assert next(iter(ocean_ic.values())).shape[self.ocean.TIME_DIM] == 1
+        if Distributed.get_instance().has_spatial_parallelism:
+            ocean_ic = self._ocean_fields_on_atmosphere_tile(
+                {k: ocean_ic[k] for k in self._ocean_to_atmosphere_forcing_names}
+            )
         forcings_from_ocean = {
             k: ocean_ic[k].expand(*sizes)
             for k in self._ocean_to_atmosphere_forcing_names
@@ -1405,6 +1475,17 @@ class CoupledStepper:
             forcings_from_atmosphere[name] = (
                 combined.mean(time_dim, keepdim=True) + offset
             )
+        dist = Distributed.get_instance()
+        if dist.has_spatial_parallelism:
+            # assemble the global window means from the atmosphere tiles
+            shape = self._dataset_info.ocean.horizontal_coordinates.shape
+            img_shape = (shape[-2], shape[-1])
+            # sorted: the names come from sets, whose order differs between
+            # processes, and every rank must gather the same name at once
+            forcings_from_atmosphere = {
+                k: dist.gather_spatial_tensor(forcings_from_atmosphere[k], img_shape)
+                for k in sorted(forcings_from_atmosphere)
+            }
         # append or prepend nans depending on whether or not the forcing is a
         # "next step" forcing
         forcings_from_atmosphere = {
@@ -1445,6 +1526,9 @@ class CoupledStepper:
             )
         atmos_ic_state = initial_condition.atmosphere_data
         ocean_ic_state = initial_condition.ocean_data
+        dist = Distributed.get_instance()
+        if dist.has_spatial_parallelism:
+            self._validate_spatial_parallelism()
 
         n_outer_steps = forcing_data.ocean_data.n_timesteps - self.n_ic_timesteps
 
@@ -1518,17 +1602,18 @@ class CoupledStepper:
                 time=ocean_window.time,
                 labels=ocean_window.labels,
             )
-            # predict and yield a single ocean step
-            ocean_result = next(
-                iter(
-                    self.ocean.get_prediction_generator(
-                        ocean_ic_state,
-                        ocean_forcings,
-                        n_forward_steps=1,
-                        optimizer=optimizer,
+            # predict and yield a single ocean step, on the global grid
+            with dist.spatially_replicated():
+                ocean_result = next(
+                    iter(
+                        self.ocean.get_prediction_generator(
+                            ocean_ic_state,
+                            ocean_forcings,
+                            n_forward_steps=1,
+                            optimizer=optimizer,
+                        )
                     )
                 )
-            )
             ocean_step = ocean_result.output
             yield ComponentStepPrediction(
                 realm="ocean",
@@ -1611,7 +1696,7 @@ class CoupledStepper:
                 gen_data = (
                     gen_data.prepend(initial_condition)
                     .compute_derived_variables(
-                        ocean_derive_func=self.ocean.derive_func,
+                        ocean_derive_func=self._ocean_derive_func(),
                         atmosphere_derive_func=self.atmosphere.derive_func,
                         forcing_data=forcing,
                     )
@@ -1635,9 +1720,11 @@ class CoupledStepper:
         atmos_forward_data = self.atmosphere.get_forward_data(
             forcing.atmosphere_data, compute_derived_variables=compute_derived_variables
         )
-        ocean_forward_data = self.ocean.get_forward_data(
-            forcing.ocean_data, compute_derived_variables=compute_derived_variables
-        )
+        with Distributed.get_instance().spatially_replicated():
+            ocean_forward_data = self.ocean.get_forward_data(
+                forcing.ocean_data,
+                compute_derived_variables=compute_derived_variables,
+            )
         return (
             CoupledPairedData.from_coupled_batch_data(
                 prediction=gen_data,
@@ -1693,7 +1780,10 @@ class CoupledStepper:
 
     @classmethod
     def from_state(cls, state) -> "CoupledStepper":
-        ocean = Stepper.from_state(state["ocean_state"])
+        # the ocean runs on the global grid on every rank (see
+        # _validate_spatial_parallelism)
+        with Distributed.get_instance().spatially_replicated():
+            ocean = Stepper.from_state(state["ocean_state"])
         atmosphere = Stepper.from_state(state["atmosphere_state"])
         config = CoupledStepperConfig.from_state(state["config"])
         if "dataset_info" in state:

@@ -13,6 +13,7 @@ from fme.core.dataset.merged import MergeNoConcatDatasetConfig, TimePaddedMerged
 from fme.core.dataset.xarray import XarrayDataConfig, XarrayDataset
 from fme.core.device import using_gpu
 from fme.core.distributed import Distributed
+from fme.core.distributed.distributed import SpatialParallelismNotImplemented
 from fme.core.labels import LabelEncoding
 from fme.coupled.data_loading.batch_data import CoupledBatchData, CoupledPrognosticState
 from fme.coupled.data_loading.concat import ConcatDataset
@@ -321,10 +322,17 @@ def get_inference_data(
     dataset_info: CoupledDatasetInfo | None = None,
     _force_forkserver: bool = False,
 ) -> InferenceGriddedData:
-    Distributed.get_instance().require_no_spatial_parallelism(
-        "Coupled inference is not supported with spatial parallelism: its initial "
-        "conditions are split over all ranks, including the tiles of a sample."
-    )
+    dist = Distributed.get_instance()
+    if dist.has_spatial_parallelism and dist.total_data_parallel_ranks > 1:
+        # the ocean runs replicated on every rank of the spatial group (see
+        # Distributed.spatially_replicated), which skips data-parallel
+        # reductions
+        raise SpatialParallelismNotImplemented(
+            "Coupled inference with spatial parallelism does not support data "
+            "parallelism: run on as many ranks as there are spatial tiles "
+            f"({dist.world_size // dist.total_data_parallel_ranks}), not "
+            f"{dist.world_size}."
+        )
     initial_time = None
     if isinstance(initial_condition, CoupledPrognosticState):
         initial_time = (

@@ -12,7 +12,7 @@ from fme.core.generics.sampler import DataParallelReplacementSampler
 
 from .base import DistributedBackend
 from .model_torch_distributed import ModelTorchDistributed
-from .non_distributed import NonDistributed
+from .non_distributed import NonDistributed, SpatialReplicaBackend
 from .shutdown import abort_and_exit_on_termination, park_if_terminating
 from .torch_distributed import TorchDistributed, _gather_irregular
 
@@ -289,6 +289,39 @@ class Distributed:
         """
         if self.has_spatial_parallelism:
             raise SpatialParallelismNotImplemented(msg)
+
+    @contextlib.contextmanager
+    def spatially_replicated(self) -> Iterator["Distributed"]:
+        """Run the enclosed code as if there were no spatial parallelism, on
+        the global fields, identically on every rank of the spatial group.
+
+        For a component that cannot be split spatially but runs alongside a
+        spatially parallel one (e.g. a convolutional ocean coupled to a
+        spatially parallel atmosphere): each rank holds the component's full
+        fields, does the same computation as its co-ranks and issues no
+        collectives, and only the root writes files (``is_root`` keeps the
+        global rank). Objects whose state depends on the backend (e.g.
+        ``LatLonOperations``, which keeps its rank's tile of the area weights)
+        must be built and used inside it.
+
+        A no-op without spatial parallelism.
+
+        Raises:
+            SpatialParallelismNotImplemented: with data parallelism as well,
+                where the data-parallel reductions would be skipped.
+        """
+        if not self.has_spatial_parallelism:
+            yield self
+            return
+        if self.total_data_parallel_ranks > 1:
+            n_tiles = self.world_size // self.total_data_parallel_ranks
+            raise SpatialParallelismNotImplemented(
+                "Spatially replicated components support spatial parallelism "
+                "only without data parallelism: run on as many ranks as there "
+                f"are spatial tiles ({n_tiles}), not {self.world_size}."
+            )
+        with self.replace_backend(SpatialReplicaBackend(rank=self.rank)) as instance:
+            yield instance
 
     # ---- ensemble parallelism -------------------------------------------------
     @property

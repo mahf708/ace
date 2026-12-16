@@ -36,9 +36,36 @@ def test_forcing_jitter(spatial_parallelism):
         validate_forcing_jitter([ForcingJitterConfig(name="co2", sigma=0.1)], {"co2"})
 
 
-def test_coupled_inference_data(spatial_parallelism):
+@pytest.fixture
+def data_parallelism():
+    with (
+        unittest.mock.patch.object(
+            Distributed,
+            "total_data_parallel_ranks",
+            new_callable=unittest.mock.PropertyMock,
+            return_value=2,
+        ),
+        unittest.mock.patch.object(
+            Distributed,
+            "world_size",
+            new_callable=unittest.mock.PropertyMock,
+            return_value=4,
+        ),
+    ):
+        yield
+
+
+def test_coupled_inference_data(spatial_parallelism, data_parallelism):
+    # coupled inference supports spatial parallelism, but not together with
+    # data parallelism: the ocean runs replicated on the spatial co-ranks
     with pytest.raises(SpatialParallelismNotImplemented, match="Coupled inference"):
         getters.get_inference_data(*[unittest.mock.MagicMock()] * 4)
+
+
+def test_spatially_replicated(spatial_parallelism, data_parallelism):
+    with pytest.raises(SpatialParallelismNotImplemented, match="data parallelism"):
+        with Distributed.get_instance().spatially_replicated():
+            pass
 
 
 def test_coupled_training_data(spatial_parallelism):

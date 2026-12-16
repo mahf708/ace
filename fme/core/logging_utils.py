@@ -60,7 +60,13 @@ class LoggingConfig:
     wandb_dir_in_experiment_dir: bool = False
 
     def __post_init__(self):
-        self._dist = Distributed.get_instance()
+        Distributed.get_instance()
+
+    @property
+    def _dist(self) -> Distributed:
+        # not kept on the config, which is deep-copied (e.g. by segmented
+        # inference) while the backend holds process groups, which cannot be
+        return Distributed.get_instance()
 
     def configure_logging(
         self,
