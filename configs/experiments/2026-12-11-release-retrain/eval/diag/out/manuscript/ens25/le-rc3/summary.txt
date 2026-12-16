@@ -1,0 +1,29 @@
+ENS25 score le-rc3: n=25, coverage (1950, 2063)
+sources: {'EMU': '/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/diag/cache/le-rc3-m*.npz (eval/diag/collect.py)', 'T1/T2/T3, OLD': '/pscratch/sd/m/mahf708/e3sm-v3lr-emus/manuscript/evidence/runs/ens25/score/score.json (snapshot; values not recomputed)', 'T3_recomputed': '/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experiments/2026-12-11-release-retrain/eval/ref/diag/le_series.npz + /global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/paper-analyses/rollouts-deep/cache/le_extra.npz', 'T1 trajectory': '/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/paper-analyses/rollouts-deep/cache/E3SM-0101.npz'}
+
+ice_Mar_mean_1981_2010: new +15.2619 (sd 0.1255, n=25) | old +15.2718 (sd 0.1275, n=25) | T3 +15.5183 (sd 0.2200, n=25) | T3r +15.5180 (sd 0.2200, n=25)
+ice_Mar_trend_1979_2014: new -0.2321 (sd 0.1187, n=25) | old -0.2014 (sd 0.1267, n=25) | T3 -0.4874 (sd 0.1535, n=25) | T3r -0.4873 (sd 0.1535, n=25)
+ice_Mar_trend_2015_2024: new -0.2896 (sd 0.5375, n=25) | old -0.5369 (sd 0.4534, n=25) | T3 -0.5084 (sd 0.6503, n=25) | T3r -0.5083 (sd 0.6503, n=25)
+ice_Mar_trend_2015_2063: new -0.4450 (sd 0.0896, n=25) | old -0.4390 (sd 0.0758, n=25) | T3 - | T3r -
+ice_Sep_mean_1981_2010: new +4.2157 (sd 0.2228, n=25) | old +4.3130 (sd 0.2115, n=25) | T3 +3.6470 (sd 0.2562, n=25) | T3r +3.6515 (sd 0.2560, n=25)
+ice_Sep_trend_1979_2014: new -0.3211 (sd 0.1970, n=25) | old -0.2376 (sd 0.2027, n=25) | T3 -0.9602 (sd 0.1929, n=25) | T3r -0.9594 (sd 0.1926, n=25)
+ice_Sep_trend_2015_2024: new -0.5550 (sd 1.1580, n=25) | old -1.1255 (sd 1.1864, n=25) | T3 -1.0064 (sd 0.7737, n=25) | T3r -1.0043 (sd 0.7726, n=25)
+ice_Sep_trend_2015_2063: new -0.7295 (sd 0.1781, n=25) | old -0.7296 (sd 0.1531, n=25) | T3 - | T3r -
+n: new 25.0000 | old 25.0000 | T3 25.0000 | T3r 25.0000
+nino34_sd_1950_2014: new +1.2828 (sd 0.1460, n=25) | old +1.3043 (sd 0.1031, n=25) | T3 +1.2928 (sd 0.1129, n=25) | T3r +1.2917 (sd 0.1128, n=25)
+nino34_spectrum_1950_2014: new peak 2.60 yr, 2-3yr share 0.663 | old peak 2.83 yr, 2-3yr share 0.669 | T3 peak 3.10 yr, 2-3yr share 0.516 | T3r peak 3.10 yr, 2-3yr share 0.516
+resid_sd_sst_1950_1989: new 0.0533 | old 0.0504 | T3 0.0865 | T3r 0.0865
+resid_sd_sst_1990_2014: new 0.0676 | old 0.0668 | T3 0.0839 | T3r 0.0839
+resid_sd_t2m_1950_1989: new 0.0741 | old 0.0708 | T3 0.1164 | T3r 0.1164
+resid_sd_t2m_1990_2014: new 0.0918 | old 0.0931 | T3 0.1107 | T3r 0.1107
+sst_map2_resid_sd_ratio_T3_1950_2014: new land_median 0.799, ocean_median 0.887, trop_ocean_median 0.894 | old land_median 0.799, ocean_median 0.893, trop_ocean_median 0.903 | T3 - | T3r -
+t2m_map2_resid_sd_ratio_T3_1950_2014: new land_median 0.809, ocean_median 0.841, trop_ocean_median 0.851 | old land_median 0.810, ocean_median 0.846, trop_ocean_median 0.859 | T3 - | T3r -
+toe_land_fraction_emerged: new 2000 0.003, 2010 0.275, 2024 0.864, 2040 0.978, 2050 1.000 | old 2000 0.008, 2010 0.233, 2024 0.885, 2040 0.991, 2050 0.998 | T3 2000 0.048, 2010 0.399, 2024 0.790 | T3r -
+trend_sst_1950_2014: new +0.0688 (sd 0.0068, n=25) | old +0.0671 (sd 0.0091, n=25) | T3 +0.0938 (sd 0.0109, n=25) | T3r +0.0938 (sd 0.0109, n=25)
+trend_sst_1979_2014: new +0.1026 (sd 0.0254, n=25) | old +0.0976 (sd 0.0247, n=25) | T3 +0.1604 (sd 0.0223, n=25) | T3r +0.1604 (sd 0.0223, n=25)
+trend_sst_2015_2024: new +0.1781 (sd 0.1343, n=25) | old +0.2465 (sd 0.1109, n=25) | T3 +0.2660 (sd 0.1463, n=25) | T3r +0.2660 (sd 0.1463, n=25)
+trend_sst_2015_2063: new +0.2778 (sd 0.0242, n=25) | old +0.2681 (sd 0.0279, n=25) | T3 - | T3r -
+trend_t2m_1950_2014: new +0.1254 (sd 0.0086, n=25) | old +0.1221 (sd 0.0099, n=25) | T3 +0.1551 (sd 0.0179, n=25) | T3r +0.1551 (sd 0.0179, n=25)
+trend_t2m_1979_2014: new +0.1687 (sd 0.0270, n=25) | old +0.1625 (sd 0.0283, n=25) | T3 +0.2571 (sd 0.0309, n=25) | T3r +0.2571 (sd 0.0309, n=25)
+trend_t2m_2015_2024: new +0.2851 (sd 0.1669, n=25) | old +0.3704 (sd 0.1259, n=25) | T3 +0.3802 (sd 0.1841, n=25) | T3r +0.3802 (sd 0.1840, n=25)
+trend_t2m_2015_2063: new +0.3796 (sd 0.0256, n=25) | old +0.3692 (sd 0.0278, n=25) | T3 - | T3r -
