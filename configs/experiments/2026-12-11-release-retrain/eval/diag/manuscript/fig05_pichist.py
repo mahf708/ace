@@ -63,6 +63,10 @@ def ace_run(name, wl, wg):
 def ace(wl, wg):
     out = {}
     for st in STARTS:
+        # monthly_mean_predictions.nc is NaN until a run finishes: use a start only when all 4 of its runs are DONE
+        if not all(os.path.exists(f"{RUNS}/co2-pichist{st}-arc3-{a}-{s}/DONE") for a in ("hist", "held") for s in SEEDS):
+            print(f"skip {st} start: runs not finished")
+            continue
         per = []
         for s in SEEDS:
             h = ace_run(f"co2-pichist{st}-arc3-hist-{s}", wl, wg)
@@ -189,7 +193,7 @@ def main():
     with open(f"{F.OUT}/fig05_pichist.json", "w") as f:
         json.dump(res, f, indent=1)
     L = ["# fig05 like-for-like: ACE rc3 atm piClim-style (hist - held) vs E3SM v3 piClim-{histall,histGHG} - control", ""]
-    L.append(f"ACE years available: " + ", ".join(f"{st} start to {res['ace'][st]['last_year']}" for st in A))
+    L.append(f"ACE years available: " + (", ".join(f"{st} start to {res['ace'][st]['last_year']}" for st in A) or "none finished"))
     L += ["", "| window | quantity | ACE 1940 | ACE 1850 | E3SM histall | E3SM histGHG |", "|---|---|---|---|---|---|"]
     for (p, q) in WINDOWS:
         w = f"{p}-{q}"
