@@ -54,6 +54,7 @@ from fme.core.labels import BatchLabels
 from fme.core.loss import (
     ChannelLossInfo,
     CorrectorLoss,
+    GlobalMeanComponentLoss,
     StepLoss,
     StepLossConfig,
     StepOutputLoss,
@@ -2330,6 +2331,12 @@ class TrainStepper(
         )
         step_total_loss = step_loss.total()
         metrics[f"loss_step_{step}"] = step_total_loss.detach()
+        global_mean_loss = step_loss.main.component_total(GlobalMeanComponentLoss)
+        if optimize and global_mean_loss is not None:
+            # the global-mean term's share of the optimized loss
+            metrics["global_mean_loss"] = (
+                metrics.get("global_mean_loss", 0.0) + global_mean_loss.detach()
+            )
         if self._training and self._channel_weights is not None:
             if data_mask is not None:
                 raise NotImplementedError(

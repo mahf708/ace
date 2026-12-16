@@ -15,7 +15,9 @@ from fme.core.loss import (
     EnergyScoreLoss,
     EnsembleComponentLoss,
     FiniteDifferenceCRPSLoss,
+    GlobalMeanComponentLoss,
     GlobalMeanLoss,
+    GlobalMeanMSELoss,
     LossComponent,
     LossConfig,
     LossOutput,
@@ -1510,3 +1512,143 @@ def test_area_weighted_crps_default_unchanged(fd_weight: float):
     if fd_weight == 0.0:
         es = _components_total(loss_default.energy_score_loss(gen, target))
         torch.testing.assert_close(out_default, 0.9 * crps.mean() + 0.1 * es)
+
+
+DEVICE = get_device()
+
+
+def _gm_area(n_lat: int = 8, n_lon: int = 16) -> torch.Tensor:
+    lat = torch.linspace(-80.0, 80.0, n_lat)
+    return torch.cos(torch.deg2rad(lat))[:, None].expand(n_lat, n_lon).to(DEVICE)
+
+
+def _gm_mean(x: torch.Tensor, area: torch.Tensor) -> torch.Tensor:
+    return (x * area).sum(dim=(-2, -1)) / area.sum()
+
+
+def test_global_mean_mse_loss_ensemble_uses_ensemble_mean():
+    torch.manual_seed(0)
+    area = _gm_area()
+    loss = GlobalMeanMSELoss(LatLonOperations(area).area_weighted_mean)
+    x = torch.randn(3, 4, 5, 8, 16, device=DEVICE)
+    y = torch.randn(3, 1, 5, 8, 16, device=DEVICE)
+    (component,) = loss(x, y)
+    assert type(component) is GlobalMeanComponentLoss
+    expected = (_gm_mean(x, area).mean(dim=1) - _gm_mean(y, area)[:, 0]) ** 2
+    assert component.loss.shape == (3, 5)
+    torch.testing.assert_close(component.loss, expected)
+    # members whose global means are offset symmetrically give no penalty
+    offset = torch.tensor([1.0, -1.0], device=DEVICE)[None, :, None, None, None]
+    (component,) = loss(y.expand(3, 2, 5, 8, 16) + offset, y)
+    torch.testing.assert_close(component.loss, torch.zeros(3, 5, device=DEVICE))
+
+
+def test_global_mean_mse_loss_deterministic():
+    torch.manual_seed(0)
+    area = _gm_area()
+    loss = GlobalMeanMSELoss(LatLonOperations(area).area_weighted_mean)
+    x = torch.randn(3, 5, 8, 16, device=DEVICE)
+    y = torch.randn(3, 5, 8, 16, device=DEVICE)
+    (component,) = loss(x, y)
+    torch.testing.assert_close(
+        component.loss, (_gm_mean(x, area) - _gm_mean(y, area)) ** 2
+    )
+
+
+def test_global_mean_mse_loss_zero_target_is_finite():
+    # LpLoss divides by the target's global mean; MSE does not
+    area = _gm_area()
+    loss = GlobalMeanMSELoss(LatLonOperations(area).area_weighted_mean)
+    y = torch.zeros(2, 1, 3, 8, 16, device=DEVICE)
+    x = torch.full((2, 2, 3, 8, 16), 0.1, device=DEVICE)
+    (component,) = loss(x, y)
+    torch.testing.assert_close(component.loss, torch.full((2, 3), 0.01, device=DEVICE))
+
+
+@pytest.mark.parametrize("weight", [0.5, 2.0])
+def test_ensemble_step_loss_with_global_mean_mse(weight: float):
+    torch.manual_seed(0)
+    names = ["a", "b", "c"]
+    area = _gm_area()
+    ops = LatLonOperations(area)
+    normalizer = StandardNormalizer(
+        means={n: torch.tensor(1.0, device=DEVICE) for n in names},
+        stds={n: torch.tensor(2.0, device=DEVICE) for n in names},
+    )
+    var_weights = {"b": 3.0}
+    kwargs = {"crps_weight": 0.9, "energy_score_weight": 0.1}
+
+    def build(**gm):
+        return StepLossConfig(
+            type="EnsembleLoss", kwargs=kwargs, weights=var_weights, **gm
+        ).build(ops, out_names=names, normalizer=normalizer, channel_dim=-3)
+
+    gen = {n: torch.randn(2, 2, 8, 16, device=DEVICE) for n in names}
+    target = {n: torch.randn(2, 1, 8, 16, device=DEVICE) for n in names}
+    base = build()(gen, target, step=0)
+    with_gm = build(global_mean_type="MSE", global_mean_weight=weight)(
+        gen, target, step=0
+    )
+    assert base.component_total(GlobalMeanComponentLoss) is None
+    gm_total = with_gm.component_total(GlobalMeanComponentLoss)
+    assert gm_total is not None
+    # expected: per-channel squared error of the (normalized, variable-weighted)
+    # ensemble-mean global means; the variable weight enters squared
+    expected = []
+    for n in names:
+        w = var_weights.get(n, 1.0)
+        g = _gm_mean((gen[n] - 1.0) / 2.0 * w, area).mean(dim=1)
+        t = _gm_mean((target[n] - 1.0) / 2.0 * w, area)[:, 0]
+        expected.append(((g - t) ** 2).mean())
+    expected_total = weight * torch.stack(expected).mean()
+    torch.testing.assert_close(gm_total, expected_total)
+    torch.testing.assert_close(with_gm.total(), base.total() + expected_total)
+    channel = with_gm.get_channel_losses()
+    base_channel = base.get_channel_losses()
+    for i, n in enumerate(names):
+        torch.testing.assert_close(
+            channel[n].loss, base_channel[n].loss + weight * expected[i]
+        )
+
+
+def test_global_mean_mse_scaled_by_step_weight():
+    names = ["a"]
+    ops = LatLonOperations(_gm_area())
+    normalizer = StandardNormalizer(
+        means={"a": torch.tensor(0.0, device=DEVICE)},
+        stds={"a": torch.tensor(1.0, device=DEVICE)},
+    )
+    loss = StepLossConfig(
+        type="EnsembleLoss",
+        kwargs={"crps_weight": 1.0},
+        global_mean_type="MSE",
+        sqrt_loss_step_decay_constant=3.0,
+    ).build(ops, out_names=names, normalizer=normalizer, channel_dim=-3)
+    gen = {"a": torch.ones(1, 2, 8, 16, device=DEVICE)}
+    target = {"a": torch.zeros(1, 1, 8, 16, device=DEVICE)}
+    out = loss(gen, target, step=1)
+    torch.testing.assert_close(
+        out.component_total(GlobalMeanComponentLoss),
+        torch.tensor(0.5, device=DEVICE),
+    )
+
+
+def test_global_mean_mse_refuses_kwargs():
+    with pytest.raises(ValueError):
+        LossConfig(global_mean_type="MSE", global_mean_kwargs={"p": 1}).build(
+            LatLonOperations(torch.ones(4, 8))
+        )
+
+
+def test_global_mean_mse_config_from_dict():
+    config = dacite.from_dict(
+        StepLossConfig,
+        {
+            "type": "EnsembleLoss",
+            "global_mean_type": "MSE",
+            "global_mean_weight": 4.0,
+            "weights": {"a": 3.0},
+        },
+        config=dacite.Config(strict=True),
+    )
+    assert config.loss_config.global_mean_type == "MSE"

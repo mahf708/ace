@@ -4654,3 +4654,49 @@ def test_dynamic_channel_weights_in_training():
             stepper._channel_weights.weights[name],
         )
     Stepper.from_state(state)  # inference ignores the weights
+
+
+@pytest.mark.parametrize("global_mean_type", [None, "MSE"])
+def test_train_on_batch_logs_global_mean_loss(global_mean_type):
+    torch.manual_seed(0)
+
+    class AddOne(torch.nn.Module):
+        def forward(self, x):
+            return x + 1
+
+    n_steps = 3
+    data_with_ic: BatchData = get_data(["a", "b"], n_samples=2, n_time=n_steps + 1).data
+    config = StepperConfig(
+        step=StepSelector(
+            type="single_module",
+            config=dataclasses.asdict(
+                SingleModuleStepConfig(
+                    builder=ModuleSelector(
+                        type="prebuilt", config={"module": AddOne()}
+                    ),
+                    in_names=["a", "b"],
+                    out_names=["a", "b"],
+                    normalization=trivial_network_and_loss_normalization(["a", "b"]),
+                )
+            ),
+        ),
+    )
+    stepper = _get_train_stepper(
+        config,
+        optimize_last_step_only=True,
+        n_ensemble=2,
+        loss=StepLossConfig(
+            type="EnsembleLoss",
+            kwargs={"crps_weight": 0.9, "energy_score_weight": 0.1},
+            global_mean_type=global_mean_type,
+            global_mean_weight=2.0,
+        ),
+    )
+    stepped = stepper.train_on_batch(data=data_with_ic, optimization=NullOptimization())
+    metrics = stepped.get_metrics()
+    if global_mean_type is None:
+        assert "global_mean_loss" not in metrics
+    else:
+        value = float(metrics["global_mean_loss"])
+        assert np.isfinite(value)
+        assert 0.0 < value < float(metrics["loss"])
