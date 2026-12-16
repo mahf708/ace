@@ -783,3 +783,4 @@
 - 12-16 02:30 check-in: 56-ms-le done rc=0: ENS25 reproduced (rc3 Nino SD 1.28 vs old 1.30; T2m trend 1950-2014 0.125 vs 0.122), abD2e4 Nino SD 1.20; raw le output being deleted (~1.75 TB). Queued AIMIP for abS4e2 as 4 shared jobs (63332865/67/69/71, ~2.6 h). pichist1945f at ~2800/5840 (ETA ~05:00). Released stale claim 57-cft-co2core-e6-* (63305596 gone).
 - 12-16 03:15 check-in: all pools busy, no failures/stale claims. pichist1945f ~3800-4060/5840 (ETA ~05:00), AIMIP abS4e2 ~1120/2920 (ETA ~04:45). le raw deleted.
 - 12-16 04:15 check-in: no failures/stale claims. pichist1945f 4923-5252/5840 (ETA ~05:05), AIMIP abS4e2 ~2300/2920 (ETA ~04:50; scoring reminder 04:55). Pools end ~05:20-05:45 before maintenance.
+- 12-16 05:05 AIMIP abS4e2 scored: held share 0.57 (arc3 0.63, a3e6 0.55, bD2/bS2e4 0.61), CO2-input share 0.43, T_0 cooling ratio 1.03.
