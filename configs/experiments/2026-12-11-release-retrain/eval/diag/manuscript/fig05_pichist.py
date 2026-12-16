@@ -31,11 +31,12 @@ import fig05_fast_ts as F  # noqa: E402
 N = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 RUNS = f"{N}/eval/runs"
 B = "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/deep/w6-co2/e3sm"
-STARTS = {"1940": 1940, "1850": 1850}
+# 1940/1850 runs (12-15) were all NaN: piControl sst/ice NaN in ~740 Antarctic ice-shelf cells; 1945f = rerun with fill_nans
+STARTS = {"1945f": 1945}
 SEEDS = ("s1", "s2")
 EXPS = {"histall": ["0101", "0151", "0201"], "histGHG": ["0101", "0151", "0201"]}
 COLE = {"histall": "C4", "histGHG": "k"}
-COLA = {"1940": "C3", "1850": "C0"}
+COLA = {"1945f": "C3", "1940": "C3", "1850": "C0"}
 WINDOWS = [(1990, 2024), (1960, 2024), (1950, 1978), (2005, 2014)]
 
 
@@ -55,6 +56,8 @@ def ace_run(name, wl, wg):
         ny = nt // 12
         t2 = np.asarray(d["Tat2m"][0, : 12 * ny], float)
         n = -(np.asarray(d["FSUTOA"][0, : 12 * ny], float) + np.asarray(d["FLUT"][0, : 12 * ny], float))
+    if np.isnan(t2).all():
+        raise SystemExit(f"{name}: Tat2m predictions are all NaN")
     ann = lambda x: x.reshape(ny, 12).mean(1)  # noqa: E731
     return {"land": ann((t2 * wl).sum((1, 2)) / wl.sum()), "glob": ann((t2 * wg).sum((1, 2)) / wg.sum()),
             "N": ann((n * wg).sum((1, 2)) / wg.sum())}
@@ -194,13 +197,13 @@ def main():
         json.dump(res, f, indent=1)
     L = ["# fig05 like-for-like: ACE rc3 atm piClim-style (hist - held) vs E3SM v3 piClim-{histall,histGHG} - control", ""]
     L.append(f"ACE years available: " + (", ".join(f"{st} start to {res['ace'][st]['last_year']}" for st in A) or "none finished"))
-    L += ["", "| window | quantity | ACE 1940 | ACE 1850 | E3SM histall | E3SM histGHG |", "|---|---|---|---|---|---|"]
+    L += ["", "| window | quantity | " + " | ".join(f"ACE {st}" for st in STARTS) + " | E3SM histall | E3SM histGHG |", "|---|---|" + "---|" * (len(STARTS) + 2)]
     for (p, q) in WINDOWS:
         w = f"{p}-{q}"
         for k in ("land", "glob", "N"):
             for stat in ("trend_per_dec", "mean"):
                 cells = []
-                for st in ("1940", "1850"):
+                for st in STARTS:
                     v = res["ace"].get(st, {}).get("windows", {}).get(w, {}).get(k, {}).get(stat)
                     cells.append("-" if v is None else f"{v:+.3f}")
                 for e in ("histall", "histGHG"):
