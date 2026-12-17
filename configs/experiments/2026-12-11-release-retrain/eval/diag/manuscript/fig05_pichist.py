@@ -32,11 +32,11 @@ N = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..
 RUNS = f"{N}/eval/runs"
 B = "/global/cfs/cdirs/m5451/mahf708/hist-v2026.10/runs/deep/w6-co2/e3sm"
 # 1940/1850 runs (12-15) were all NaN: piControl sst/ice NaN in ~740 Antarctic ice-shelf cells; 1945f = rerun with fill_nans
-STARTS = {"1945f": 1945}
+STARTS = {"1945f": 1945, "1940f": 1940, "1850f": 1850}  # 1940f/1850f = 12-17 reruns with fill_nans (mirror inputs); a start is used only when its 4 runs are DONE
 SEEDS = ("s1", "s2")
 EXPS = {"histall": ["0101", "0151", "0201"], "histGHG": ["0101", "0151", "0201"]}
 COLE = {"histall": "C4", "histGHG": "k"}
-COLA = {"1945f": "C3", "1940": "C3", "1850": "C0"}
+COLA = {"1945f": "C3", "1940f": "C1", "1850f": "C0", "1940": "C3", "1850": "C0"}
 WINDOWS = [(1990, 2024), (1960, 2024), (1950, 1978), (2005, 2014)]
 
 
