@@ -25,6 +25,8 @@ reason. CFT arms against De50 (X3, bD*) are kept as evidence only: they test the
 
 Mixed pairs (a3e6 + Se50 = a3e6-orc3, and the bS*/X8 fine-tunes on Se50) are interim references: the members differ.
 
+**User 12-17 ~09:50: both exceptions below are "relatively minor"** (3-member atm + 2-member Se50 ocean; CFT against the deterministic De50). Both are acceptable for the release if stated in the manuscript; the choice between bD2e4 (De50 CFT) and abS4e2 (Se50 CFT) is made on the evidence (tier-2, S2D, fresh-seed replicate), not on recipe purity. The X14 statistics stand as evidence (De50 gives no robust ENSO gain) but no longer bar bD2e4.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
