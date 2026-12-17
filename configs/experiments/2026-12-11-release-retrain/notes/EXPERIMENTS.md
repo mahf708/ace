@@ -25,6 +25,20 @@ reason. CFT arms against De50 (X3, bD*) are kept as evidence only: they test the
 
 Mixed pairs (a3e6 + Se50 = a3e6-orc3, and the bS*/X8 fine-tunes on Se50) are interim references: the members differ.
 
+**PROMOTION RULE rc4/rc5 (user 12-17 ~10:00: "if they demonstrably beat rc3 holistically, make them rc4 and rc5"; written
+before the abS4e2 S2D, the fresh-seed replicate and any held-out S2D are scored).** Candidates: abS4e2-orc3 and abD2e4-orc3 (or a
+fresh-seed system of the same recipe if it replaces the picked seed). A candidate is promoted only if ALL hold vs rc3:
+1. Tier-2 score below rc3 (1.60) by more than the seed spread: the recipe's fresh/other seeds (abS: s700/s800/s900 at e2; abD: the
+   X14 De50 seeds) must also average below 1.60, so the win is not one lucky seed.
+2. ENSO (priority 1): Niño3.4 std within the E3SM cross-member range and not below rc3 by more than 0.05; damping in band or no worse
+   than rc3; no new failure of (ii)-(iv) that rc3 passes.
+3. OHU (priority 2): 1990-start OHU ratio and the depth split no further from E3SM than rc3's.
+4. Forecast skill: in-sample S2D set A Niño3.4 ACC L4-9 for May and Nov starts not significantly below rc3 (bootstrap CI excluding
+   0 on the low side counts as worse); then held-out S2D (oos0051/0151/0251, --ref rc3) for the promoted system only, same test.
+5. Forced response: AIMIP held/hist land-trend share and T_0 ratio no further from E3SM than rc3's; no spurious ice, no collapse.
+6. Manuscript: every claims.tsv number re-derived with it in notes/MANUSCRIPT-REPRO.md; any claim that flips is listed for the user.
+Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: mixed members only), rc5 = the other; the user decides.
+
 **User 12-17 ~09:50: both exceptions below are "relatively minor"** (3-member atm + 2-member Se50 ocean; CFT against the deterministic De50). Both are acceptable for the release if stated in the manuscript; the choice between bD2e4 (De50 CFT) and abS4e2 (Se50 CFT) is made on the evidence (tier-2, S2D, fresh-seed replicate), not on recipe purity. The X14 statistics stand as evidence (De50 gives no robust ENSO gain) but no longer bar bD2e4.
 
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
