@@ -41,6 +41,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 **User 12-17 ~09:50: both exceptions below are "relatively minor"** (3-member atm + 2-member Se50 ocean; CFT against the deterministic De50). Both are acceptable for the release if stated in the manuscript; the choice between bD2e4 (De50 CFT) and abS4e2 (Se50 CFT) is made on the evidence (tier-2, S2D, fresh-seed replicate), not on recipe purity. The X14 statistics stand as evidence (De50 gives no robust ENSO gain) but no longer bar bD2e4.
 
+- 12-17 12:20 rule 4 (in-sample) for abS4e2: S2D set A (78 starts) Niño3.4 L4-9 ACC May/Nov 0.755/0.755 vs rc3 0.729/0.786. Paired vs rc3: May +0.025 [-0.002,+0.078], Nov -0.033 [-0.119,+0.002] -> not significantly below rc3 = PASS (borderline on Nov). G1/G2 (0.856)/G4 PASS, bar3 non-inferior. PDO May +0.071 [+0.026,+0.115] (significantly better). Year-2 L13-24 0.305/0.314 (rc3 0.263/0.407). Raw hindcasts deleted. Held-out S2D still reserved for the promoted system only.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
