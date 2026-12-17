@@ -87,6 +87,8 @@ CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
            "bD4": "cpl-cft-B-a3e6-De50-s400", "bS4": "cpl-cft-B-a3e6-Se50-s400",
            "bD5": "cpl-cft-B-a3e6-De50-s500", "bS5": "cpl-cft-B-a3e6-Se50-s500",
            "bD6": "cpl-cft-B-a3e6-De50-s600", "bS6": "cpl-cft-B-a3e6-Se50-s600",
+           # 12-17 fresh-seed replicate of the Se50 recipe (tests abS4e2 selection optimism): seeds 700/800/900, e1-e4
+           "bS7": "cpl-cft-B-a3e6-Se50-s700", "bS8": "cpl-cft-B-a3e6-Se50-s800", "bS9": "cpl-cft-B-a3e6-Se50-s900",
            # X10 (12-15 06:30): CFT B of atm-2m-s3 e6 (parent a2m3e6; eval_epoch's parent row is still a3e6), k = seed 100*k
            "xS1": "cpl-cft-B-a2m3e6-Se50-s100", "xN1": "cpl-cft-B-a2m3e6-Se50sn-s100", "xD1": "cpl-cft-B-a2m3e6-De50-s100",
            "xS2": "cpl-cft-B-a2m3e6-Se50-s200", "xN2": "cpl-cft-B-a2m3e6-Se50sn-s200", "xD2": "cpl-cft-B-a2m3e6-De50-s200"}
