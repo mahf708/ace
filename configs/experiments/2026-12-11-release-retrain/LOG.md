@@ -825,3 +825,4 @@
 - 12-18 09:50 user accepted the rule 5 gap as a documented exception, conditional on the held-out S2D result.
 - 12-18 10:00 all three reviews in and checked: notes/review/2026-12-18-rc4-posttrain/SYNTHESIS.md. No change to rc4 or the agreed plan. 80-x-probe-seeds moved up to 37-x-probe-seeds (it decides whether ±1 K is usable for tuning); watcher restarted to cover the new name. Held-out S2D 72/134.
 - 12-18 10:05 user agreed: all-forcing CO2 targets, total land trend guard, damping by part (notes/POSTTRAIN-BASELINE.md sections 3, 6) and the Niño3.4 heat-flux comparison. Queued 33-nino-flux (CPU, 1 node, 21 atmospheres x 2 seeds).
+- 12-18 10:10 nino_flux done as CPU debug job 63434128 (moved out of the full GPU pools): rc3/rc4 damp Niño3.4 SST 10%/12% more than E3SM 0101 under the same SST (7.91/8.10 vs 7.22 W m-2 K-1). rc4's CO2-driven land trend is 1.16x the all-forcing target (rc3 1.57x). Details: notes/POSTTRAIN-BASELINE.md section 7.
