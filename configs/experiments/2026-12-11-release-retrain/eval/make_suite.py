@@ -10,14 +10,19 @@ the start of the control of the same k, so every CO2 run is its control with onl
   cpl140   140 yr, m11..m14 (start 0500/0510/0520/0530, seeds 611..614): suite-{ctl,x4,pct1}140-<SYS>-m<k>. The piControl
            forcing (71 yr on disk, constant 1850) is repeated twice (n_repeats, exactly 70 noleap years); the `target`
            files of these runs are E3SM's control repeated, not a reference for anything. Needs > 12 h of walltime.
+  cpl140eq suite-{x2p2,lin}140-<SYS>-m11..14: forcing-matched twins. The emulator's fixed-SST forcing is linear in ppm (0.019
+           W m-2 per ppm, x0.5 to x2; co2-arc3.md), so x2.2 (625 ppm) gives about E3SM's 4xCO2 forcing (~6.3 W m-2) and
+           +2.37 ppm/yr gives E3SM's 1 %/yr forcing history (616 ppm at year 140)
 COUPLED, historical 0101 start 1950-01-06 (in the CO2 training range), paper monthly output:
   held     suite-co2held1950-<SYS>-m1..6, 114 yr, CO2 constant at 1950's 312.82 ppm, seeds 2501..2506 = le-<SYS>-m1..6,
            so le - held = the CO2-driven part of the historical + SSP2-4.5 run
   histctl  suite-histctl-<SYS>-m1..6: le-<SYS>-m1..6 again (same config and seeds), because the le raw output was deleted
            after the collect step; gives held and step473 a control with full monthly maps
-  step473  suite-co2step473-<SYS>-m1..6, 50 yr, CO2 constant at 473 ppm, same seeds; minus held = in-range step
+  step473  suite-co2step473-<SYS>-m1..6, 114 yr, CO2 constant at 473 ppm, same seeds; minus held = in-range step
+  onoise   suite-co2held1950-{n0,n05}-<SYS>-m1..3: held with the ocean's noise_scale 0 / 0.5 (1 in all other runs)
 ATMOSPHERE ONLY:
-  sst      suite-amip-{m4,m2,m1,p1,p3,p6}-a<tok>-s1..4: the co2-p4k design (0101 SST + dT, ice held, 5 yr from 1990,
+  fxstep   suite-amip-{c313,c473}-a<tok>-s1..4: co2-p4k p0 with CO2 constant at 312.82 / 473 ppm: fixed-SST forcing of step473
+  sst      suite-amip-{m4,m2,m1,p0p5,p1,p1p5,p3,p6}-a<tok>-s1..4: the co2-p4k design (0101 SST + dT, ice held, 5 yr from 1990,
            seeds 951..954), monthly maps on
   sst0     the same for p0, p2, p4: the co2-p4k-* runs again (same seeds), because those wrote no monthly maps
   amipco2  suite-amip-{x2,x4,p4x4}-a<tok>-s1..4: same, CO2 x2 / x4 at p0, and x4 at +4 K (additivity)
@@ -56,14 +61,15 @@ MIRROR = "/pscratch/sd/m/mahf708/cfs-mirror/e3smdata/v3.LR.piControl.aigo/run"
 UNITS = "days since 0001-01-01 00:00:00"
 C0 = 284.317e-6
 PI_START = {11: "0500", 12: "0510", 13: "0520", 14: "0530"}
-K70 = {"ctl": None, "x0p5": 0.5, "x1p65": 1.65, "x2": 2.0, "x4": 4.0, "pct1": "pct1"}
+K70 = {"ctl": None, "x0p5": 0.5, "x1p65": 1.65, "x2": 2.0, "x4": 4.0, "pct1": "pct1", "x2p2": 2.2, "lin": "pct1"}  # x2p2, lin: cpl140eq only
+LIN = 2.37  # ppm/yr: E3SM 1 %/yr gives 3.15 W m-2 per 70 yr = 0.045 W m-2/yr; the emulator has 0.019 W m-2 per ppm
 SST0_ARMS = {"p0": 0.0, "p2": 2.0, "p4": 4.0}  # the co2-p4k runs again, now with monthly maps (those had none)
-SST_ARMS = {"m4": -4.0, "m2": -2.0, "m1": -1.0, "p1": 1.0, "p3": 3.0, "p6": 6.0}
+SST_ARMS = {"m4": -4.0, "m2": -2.0, "m1": -1.0, "p0p5": 0.5, "p1": 1.0, "p1p5": 1.5, "p3": 3.0, "p6": 6.0}
 EXT = {"0101": 9, "0201": 8, "0301": 8}
 EXT_ORDER = [("0101", range(1, 7)), ("0201", range(1, 6)), ("0301", range(1, 6)),
              ("0101", range(7, 10)), ("0201", range(6, 9)), ("0301", range(6, 9))]
 DAILY = ["surface_precipitation_rate", "FLUT", "PS"] + [f"{v}_{k}" for v in ("U", "V", "STW") for k in range(8)]
-GROUPS = ("cpl70", "cpl140", "held", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "extremes",
+GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "extremes",
           "s2s", "mjofree")
 
 
@@ -121,6 +127,9 @@ def forcing():
     for y in PI_START.values():
         write_co2(f"{FORC}/pm-rep3-pct1-from{y}/global_mean_co2.nc", t3, pct1(t3, int(y)), *ll,
                   f"1 %/yr CO2 from {y}-01-06, 0500-0569 axis repeated 3 times")
+        yr = np.maximum(0.0, t3 - ((int(y) - 1) * 365 + 5)) / 365.0
+        write_co2(f"{FORC}/pm-rep3-lin-from{y}/global_mean_co2.nc", t3, C0 + LIN * 1e-6 * yr, *ll,
+                  f"+{LIN} ppm/yr CO2 from {y}-01-06, 0500-0569 axis repeated 3 times")
     t, ll = axis(sorted(glob.glob(f"{MIRROR}/{M.PIC_CASE}.eam.h0.0[45][0-9][0-9]-*.nc")))
     write_co2(f"{FORC}/pichist-pct1-from0401/global_mean_co2.nc", t, pct1(t, 401), *ll, "1 %/yr CO2 from 0401-01-06")
     if not os.path.exists(f"{LF0301}/landfrac5d.2029.nc"):
@@ -184,20 +193,30 @@ def build(a):
         assert g in GROUPS, g
         if g == "cpl70":
             for tag, how in K70.items():
+                if tag in ("x2p2", "lin"):
+                    continue
                 for k in first((7, 8) if tag == "ctl" else (5, 6, 7, 8)):
                     c = coupled_pi(system, "0500-01-06T00:00:00", 0.2 if sm else 70, 600 + k, how, f"{FORC}/pm-pct1-from0500")
                     put(f"suite-{tag}-{sysn}-m{k}", c, f"coupled piControl start 0500, 70 yr, CO2 {how or 'x1'}, seed {600 + k}")
-        elif g == "cpl140":
-            for tag in ("ctl", "x4", "pct1"):
+        elif g in ("cpl140", "cpl140eq"):
+            for tag in ("ctl", "x4", "pct1") if g == "cpl140" else ("x2p2", "lin"):
                 for k in first(PI_START):
                     y = PI_START[k]
                     # the smoke test starts just before the seam between the two copies of the forcing
                     t0 = "0569-11-27T00:00:00" if sm else f"{y}-01-06T00:00:00"
-                    c = coupled_pi(system, t0, 0.2 if sm else 140, 600 + k, K70[tag], f"{FORC}/pm-rep3-pct1-from{y}", 3)
+                    c = coupled_pi(system, t0, 0.2 if sm else 140, 600 + k, K70[tag], f"{FORC}/pm-rep3-{'lin' if tag == 'lin' else 'pct1'}-from{y}", 3)
                     put(f"suite-{tag}140-{sysn}-m{k}", c, f"coupled piControl start {y}, 140 yr (forcing repeated),"
-                                                          f" CO2 {K70[tag] or 'x1'}, seed {600 + k}")
+                                                          f" CO2 {f'+{LIN} ppm/yr' if tag == 'lin' else K70[tag] or 'x1'}, seed {600 + k}")
+        elif g == "onoise":
+            for tag, z in (("n0", 0.0), ("n05", 0.5)):
+                for k in first((1, 2, 3)):
+                    c = make_ens.coupled_config(system, "0101", "1950-01-06T00:00:00", 0.2 if sm else 114, 2500 + k)
+                    set_co2(c["loader"]["dataset"], "atmosphere", {"const": 312.82e-6})
+                    c["checkpoint_path"]["ocean_stepper_override"]["noise_scale"] = z
+                    PO.add_paper_outputs(c, k, "ens", outputs="paper")
+                    put(f"suite-co2held1950-{tag}-{sysn}-m{k}", c, f"co2held1950 with ocean noise_scale {z}, seed {2500 + k}")
         elif g in ("held", "step473", "histctl"):
-            ppm, years, nm = {"held": (312.82, 114, "co2held1950"), "step473": (473.0, 50, "co2step473"),
+            ppm, years, nm = {"held": (312.82, 114, "co2held1950"), "step473": (473.0, 114, "co2step473"),
                               "histctl": (None, 114, "histctl")}[g]
             for k in first(range(1, 7)):
                 c = make_ens.coupled_config(system, "0101", "1950-01-06T00:00:00", 0.2 if sm else years, 2500 + k)
@@ -205,8 +224,8 @@ def build(a):
                     set_co2(c["loader"]["dataset"], "atmosphere", {"const": ppm * 1e-6})
                 PO.add_paper_outputs(c, k, "ens", outputs="paper")
                 put(f"suite-{nm}-{sysn}-m{k}", c, f"coupled 0101 1950 start, {years} yr, CO2 {f'constant {ppm} ppm' if ppm else 'as 0101'}, seed {2500 + k}")
-        elif g in ("sst", "sst0", "amipco2"):
-            arms = ({p: (d, None) for p, d in (SST_ARMS if g == "sst" else SST0_ARMS).items()} if g != "amipco2" else
+        elif g in ("sst", "sst0", "amipco2", "fxstep"):
+            arms = {"c313": (0.0, {"const": 312.82e-6}), "c473": (0.0, {"const": 473e-6})} if g == "fxstep" else ({p: (d, None) for p, d in (SST_ARMS if g == "sst" else SST0_ARMS).items()} if g != "amipco2" else
                     {"x2": (0.0, 2.0), "x4": (0.0, 4.0), "p4x4": (4.0, 4.0)})
             for p, (dk, k) in arms.items():
                 for s in first(M.P4K_SEEDS):
@@ -217,7 +236,7 @@ def build(a):
                     set_co2(c["loader"]["dataset"], "base", k)
                     c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": True,
                                         "names": list(M.ERF_NAMES)}
-                    put(f"suite-amip-{p}-a{tok}-s{s}", c, f"co2-p4k design, SST {dk:+g} K, CO2 x{k or 1}, seed {c['seed']}")
+                    put(f"suite-amip-{p}-a{tok}-s{s}", c, f"co2-p4k design, SST {dk:+g} K, CO2 {k or 'as 0101'}, seed {c['seed']}")
         elif g in ("pisst", "erfx"):
             arms = ({"m4": (-4.0, 1.0), "p1": (1.0, 1.0), "p2": (2.0, 1.0), "p4": (4.0, 1.0), "p4x4": (4.0, 4.0)}
                     if g == "pisst" else {"x1p65": (0.0, 1.65), "x3": (0.0, 3.0)})

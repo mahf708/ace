@@ -1,6 +1,6 @@
 # rc3 run suite (12-18, user: "go all out for these rc3 runs ... produce as much as possible")
 
-Generator: `eval/make_suite.py` (225 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
+Generator: `eval/make_suite.py` (255 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
 
 **Range caveat.** Training CO2 is 311-473 ppm. piControl (284 ppm) is slightly below it; x1.65 (469 ppm) is its top; x2 (569),
 x3 and x4 (1137 ppm) and 1 %/yr after about year 51 are extrapolation. The amip-x4 arms reach about 1420 ppm. These runs show
@@ -27,8 +27,11 @@ what the emulator does there; they are not evidence that it is right there. CO2 
 | cpl140 | abrupt-4xCO2, 1pctCO2, piControl at CMIP length | suite-{x4,pct1,ctl}140-rc3 m11-14 | 140 yr | 4 each | ctl140 (same start and seed) |
 | held | historical with CO2 held at 1950 | suite-co2held1950-rc3 | 114 yr | 6 | histctl (same seeds) |
 | histctl | le-rc3 m1-6 again, same seeds (the le raw output was deleted) | suite-histctl-rc3 | 114 yr | 6 | - |
-| step473 | in-range abrupt step, 313 to 473 ppm | suite-co2step473-rc3 | 50 yr | 6 | co2held1950 |
-| sst | amip -4, -2, -1, +1, +3, +6 K | suite-amip-* | 5 yr | 4 each | sst0 p0 |
+| onoise | CO2 held at 1950, ocean noise x0 and x0.5 | suite-co2held1950-{n0,n05}-rc3 | 114 yr | 3 each | co2held1950 |
+| cpl140eq | CO2 giving rc3 about E3SM's 4xCO2 and 1 %/yr forcing (x2.2; +2.37 ppm/yr) | suite-{x2p2,lin}140-rc3 m11-14 | 140 yr | 4 each | ctl140 |
+| fxstep | fixed-SST forcing of the 313 to 473 step | suite-amip-{c313,c473} | 5 yr | 4 each | each other |
+| step473 | in-range abrupt step, 313 to 473 ppm | suite-co2step473-rc3 | 114 yr | 6 | co2held1950 |
+| sst | amip -4, -2, -1, +0.5, +1, +1.5, +3, +6 K | suite-amip-* | 5 yr | 4 each | sst0 p0 |
 | sst0 | amip +0, +2, +4 K again, now with monthly maps | suite-amip-{p0,p2,p4} | 5 yr | 4 each | - |
 | amipco2 | amip-2xCO2, amip-4xCO2, +4 K with 4xCO2 | suite-amip-{x2,x4,p4x4} | 5 yr | 4 each | sst0 p0, p4 |
 | pisst | piSST -4, +1, +2, +4 K; +4 K with 4xCO2 | suite-pisst-* | 10 yr | 2 each | co2-erf x1 |
@@ -39,9 +42,16 @@ what the emulator does there; they are not evidence that it is right there. CO2 
 | s2s | sub-seasonal forecasts, 78 May/Nov starts x 10 members | suite-s2s | 60 d | 78 starts | observations / E3SM |
 | mjofree | free run with daily fields for the MJO | suite-mjofree | 20 yr | 4 | E3SM 0101 |
 
-Estimated total about 480 GPU-h (120 node-h).
+Estimated total about 710 GPU-h (180 node-h).
 
 ## Notes on the design
+
+- rc3's forcing is linear in ppm (0.019 W m-2 per ppm, x0.5 to x2), not logarithmic, so the same ppm gives rc3 and E3SM
+  different forcing. The in-range step (3.0 W m-2, estimated) is close to E3SM's 2xCO2; x2.2 is close to E3SM's 4xCO2. The
+  E3SM values are 3.15 (Gregory) and twice that, not fixed-SST runs. Review: notes/review/2026-12-18-rc3-suite/SYNTHESIS.md.
+- SST range caveat: training SST covers roughly -0.4 to +1.0 K around the 1990 base (Fable's estimate, not checked), so +2 K and more
+  is extrapolation too. The -2 and -4 K arms have open water below freezing: score 50S-50N.
+- pisst, erfx and fx1pct read the CFS/mirror copy of piControl, the coupled runs the pm copy. Compare each only with its own control.
 
 - Each coupled CO2 run is its control's config with only `global_mean_co2` changed (checked for m5), so differences are paired.
 - cpl140 needs more forcing than the 71 yr on disk. The only forcings used after the start are constant or seasonal, so 70 whole
