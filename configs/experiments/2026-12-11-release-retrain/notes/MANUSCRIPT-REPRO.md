@@ -90,3 +90,9 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
 - 12-17 17:16 Fig 5c 1850f start (held = piControl CO2, so it is the like-for-like baseline for E3SM piClim minus control; runs end 1978, so only the 1950-1978 window): land trend +0.075 K/dec (1945f +0.057, 1940f +0.040; E3SM histall +0.038, histGHG +0.056); land mean +0.248 K (1945f/1940f +0.07 because their baseline is held at 1940s CO2; E3SM histall +0.185 -> ratio 1.34); N mean +0.715 W/m2 (E3SM histall +0.442, histGHG +0.932); N trend +0.104 (histall +0.098). The 1990-2024 / 1960-2024 numbers come from the 1945f/1940f starts only (robust, above).
 
 - 12-17 23:25 fig05 AIMIP for axS1e4 (zero-exception candidate): transient/held 0.384/0.241 (share kept 0.63; arc3 0.63), T_0 ratio 1.00, R_fast 2.43 [1.45, 6.38] (arc3 3.31), A2 ratio 1.02. fig05_physics redrawn with arc3/a3e6/abD2e4/abS4e2/axS1e4.
+
+- 12-18 09:21 rc4 (axS1e4) CO2 battery complete (eval/results/co2-axS1e4.md), rc4 vs rc3 (E3SM), W m-2, 2 seeds:
+  - C24 4xCO2 ERF **17.11 +- 0.03 vs 13.98 (6.30): WORSE than rc3**, claim direction unchanged (far outside 6.5-9.0). a3e6 17.65.
+  - C20 x1.25 ERF 1.28 vs 1.32 (1.84); x1.5 2.60 vs 2.74 (3.15); x2 5.45 vs 5.40; x0.5 -2.56 vs -2.52. Slightly further from E3SM at x1.25 and x1.5.
+  - Fast land warming per unit ERF at x1.25 0.406 vs 0.353 K per W m-2 (0.144): larger shortcut than rc3. Day 1-3 land response to 4xCO2 0.365 vs 0.113 K per 100 ppm.
+  - Not part of the promotion rule, and x4 is far outside the training CO2 range, but it must be stated with rc4.

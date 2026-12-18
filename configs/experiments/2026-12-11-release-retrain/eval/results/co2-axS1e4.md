@@ -45,9 +45,15 @@ checkpoint `/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experi
 | step | co2x1.2 growth d8-14 / d1-3 | +3.473 |  |  |
 | step | linearity co2x2 / x1.2 per 100 ppm (d8-14; d46-60) | 1.24; 0.80 |  |  |
 | step | linearity co2x4 / x1.2 per 100 ppm (d8-14; d46-60) | 1.59; 0.81 |  |  |
+| erf | x0p5 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | -2.56 +- 0.07; -1.052 +- 0.022 |  |  |
 | erf | x1p25 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +1.28 +- 0.00; +0.519 +- 0.005 |  | +1.84; +0.265 |
-| erf | F1 (ERF355 1.46-2.18, ERF426 2.47-3.70): n/a | +1.28 |  | +1.84 |
+| erf | x1p5 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +2.60 +- 0.04; +1.024 +- 0.005 |  | +3.15; +0.435 |
+| erf | x2 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +5.45 +- 0.02; +2.004 +- 0.004 |  |  |
+| erf | x4 ERF (W m-2); fast land T2m (K) (+- SE, 2 seeds) | +17.11 +- 0.03; +6.002 +- 0.032 |  |  |
+| erf | F1 (ERF355 1.46-2.18, ERF426 2.47-3.70): FAIL | +1.28 |  | +1.84 |
+| erf | 4xCO2 ERF (ClimateBench 6.5-9.0) | +17.11 |  | +6.30 |
 | erf | x1.25: LW share; land/ERF (K per W m-2); marine air | 0.82; 0.406; +0.197 |  | -; 0.144; - |
+| erf | x1.5: LW share; land/ERF (K per W m-2); marine air | 0.82; 0.394; +0.386 |  | 0.90; 0.138; +0.053 |
 | p4k | t2m_land per K (n=4) [min, max] | +0.843 [+0.830, +0.854] |  | +1.384 |
 | p4k | t2m_ocn per K (n=4) [min, max] | +0.731 [+0.728, +0.733] |  | +1.014 |
 | p4k | land_ocean_ratio per K (n=4) [min, max] | +1.153 [+1.133, +1.173] |  |  |
