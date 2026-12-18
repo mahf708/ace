@@ -800,3 +800,4 @@
 - 12-17 14:20 check-in: Fig 5c 1940f drawn: 1990-2024 land trend 0.151 vs 1945f 0.149 (robust). axS1e4 tier-2 8/28 DONE, abS7/8/9e2 1990 running. 1850f 0/4.
 - 12-17 15:25 check-in: 57-ens-abS9e2-orc3-1990 rc=1 (interactive 4n pool 63375602 timed out at ~1680/2920 windows): run claims released, marker retired (.rc1-timeout-interactive-1500), task now min_pool_nodes=16. axS1e4 tier-2 16/28 DONE; abS7e2 7/8, abS8e2 5/8. pichist1850f 0/4. eval_epoch queue+score rerun (bS7/8 e4, bS9 e2 screens).
 - 12-17 16:25 check-in: axS1e4 tier-2 1.05 (zero-exception, Niño 0.76, OHU 1.20 = rc3). Fresh seeds of abS4e2 recipe: abS7e2 1.89, abS8e2 1.60 (tier 1) -> rule 1 not met so far. pichist1850f 2/4.
+- 12-17 16:45 queued X10 fresh seeds 35-cpl-cft-B-a2m3e6-Se50-s{300,400,500} (max_epochs 4; tokens xS3-xS5) to test axS1e4 for seed luck (rule 1), same as s700-900 did for abS4e2.
