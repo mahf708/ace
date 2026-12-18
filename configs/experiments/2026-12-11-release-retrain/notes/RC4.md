@@ -10,7 +10,8 @@ rc4 = eval system `axS1e4-orc3`. Run and result files keep that token.
 Lineage: atm-2m-s3 epoch 6 -> coupled fine-tune recipe B against the frozen stochastic Se50 ocean, seed 100, epoch 4
 (configs/cpl-cft-B-a2m3e6-Se50-s100.yaml). Inference settings are rc3's (ramp [2, 8]).
 
-Status: rules 1-5 of the promotion rule (notes/EXPERIMENTS.md) pass, rule 4 in-sample only. Open when it was named: held-out S2D
+Status: rules 1-4 of the promotion rule (notes/EXPERIMENTS.md) pass, rule 4 in-sample only. Rule 5 passes on the tropical T_0 ratio (1.00, = rc3) but not strictly on
+the global one (1.037 vs 1.020). Open when it was named: held-out S2D
 (0051/0151/0251 vs rc3) and rule 6 (manuscript numbers). If held-out Niño3.4 ACC L4-9 is significantly below rc3 for May or Nov,
 rule 4 fails: report it to the user and reconsider the promotion. Report the held-out result whichever way it goes.
 
@@ -22,3 +23,5 @@ rule 4 fails: report it to the user and reconsider the promotion. Report the hel
 - 12-18 09:21: 4xCO2 ERF 17.11 vs 13.98 W m-2 (E3SM 6.30); x1.25 ERF 1.28 vs 1.32 (1.84); fast land warming per unit ERF 0.406 vs 0.353 (0.144). Details: notes/MANUSCRIPT-REPRO.md.
 - L6 day-1 land T2m 0.099 vs 0.075 K (limit 0.1); trend bias 1950-1969 +0.086 vs +0.060 and 2040-2059 -0.115 vs -0.104 K/dec (tier 2).
 - 12-18 09:30 correction: the E3SM 4xCO2 value 6.30 is 2 x its Gregory F2x, not a fixed-SST run, and the x1.25/x1.5 references are all-GHG. rc4 vs rc3 is like-for-like; either vs E3SM at 4xCO2 is approximate (notes/POSTTRAIN-BASELINE.md section 3).
+- 12-18 09:48: global T_0 (stratospheric cooling) ratio 1.037 vs 1.020; 1950-start OHU excess +0.106 vs +0.058 W m-2 (but 2040-start +0.098 vs +0.302, 1990-start +0.097 vs +0.104).
+- 12-18 09:48: ENSO is not better than rc3: 1990-start amplitude ratio 0.76 both, median peak period 2.5 vs 2.7 yr (E3SM 5.6). The tier-2 score contains no ENSO term.

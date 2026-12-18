@@ -60,6 +60,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 - 12-18 (user) exploratory manuscript tests on the better seeds (abD2e4, abS4e2, axS5e4, axN1e2; control axS2e4) as hints for future strategies: plan, run list and reading rules in notes/EXPLORE-SEEDS.md, written before the runs. Not part of the promotion rule; no held-out S2D on these.
 
+- 12-18 09:48 RULE 5 QUALIFIED for rc4 (found by codex, checked here). The rule says "T_0 ratio" without a definition. The 1.00 = 1.00 used for the PASS is the tropical (20S-20N) W40 ratio of fig05_physics.md. The global W40 ratio in eval/results/co2-*.json is 1.037 for rc4 (seeds 1.035, 1.039) vs 1.020 for rc3 (1.021, 1.019): rc4 is 0.017 further from E3SM, more than the seed noise, so read strictly on the global measure rule 5 is NOT met. Both are RIGHT PATHWAY. Held share is 0.628 vs 0.630 (within seed noise; E3SM has no held-CO2 run to compare with). The user knew neither point when naming rc4: report it.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 

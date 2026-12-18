@@ -104,3 +104,4 @@ the CO2 part of item 2 and the other items are still proposals.
 ## 7. Log
 - 12-18 09:30 created from runs already done. Missing for the rc4 parent: +4K (80-x-p4k-parents), ERF and step (80-x-co2-parents); full ERF ladders for the other seeds in 80-x-erf. Rerun the table script when they are scored.
 - 12-18 09:32 user agreed: tune damping on ±1K, judge on +4K. Queued 4 more ±1K seeds (951-954) for arc3, axS1e4, axS2e4, a2m3e6, a2m5e6 (80-x-probe-seeds, 60 runs of 2 yr; tags <atm>n<seed>).
+- 12-18 09:48 codex review (notes/review/2026-12-18-rc4-posttrain), numbers checked: marine T2m per K of SST is also weak (rc4 0.73, rc3 0.77, E3SM 1.01), as is precipitation (2.54, 2.49, 3.69 %/K), so rc4's global damping match can hide compensating errors. From 355 to 426 ppm rc4's ERF increment matches (1.32 vs 1.31) while its land warming is 3x too large (0.51 vs 0.17 K).
