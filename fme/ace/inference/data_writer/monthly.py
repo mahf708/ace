@@ -212,6 +212,10 @@ class MonthlyDataWriter:
             data: Values to store.
             batch_time: Time coordinate for each sample in the batch.
         """
+        if len(data) == 0:
+            # e.g. the target of coupled inference (no evaluation data): its
+            # reference holds only forcings, none of which are output names
+            return
         n_samples_data = list(data.values())[0].shape[0]
         n_samples_time = batch_time.sizes["sample"]
         if n_samples_data != n_samples_time:

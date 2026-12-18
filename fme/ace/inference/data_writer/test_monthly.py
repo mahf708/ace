@@ -158,3 +158,25 @@ def test_monthly_data_writer_long_run(tmpdir):
         writer.append_batch(data=month_data, batch_time=batch_time)
         time = time + timestep
     writer.finalize()
+
+
+def test_monthly_data_writer_empty_batch(tmpdir):
+    # Coupled inference passes an empty target dict (its reference holds no
+    # output variables); the writer must accept it and write no variables.
+    writer = MonthlyDataWriter(
+        path=str(tmpdir),
+        label="monthly_mean_target",
+        initial_condition_times=np.array([cftime.DatetimeNoLeap(2020, 1, 1)]),
+        timestep=datetime.timedelta(days=5),
+        save_names=["x"],
+        variable_metadata={},
+        coords={},
+        dataset_metadata=DatasetMetadata(),
+    )
+    batch_time = xr.DataArray(
+        [[cftime.DatetimeNoLeap(2020, 1, 6)]], dims=["sample", "time"]
+    )
+    writer.append_batch(data={}, batch_time=batch_time)
+    writer.finalize()
+    written = xr.open_dataset(tmpdir / "monthly_mean_target.nc", decode_times=False)
+    assert "x" not in written
