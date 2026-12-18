@@ -125,3 +125,16 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
   Limits: one E3SM member, so its own atmospheric noise is only covered by the bootstrap; many tests, no multiplicity correction; wind stress not saved in these runs; a stronger damping would
   weaken ENSO, but no coupled test of that was made. rc3 and rc4 do not differ much here, in line with their equal Niño3.4 amplitude.
   The El Niño-shaped SST probe is not needed to get this number; the next open question is the wind-stress response.
+- 12-18 12:20 **±1 K damping with five noise seeds (950-954) vs +4 K** (tools/probe_seeds.py, eval/results/probe-seeds.json; axS2e4's extra seeds still running):
+
+  | atmosphere | ±1 K mean | ±1 K seed SD | +4 K (4 seeds) |
+  |---|---|---|---|
+  | rc3 (arc3) | 1.99 | 0.16 | 1.56 |
+  | rc4 (axS1e4) | 2.01 | 0.09 | 1.95 |
+  | a2m3e6 (rc4's parent) | 2.09 | 0.13 | 1.95 |
+  | a2m5e6 | 1.08 | 0.34 | 0.94 |
+
+  1. The ±1 K test cannot see rc3's low damping: with noise averaged down (standard error 0.07 and 0.04) rc3 and rc4 agree, while +4 K differs by 0.39. It does catch a gross failure (a2m5e6).
+     So tuning on ±1 K would leave an rc3-type error untouched. The agreed split needs to be revisited with the user; NOT changed here.
+  2. rc4's +4 K damping comes from its parent (1.948 vs 1.949): the fine-tune did not change it. Answers the open question in section 4 item 1.
+  3. One ±1 K seed is uncertain by about 0.1-0.16 (0.34 for a2m5e6), so a single-seed pass or fail of the 1.8-2.2 gate near its edges means little.
