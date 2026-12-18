@@ -56,6 +56,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 - 12-18 07:20 RULE 2 for axS1e4: PASS. nino_std_ratio 0.76 (= rc3) x member 0101's 1.62 K = ~1.23 K, inside the E3SM six-member range for 1990-2029 (1.13-1.62 K, median 1.32; notes/review/2026-12-13-enso/tables/e3sm_nino34_sd_sliding40.tsv). Damping 2.11 in band; no (ii)-(iv) failure that rc3 passes. So axS1e4 passes rules 1-5 (rule 4 in-sample only); open: held-out S2D and rule 6, both for the promoted system only. User decides.
 - 12-18 CORRECTIONS: (a) score.py scores the 1990 start only at tier 1 and tier 2, so every tier-1 vs tier-2 score caveat above is void. (b) "Niño std 0.xx" in the score bullets is nino_std_ratio (emulator / E3SM member 0101 at the 1990 start), not K. 0101 is the strongest-ENSO member in that window, so 0.76 is not a 24% deficit: against the member median it is ~0.93.
 
+- 12-18 (user: "Let's make it rc4 and run the extra tests") axS1e4-orc3 is **rc4** (notes/RC4.md). Queued: held-out S2D (134 starts, same as rc3-oos, --ref rc3) and the rule 6 run set matching rc3's (po 1950/1990 x8, roll x8, ENS25, piControl x6, CO2 battery, pichist 1945f/1850f). The rc4 name is provisional on the held-out test.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
