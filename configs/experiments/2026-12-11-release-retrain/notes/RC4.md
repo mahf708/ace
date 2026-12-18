@@ -28,3 +28,5 @@ rule 4 fails: report it to the user and reconsider the promotion. Report the hel
 
 ## Exceptions
 - 12-18 09:50 user accepted the rule 5 gap on the global T_0 ratio, conditional on rc4 passing the held-out S2D test. rc4 stays provisional until then.
+
+**12-18 13:30: FAILED the held-out S2D test against rc3** (May -0.021, Nov -0.062, both significant; notes/EXPERIMENTS.md). The conditional rule 5 exception does not apply. The rc4 name is provisional and the promotion is the user's decision.

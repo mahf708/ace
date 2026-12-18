@@ -97,3 +97,10 @@ reason and evidence from this campaign (paired 40-yr runs with several seeds, no
   `cft/make_cft_configs.py train C-a3e6-o2m<k>e50-s100 --recipe C --atm runs/atm-s3/training_checkpoints/ema_ckpt_0006.tar --ocn runs/ocn-2m-s<k>/training_checkpoints/ema_ckpt_0050.tar --seed 100 --max-epochs 2 --ocn-steps 0:.8,1:.1,2:.1 --ocn-lr-mult 0.2 --decorrelate-windows`
 - **B on the winner pair**: if X5 gives a clean ocean, repeat X3/X4 with that ocean frozen.
 - ~~hfds fix inside CFT training~~: dropped (X2 rejected).
+- 12-18 13:30 **RULE 4, HELD-OUT S2D: rc4 (axS1e4-orc3) FAILS.** 134 starts on members 0051/0151/0251, --ref rc3, Niño3.4 ACC L4-9, paired bootstrap (eval/results/s2d-axS1e4-orc3-oos.md):
+  May 0.844 vs rc3 0.865: -0.021 [-0.042, -0.004] (n 98). Nov 0.762 vs 0.824: -0.062 [-0.112, -0.028] (n 24). Both intervals exclude 0 on the low side.
+  Year 2 (L13-24): May -0.033 [-0.102, +0.036]; Nov -0.163 [-0.251, -0.054]. Per member, May: 0051 -0.028, 0151 -0.033, 0251 +0.004; Nov: all three negative.
+  Other indices, May L4-9: global and land T2m not different; 60S-60N SST -0.012 and upper-ocean T (t300) -0.003, both intervals just exclude 0. The older absolute criterion (May ACC >= 0.84) still passes.
+  Like for like: all 134 configs match rc3's except the atmosphere checkpoint and output directory. The report's caveat that rc3 was "run in the old campaign" is boilerplate for old: references and is wrong here.
+  Limits: the bootstrap resamples starts, not noise seeds; Nov rests on 24 starts. In-sample this deficit was not significant (May +0.014, Nov -0.025).
+  Consequence (agreed 12-18 09:50, before scoring): the rule 5 exception does not apply and the promotion goes back to the user. rc4 stays provisional until then.
