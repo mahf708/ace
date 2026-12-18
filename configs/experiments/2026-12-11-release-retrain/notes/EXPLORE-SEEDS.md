@@ -41,3 +41,10 @@ NOT run: held-out S2D on any of these (reserved for a promoted system). Reading 
 
 ## Log
 - 12-18 08:14 queued: 406 runs, commit d414a7ec7 (configs), all 36 coupled/CO2 configs per system checked equal to rc3's apart from the system. Task names `*-x-*`. Results and verdicts go here.
+- 12-18 09:27 CO2 response by lineage, from runs already done (eval/results/co2-a*.md). Land T2m response to 4xCO2, days 1-3 (K per 100 ppm, 8 ICs):
+  - rc3 atm 0.113. rc4 recipe at e4: s100 0.365, s200 (control) 0.365, s300 0.362, s400 0.364, s500 0.361. a3e6 CFTs: 0.477-0.493 (Se50 and De50), parent a3e6 0.460.
+  - Un-tuned 3-member atmospheres at e6, by training seed: a1 0.227, a2 -0.190, a3 0.460, a4 0.044, a5 -0.110. CFT seed, partner ocean and epoch move it little (axS1 e1-e4 0.329-0.365).
+  - Reading: this response is set by the atmosphere's training seed, not by the coupled fine-tune. It is large in every rc4 sibling including the control, so it is not seed luck of rc4's CFT.
+  - x1.25 ERF, rc4 recipe s100-s500: 1.28/1.38/1.30/1.35/1.24 (mean 1.31; rc3 1.32, E3SM 1.84) -> no change. Fast land warming per unit ERF 0.406/0.389/0.404/0.366/0.428 (mean 0.40; rc3 0.353, E3SM 0.144): higher than rc3 in 5 of 5, control included.
+  - 4xCO2 ERF (only where run): rc3 13.98, rc4 17.11, a3e6 17.65; un-tuned e6 a1 19.34, a2 15.72, a4 14.43, a5 14.87. The other CFT seeds' x4 runs are queued (80-x-erf).
+  - Found after looking, so exploratory. TEST written before the run: rc4's parent a2m3e6 should give 0.30-0.40 at days 1-3 and a 4xCO2 ERF within ~1.5 of 17.1. If it does not, the CFT is the cause. a2m5e6 (other 2-member seed) shows the seed spread on clean members. Task 80-x-co2-parents (ERF ladder + step, 104 runs).
