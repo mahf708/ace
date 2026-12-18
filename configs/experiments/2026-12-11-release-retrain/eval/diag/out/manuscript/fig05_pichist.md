@@ -1,6 +1,6 @@
 # fig05 like-for-like: ACE rc3 atm piClim-style (hist - held) vs E3SM v3 piClim-{histall,histGHG} - control
 
-ACE years available: 1945f start to 2024, 1940f start to 2024
+ACE years available: 1945f start to 2024, 1940f start to 2024, 1850f start to 1978
 
 | window | quantity | ACE 1945f | ACE 1940f | ACE 1850f | E3SM histall | E3SM histGHG |
 |---|---|---|---|---|---|---|
@@ -16,12 +16,12 @@ ACE years available: 1945f start to 2024, 1940f start to 2024
 | 1960-2024 | glob mean | +0.205 | +0.199 | - | - | - |
 | 1960-2024 | N trend /dec | +0.326 | +0.318 | - | +0.347 | +0.346 |
 | 1960-2024 | N mean | +0.965 | +0.999 | - | +1.217 | +1.852 |
-| 1950-1978 | land trend /dec | +0.057 | +0.040 | - | +0.038 | +0.056 |
-| 1950-1978 | land mean | +0.067 | +0.074 | - | +0.185 | +0.146 |
-| 1950-1978 | glob trend /dec | +0.034 | +0.027 | - | - | - |
-| 1950-1978 | glob mean | +0.044 | +0.035 | - | - | - |
-| 1950-1978 | N trend /dec | +0.178 | +0.239 | - | +0.098 | +0.249 |
-| 1950-1978 | N mean | +0.193 | +0.223 | - | +0.442 | +0.932 |
+| 1950-1978 | land trend /dec | +0.057 | +0.040 | +0.075 | +0.038 | +0.056 |
+| 1950-1978 | land mean | +0.067 | +0.074 | +0.248 | +0.185 | +0.146 |
+| 1950-1978 | glob trend /dec | +0.034 | +0.027 | +0.042 | - | - |
+| 1950-1978 | glob mean | +0.044 | +0.035 | +0.149 | - | - |
+| 1950-1978 | N trend /dec | +0.178 | +0.239 | +0.104 | +0.098 | +0.249 |
+| 1950-1978 | N mean | +0.193 | +0.223 | +0.715 | +0.442 | +0.932 |
 | 2005-2014 | land trend /dec | +0.073 | +0.272 | - | +0.142 | +0.083 |
 | 2005-2014 | land mean | +0.543 | +0.532 | - | +0.442 | +0.377 |
 | 2005-2014 | glob trend /dec | +0.086 | +0.096 | - | - | - |
@@ -95,3 +95,11 @@ Ratios ACE/E3SM:
 - 1940f 2005-2014 land mean ACE/histGHG: 1.41
 - 1940f 2005-2014 N trend ACE/histGHG: 1.44
 - 1940f 2005-2014 N mean ACE/histGHG: 0.64
+- 1850f 1950-1978 land trend ACE/histall: 1.97
+- 1850f 1950-1978 land mean ACE/histall: 1.34
+- 1850f 1950-1978 N trend ACE/histall: 1.06
+- 1850f 1950-1978 N mean ACE/histall: 1.62
+- 1850f 1950-1978 land trend ACE/histGHG: 1.33
+- 1850f 1950-1978 land mean ACE/histGHG: 1.70
+- 1850f 1950-1978 N trend ACE/histGHG: 0.42
+- 1850f 1950-1978 N mean ACE/histGHG: 0.77
