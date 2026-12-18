@@ -32,6 +32,10 @@ ATMOSPHERE ONLY:
   fx1pct   suite-fx1pct-a<tok>-s1,2: piControl SST/ice, CO2 +1 %/yr for 129 yr from 0401-01-06; control =
            co2-pichist1850f-*-held (same seeds)
   amiplong suite-amiphist-a<tok>-s1,2: 0101 SST/ice and CO2, 1940-2064
+OCEAN ONLY:
+  ocnalone suite-ocn-<src>-{on,off,e1000}-o<tok>-s<i>: the gate-o*-alone design (E3SM 5-day fluxes, release ocean settings) at
+           length: src 0101 and 0201 = 1950-2014 (65 yr), pi = 0500-0569 (70 yr, drift). on = heat-content correction as
+           shipped (additive, 250 m e-folding), off = no correction, e1000 = 1000 m e-folding. Seeds 1301..1303
 EXTREMES (make_ens loader; O/scripts/ens_extremes): suite-ext1980-<SYS>-<member>-m<i>, 1980-01-06 to 2010-12, members
   0101 x9, 0201 x8, 0301 x8; 6-hourly Tat2m, daily precip + 10 m wind, TC block 1995-2004 for the first 16
 SUB-SEASONAL: s2s (78 May/Nov starts x 10 members, 60 d, daily; from eval/s2d/configs/<SYS>), mjofree (0101 1990, 20 yr x4)
@@ -69,7 +73,7 @@ EXT = {"0101": 9, "0201": 8, "0301": 8}
 EXT_ORDER = [("0101", range(1, 7)), ("0201", range(1, 6)), ("0301", range(1, 6)),
              ("0101", range(7, 10)), ("0201", range(6, 9)), ("0301", range(6, 9))]
 DAILY = ["surface_precipitation_rate", "FLUT", "PS"] + [f"{v}_{k}" for v in ("U", "V", "STW") for k in range(8)]
-GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "extremes",
+GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "ocnalone", "extremes",
           "s2s", "mjofree")
 
 
@@ -265,6 +269,24 @@ def build(a):
                 c["seed"] = 1200 + s
                 c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": True, "names": list(M.ERF_NAMES)}
                 put(f"suite-amiphist-a{tok}-s{s}", c, f"0101 SST/ice and CO2, 1940-2064, seed {c['seed']}")
+        elif g == "ocnalone":
+            for src, t0, years, plan in (("0101", "1950-01-06T00:00:00", 65, {"on": 3, "off": 3, "e1000": 3}),
+                                         ("0201", "1950-01-06T00:00:00", 65, {"on": 2, "off": 2}),
+                                         ("pi", "0500-01-06T00:00:00", 70, {"on": 2, "off": 2})):
+                for arm, n in plan.items():
+                    for s in first(range(1, n + 1)):
+                        ov = C.ocean_stepper_override()
+                        if arm == "off":
+                            ov["corrector"]["config"]["ocean_heat_content_correction"] = None
+                        elif arm == "e1000":
+                            ov["corrector"]["config"]["ocean_heat_content_correction"]["e_folding_depth"] = 1000.0
+                        c = {"n_forward_steps": 20 if sm else years * C.STEPS_PER_YEAR, "forward_steps_in_memory": 10,
+                             "checkpoint_path": C.ocn_ckpt(system["ocn"]), "stepper_override": ov, "logging": dict(C.LOGGING),
+                             "loader": C.ocn_alone_loader(src, t0, years), "seed": 1300 + s,
+                             "data_writer": {"save_prediction_files": False, "save_monthly_files": True,
+                                             "names": list(PO.MONTHLY_OCN)}}
+                        put(f"suite-ocn-{src}-{arm}-o{system['ocn']}-s{s}", c,
+                            f"ocean alone on E3SM {src} fluxes from {t0}, {years} yr, heat correction {arm}, seed {1300 + s}")
         elif g == "extremes":
             C.MEMBERS["0301"]["segments"][0] = (*C.MEMBERS["0301"]["segments"][0][:3], LF0301)
             n = 0

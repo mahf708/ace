@@ -33,11 +33,12 @@ TASKS = {
     "31-suite-histctl": (11, 2, g("suite-histctl-*")), "32-suite-sst0": (0.5, 2, sst0),
     "31-suite-cpl140eq": (13, 2, g("suite-x2p2140-*", "suite-lin140-*")), "31-suite-onoise": (11, 2, g("suite-co2held1950-n0*")),
     "32-suite-sst2": (0.5, 2, g("suite-amip-c[34]*", "suite-amip-p0p5-*", "suite-amip-p1p5-*")),
+    "32-suite-ocn": (1, 2, g("suite-ocn-*")),
     "32-suite-pisst": (1, 2, g("suite-pisst-*", "suite-erf-*")),
     "32-suite-s2s": (0.5, 2, g("suite-s2s-*")),
 }
 allc = [c for *_, cs in TASKS.values() for c in cs]
-assert sorted(allc) == g("suite-*") and len(set(allc)) == 255, len(allc)
+assert sorted(allc) == g("suite-*") and len(set(allc)) == 272, len(allc)
 guard = open(f"{EXP}/pool/tasks-retired/50-diag-le-rc3.sh.ran-as-shared-done").read()
 guard = guard[guard.index("MIN_LEFT_H=11"):guard.index("\nE=/pscratch") + 1]
 for t, (h, n, cs) in TASKS.items():

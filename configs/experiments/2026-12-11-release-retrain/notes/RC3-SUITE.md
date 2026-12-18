@@ -1,6 +1,6 @@
 # rc3 run suite (12-18, user: "go all out for these rc3 runs ... produce as much as possible")
 
-Generator: `eval/make_suite.py` (255 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
+Generator: `eval/make_suite.py` (272 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
 
 **Range caveat.** Training CO2 is 311-473 ppm. piControl (284 ppm) is slightly below it; x1.65 (469 ppm) is its top; x2 (569),
 x3 and x4 (1137 ppm) and 1 %/yr after about year 51 are extrapolation. The amip-x4 arms reach about 1420 ppm. These runs show
@@ -38,6 +38,7 @@ what the emulator does there; they are not evidence that it is right there. CO2 
 | erfx | piClim-1.65x, 3xCO2 | suite-erf-* | 10 yr | 2 each | co2-erf x1 |
 | fx1pct | 1pctCO2 at piControl SST | suite-fx1pct | 129 yr | 2 | pichist1850f held |
 | amiplong | amip, 1940-2064 | suite-amiphist | 124 yr | 2 | E3SM 0101 |
+| ocnalone | ocean alone on E3SM fluxes, heat correction as shipped / off / 1000 m | suite-ocn-{0101,0201,pi}-{on,off,e1000} | 65-70 yr | 2-3 each | E3SM; pi = drift |
 | extremes | historical 1980-2010, 6-h T2m, daily rain and wind, TC block (first 16) | suite-ext1980 | 31 yr | 25 | E3SM members |
 | s2s | sub-seasonal forecasts, 78 May/Nov starts x 10 members | suite-s2s | 60 d | 78 starts | observations / E3SM |
 | mjofree | free run with daily fields for the MJO | suite-mjofree | 20 yr | 4 | E3SM 0101 |
