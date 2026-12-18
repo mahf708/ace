@@ -50,6 +50,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 - 12-17 23:25 RULE 5 for axS1e4 (AIMIP, eval/results/co2-axS1e4.json): W40 land trend hist/held 0.384/0.241 -> held share 0.63 (rc3 arc3 0.63, abS4e2 0.57, abD2e4 0.61; E3SM truth hist 0.412); T_0 hist/truth 1.00 (rc3 1.00); R_fast 2.43 [1.45, 6.38] (rc3 3.31); A2 ratio 1.02 (rc3 1.02). Spurious ice 0/28, collapse 0 (tier 2). -> rule 5 PASS (equal to rc3 on held share and T_0; smaller fast-response excess).
 
+- 12-18 01:20 RULE 4 (in-sample) for axS1e4 (eval/results/s2d-axS1e4-orc3.md, 78 starts): Niño3.4 L4-9 ACC May/Nov 0.745/0.764 (rc3 0.729/0.786, abS4e2 0.755/0.755). Paired vs rc3: May +0.014 [-0.008,+0.049], Nov -0.025 [-0.092,+0.010] -> not significantly below rc3 = PASS (less borderline than abS4e2's Nov -0.033 [-0.119,+0.002]). Year 2 (L13-24) 0.333/0.416 (rc3 0.263/0.407). G1/G2 (0.874)/G4 PASS, bar3 non-inferior. PDO Nov +0.048 [-0.002,+0.116]. Raw hindcasts deleted. axS1e4 now: rules 2/3 (tier 2), 4, 5 pass; rule 1 (fresh seeds s300-500, at e3) pending; rule 6 (claims) after promotion.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
