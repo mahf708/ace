@@ -17,7 +17,7 @@ for r in sorted(glob.glob(f"{D}/*/")):
         bad += 1
         continue
     fs = [f for f in glob.glob(f"{r}/**/*.nc", recursive=True)
-          if os.path.basename(f).startswith(("monthly_mean_pred", "daily_pred", "t2m6h_pred", "tc6h_pred"))]
+          if os.path.basename(f).startswith(("monthly_mean_pred", "daily_pred", "daily.nc", "t2m6h", "tc6h"))]
     msg = [] if fs else ["no output fields"]
     for f in sorted(fs):
         with netCDF4.Dataset(f) as d:

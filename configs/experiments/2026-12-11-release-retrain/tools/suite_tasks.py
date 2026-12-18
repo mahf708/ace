@@ -26,11 +26,11 @@ TASKS = {
     "31-suite-cpl140-a": (13, 2, c140[:8]), "31-suite-cpl140-b": (13, 1, c140[8:]),
     "31-suite-held": (11, 2, g("suite-co2held1950-*", "suite-fx1pct-*")),
     "31-suite-step": (10, 2, g("suite-co2step473-*", "suite-amiphist-*")),
-    "32-suite-ext-a": (4, 2, ext[:8]), "32-suite-ext-b": (4, 2, ext[8:16]), "32-suite-ext-c": (4, 2, ext[16:24]),
-    "32-suite-mjo": (4, 2, ext[24:] + g("suite-mjofree-*")),
-    "32-suite-sst-a": (1, 2, sst[::2]), "32-suite-sst-b": (1, 2, sst[1::2]),
+    "32-suite-ext-a": (3, 2, ext[:8]), "32-suite-ext-b": (3, 2, ext[8:16]), "32-suite-ext-c": (3, 2, ext[16:24]),
+    "32-suite-mjo": (3, 2, ext[24:] + g("suite-mjofree-*")),
+    "32-suite-sst-a": (0.5, 2, sst[::2]), "32-suite-sst-b": (0.5, 2, sst[1::2]),
     "32-suite-pisst": (1, 2, g("suite-pisst-*", "suite-erf-*")),
-    "32-suite-s2s": (1, 2, g("suite-s2s-*")),
+    "32-suite-s2s": (0.5, 2, g("suite-s2s-*")),
 }
 allc = [c for *_, cs in TASKS.values() for c in cs]
 assert sorted(allc) == g("suite-*") and len(set(allc)) == 207, len(allc)
@@ -43,6 +43,6 @@ for t, (h, n, cs) in TASKS.items():
     s = open(p).read()
     assert s.count("\nset -u\n") == 1
     s = s.replace("\nset -u\n", "\nset -u\n# walltime guard: fme inference does not resume\n" + guard.replace("MIN_LEFT_H=11", f"MIN_LEFT_H={h}"))
-    s = s.replace("#!/bin/bash\n", f"#!/bin/bash\n#SUITE_HOURS {h}\n", 1)
+    s = s.replace("#!/bin/bash\n", f"#!/bin/bash\n#SUITE_HOURS {int(h)}\n", 1)
     open(p, "w").write(s)
     subprocess.run(["bash", "-n", p], check=True)
