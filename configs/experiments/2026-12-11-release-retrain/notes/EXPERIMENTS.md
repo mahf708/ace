@@ -43,6 +43,9 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 - 12-17 12:20 rule 4 (in-sample) for abS4e2: S2D set A (78 starts) Niño3.4 L4-9 ACC May/Nov 0.755/0.755 vs rc3 0.729/0.786. Paired vs rc3: May +0.025 [-0.002,+0.078], Nov -0.033 [-0.119,+0.002] -> not significantly below rc3 = PASS (borderline on Nov). G1/G2 (0.856)/G4 PASS, bar3 non-inferior. PDO May +0.071 [+0.026,+0.115] (significantly better). Year-2 L13-24 0.305/0.314 (rc3 0.263/0.407). Raw hindcasts deleted. Held-out S2D still reserved for the promoted system only.
 
+- 12-17 16:20 (eval/results/score-axS1e4-seeds.md) axS1e4 FULL TIER-2 = 1.05 (rc3 1.60, abS4e2 0.94, bD2e4 0.87). axS1e4 = zero-exception recipe (atm-2m-s3 e6 -> CFT B vs Se50, seed 100, e4; 2 same members, all stochastic). Niño3.4 std 0.76 (= rc3), damping 2.11, OHU 1.20 (rc3 1.21), depth 0.43/0.12/0.04 (= rc3), checks (i)F (ii)F (iii)P (iv)P (v)P = same as rc3, spurious ice 0/28 (rc3 1/28). 1990-2009 trend -0.062 (rc3 -0.090), 2010-2029 +0.034 (rc3 +0.069). Caveat: chosen from 8 X10 arms; its only seed sibling axS2e4 scored 1.71 (tier 1).
+- 12-17 16:20 RULE 1 seed check for the abS4e2 recipe (CFT B a3e6 vs Se50, e2), fresh seeds tier 1 (1990 start): abS7e2 1.89 (Niño 0.68, OHU 0.89, 1990-2009 trend -0.131), abS8e2 1.60 (Niño 0.73, OHU 1.05, trend -0.109); abS9e2 pending (its 10-yr screen e2 was KILL, Niño SD 0.98). So far the fresh-seed mean (1.75) is NOT below 1.60, and the fresh seeds' Niño std is 0.03-0.08 below rc3: abS4e2 looks like a favourable seed draw (selection optimism), so it does not yet meet rule 1.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
