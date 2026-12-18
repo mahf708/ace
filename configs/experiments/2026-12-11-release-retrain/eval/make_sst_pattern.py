@@ -60,7 +60,7 @@ def write(job):
         s.set_auto_mask(False)
         for k, v in s.dimensions.items():
             d.createDimension(k, None if v.isunlimited() else len(v))
-        for k in ("lon", "lat", "time", "time_bnds", "sst"):
+        for k in ("lon", "lat", "time", "time_bnds", "mask_2d", "sst"):
             at = {q: s[k].getncattr(q) for q in s[k].ncattrs()}
             o = d.createVariable(k, s[k].dtype, s[k].dimensions, fill_value=at.pop("_FillValue", None))
             o.setncatts(at)
@@ -95,6 +95,7 @@ def main():
     for a, amp in ARMS.items():
         with netCDF4.Dataset(f"{SRC}/{STEM}.1992-06.remapped.nc") as s, netCDF4.Dataset(f"{OUT}/{a}/{STEM}.1992-06.remapped.nc") as d:
             x, y = np.ma.filled(s["sst"][:], np.nan), np.ma.filled(d["sst"][:], np.nan)
+            assert np.array_equal(np.ma.filled(s["mask_2d"][:], -1), np.ma.filled(d["mask_2d"][:], -1))  # the loader needs it
             assert np.array_equal(s["time"][:], d["time"][:]) and np.array_equal(np.isnan(x), np.isnan(y))
             dn = ((y - x).mean(0)[box] * w).sum() / w.sum()
             assert abs(dn - amp) < 1e-3, (a, dn)
