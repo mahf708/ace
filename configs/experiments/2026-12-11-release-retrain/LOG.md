@@ -831,3 +831,4 @@
 - 12-18 12:30 user approved the +2 K check on rc3 and rc4 (33-p2k-check, 8 runs); pass criterion written first (notes/POSTTRAIN-BASELINE.md section 7).
 - 12-18 13:22 +2 K check failed its pre-set criterion narrowly (gap 0.188 vs 0.20). rc3 damping falls with warming 1.99/1.81/1.56, rc4 stays 2.01/2.00/1.95. Held-out S2D 134/134, scoring since 13:13.
 - 12-18 13:30 held-out S2D verdict: rc4 FAILS rule 4 against rc3 (Niño3.4 L4-9 May -0.021 [-0.042,-0.004], Nov -0.062 [-0.112,-0.028]). Promotion returned to the user. Raw hindcasts kept until the user decides.
+- 12-18 13:46 user dropped rc4 as a release candidate; rc3 stays the release. rc4 manuscript runs kept in the queue (waiting for a 12 h pool). Deleted rc4's raw held-out fields (804 files: monthly means, initial conditions, restarts); scores, indices, configs and DONE markers kept.

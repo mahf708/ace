@@ -104,3 +104,4 @@ reason and evidence from this campaign (paired 40-yr runs with several seeds, no
   Like for like: all 134 configs match rc3's except the atmosphere checkpoint and output directory. The report's caveat that rc3 was "run in the old campaign" is boilerplate for old: references and is wrong here.
   Limits: the bootstrap resamples starts, not noise seeds; Nov rests on 24 starts. In-sample this deficit was not significant (May +0.014, Nov -0.025).
   Consequence (agreed 12-18 09:50, before scoring): the rule 5 exception does not apply and the promotion goes back to the user. rc4 stays provisional until then.
+- 12-18 (user: "let's drop it as a release candidate, but we might as well produce the manuscript runs anyway") axS1e4-orc3 is no longer a release candidate after failing held-out S2D; **rc3 stays the release**. Its manuscript runs go ahead as evidence only. No held-out S2D on other candidates.
