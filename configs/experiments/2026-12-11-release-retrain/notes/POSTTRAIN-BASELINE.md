@@ -125,12 +125,13 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
   Limits: one E3SM member, so its own atmospheric noise is only covered by the bootstrap; many tests, no multiplicity correction; wind stress not saved in these runs; a stronger damping would
   weaken ENSO, but no coupled test of that was made. rc3 and rc4 do not differ much here, in line with their equal Niño3.4 amplitude.
   The El Niño-shaped SST probe is not needed to get this number; the next open question is the wind-stress response.
-- 12-18 12:20 **±1 K damping with five noise seeds (950-954) vs +4 K** (tools/probe_seeds.py, eval/results/probe-seeds.json; axS2e4's extra seeds still running):
+- 12-18 12:20 **±1 K damping with five noise seeds (950-954) vs +4 K** (tools/probe_seeds.py, eval/results/probe-seeds.json):
 
   | atmosphere | ±1 K mean | ±1 K seed SD | +4 K (4 seeds) |
   |---|---|---|---|
   | rc3 (arc3) | 1.99 | 0.16 | 1.56 |
   | rc4 (axS1e4) | 2.01 | 0.09 | 1.95 |
+  | axS2e4 (same recipe, other seed) | 2.04 | 0.09 | 1.95 |
   | a2m3e6 (rc4's parent) | 2.09 | 0.13 | 1.95 |
   | a2m5e6 | 1.08 | 0.34 | 0.94 |
 
