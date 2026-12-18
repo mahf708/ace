@@ -48,6 +48,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 - 12-17 19:25 RULE 1 VERDICT for the abS4e2 recipe (eval/results/score-bS-seeds.md): fresh seeds e2, 1990 start (tier 1): s700 1.89, s800 1.60, s900 1.39 (Niño 0.73, OHU 1.10, 1990-2009 trend -0.093) -> mean 1.63, NOT below 1.60; Niño std 0.68/0.73/0.73 vs rc3 0.76 (s700 more than 0.05 below). The abS4e2 recipe does not meet rule 1; abS4e2 (0.94) is a favourable seed. Caveat: the fresh seeds are tier 1 vs rc3's tier 2. abS4e2 is therefore not promoted on this evidence; axS1e4 (zero-exception, tier-2 1.05) is now the lead and gets the same seed test (X10 s300/400/500, running).
 
+- 12-17 23:25 RULE 5 for axS1e4 (AIMIP, eval/results/co2-axS1e4.json): W40 land trend hist/held 0.384/0.241 -> held share 0.63 (rc3 arc3 0.63, abS4e2 0.57, abD2e4 0.61; E3SM truth hist 0.412); T_0 hist/truth 1.00 (rc3 1.00); R_fast 2.43 [1.45, 6.38] (rc3 3.31); A2 ratio 1.02 (rc3 1.02). Spurious ice 0/28, collapse 0 (tier 2). -> rule 5 PASS (equal to rc3 on held share and T_0; smaller fast-response excess).
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 
