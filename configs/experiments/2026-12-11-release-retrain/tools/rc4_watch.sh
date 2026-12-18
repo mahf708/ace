@@ -13,7 +13,7 @@ while [ ! -e pool/STOP-RC4-WATCH ]; do
         mv "$f" pool/tasks/ && echo "$(date -Is) queued $t"
       done
     fi
-    for o in pool/claims/{35-s2d-rc4-oos-p,34-diag-,36-score-s2d-rc4-oos,52-diag-,52-co2-,53-x-,80-x-,81-x-}*/owner; do
+    for o in pool/claims/{35-s2d-rc4-oos-p,34-diag-,36-score-s2d-rc4-oos,52-diag-,52-co2-,53-x-,80-x-,37-x-,81-x-}*/owner; do
       [ -f "$o" ] || continue; d=$(dirname "$o"); t=$(basename "$d"); j=$(awk '{print $1; exit}' "$o")
       [[ "$j" =~ ^[0-9]+$ ]] || continue
       [ -e "pool/done/$t" ] && continue

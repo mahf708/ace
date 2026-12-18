@@ -823,3 +823,4 @@
 - 12-18 09:32 user confirmed the damping split for post-training fixes (tune ±1K, judge +4K; notes/POSTTRAIN-BASELINE.md section 6). Queued 80-x-probe-seeds (60 runs) for a multi-seed ±1K baseline.
 - 12-18 09:48 reviews of rc4 and the post-training plan requested from codex (gpt-6.3-astra medium), agy (gemini-4-neon high) and Fable 5.2 (high); codex in. Its rule 5 point is right on the global T_0 ratio (EXPERIMENTS.md). 24n pool ended 09:48; held-out S2D 72/134.
 - 12-18 09:50 user accepted the rule 5 gap as a documented exception, conditional on the held-out S2D result.
+- 12-18 10:00 all three reviews in and checked: notes/review/2026-12-18-rc4-posttrain/SYNTHESIS.md. No change to rc4 or the agreed plan. 80-x-probe-seeds moved up to 37-x-probe-seeds (it decides whether ±1 K is usable for tuning); watcher restarted to cover the new name. Held-out S2D 72/134.
