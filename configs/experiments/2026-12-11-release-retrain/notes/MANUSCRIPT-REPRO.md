@@ -96,3 +96,5 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
   - C20 x1.25 ERF 1.28 vs 1.32 (1.84); x1.5 2.60 vs 2.74 (3.15); x2 5.45 vs 5.40; x0.5 -2.56 vs -2.52. Slightly further from E3SM at x1.25 and x1.5.
   - Fast land warming per unit ERF at x1.25 0.406 vs 0.353 K per W m-2 (0.144): larger shortcut than rc3. Day 1-3 land response to 4xCO2 0.365 vs 0.113 K per 100 ppm.
   - Not part of the promotion rule, and x4 is far outside the training CO2 range, but it must be stated with rc4.
+- 12-18 09:30 C20 in the manuscript's own terms (ratio to E3SM piClim-histGHG, all GHG): ERF at 426 ppm 0.83 rc4 vs 0.87 rc3; 355-to-426 increment 1.01 vs 1.09; fast land response at 426 ppm 2.35x vs 2.24x. C24: the E3SM 6.30 is an estimate (2 x Gregory F2x), not a fixed-SST ERF.
+- 12-18 09:30 +4K damping (not a numbered claim): rc4 1.95 [1.92, 1.97], rc3 1.56 [1.53, 1.58], E3SM 1.93. Any text that calls the +4K damping too weak does not hold for rc4.

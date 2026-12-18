@@ -1,0 +1,97 @@
+# Damping and CO2 response: baseline for post-training fixes
+
+Why (user, 2026-12-18): a post-training method to fix the damping and the CO2 responses may follow, so these are documented carefully.
+This file fixes the definitions, references, noise and starting values BEFORE any fix is tried. Nothing here tests a fix.
+Regenerate the table: `python3 tools/posttrain_baseline.py` (reads result JSONs only). All atmospheres: notes/posttrain-baseline.tsv.
+
+## 1. Starting values
+<!-- GENERATED BEGIN -->
+Written 2026-12-18 09:30 by tools/posttrain_baseline.py from 194 atmospheres. Blank = not run or not scored. Full precision: notes/posttrain-baseline.tsv.
+
+| atmosphere | what | damp ±1K | damp +4K | net TOA +4K | land T2m +4K (K/K) | L6 day 1 (K) | ERF x1.25 | ERF x1.5 | ERF x4 | land/ERF x1.25 | x1.2 d1-3 | x1.2 d8-14 | x4 d1-3 | held share |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| arc3 | rc3 | 2.05 | 1.56 | 1.51 | 0.87 | 0.075 | 1.32 | 2.74 | 13.98 | 0.353 | 0.110 | 0.405 | 0.113 | 0.63 |
+| axS1e4 | **rc4** | 2.11 | 1.95 | 1.90 | 0.84 | 0.099 | 1.28 | 2.60 | 17.11 | 0.406 | 0.161 | 0.560 | 0.365 | 0.63 |
+| axS2e4 | rc4 recipe s200 | 2.13 | 1.95 | 1.90 | 0.84 | 0.097 | 1.38 |  |  | 0.389 | 0.158 | 0.584 | 0.365 |  |
+| axS3e4 | rc4 recipe s300 | 2.10 | 1.91 | 1.86 | 0.82 | 0.096 | 1.30 |  |  | 0.404 | 0.156 | 0.525 | 0.362 |  |
+| axS4e4 | rc4 recipe s400 | 1.95 | 1.91 | 1.86 | 0.83 | 0.098 | 1.35 |  |  | 0.366 | 0.160 | 0.522 | 0.364 |  |
+| axS5e4 | rc4 recipe s500 | 2.19 | 1.92 | 1.87 | 0.84 | 0.095 | 1.24 |  |  | 0.428 | 0.156 | 0.507 | 0.361 |  |
+| axN1e2 | shared ocean noise s100 e2 | 2.15 | 1.94 | 1.89 | 0.83 | 0.086 | 1.21 |  |  | 0.443 | 0.141 | 0.530 | 0.343 |  |
+| abD2e4 | a3e6 CFT vs De50 s200 | 2.22 | 2.16 | 2.11 | 0.83 | 0.074 | 1.43 |  |  | 0.336 | 0.134 | 0.483 | 0.488 | 0.61 |
+| abS4e2 | a3e6 CFT vs Se50 s400 e2 | 2.01 | 2.08 | 2.03 | 0.79 | 0.070 | 1.43 |  |  | 0.365 | 0.127 | 0.460 | 0.477 | 0.57 |
+| a2m3e6 | rc4 parent, un-tuned | 2.20 |  |  |  | 0.072 |  |  |  |  |  |  |  |  |
+| a2m5e6 | other 2-member seed, un-tuned | 1.09 |  |  |  | 0.067 |  |  |  |  |  |  |  |  |
+| a3e6 | 3-member, un-tuned | 2.05 | 2.05 | 2.00 | 0.78 | 0.060 | 1.44 | 2.98 | 17.65 | 0.400 | 0.113 | 0.339 | 0.460 | 0.55 |
+| a1e6 | 3-member, un-tuned | 2.12 | 1.91 | 1.86 | 0.73 | 0.115 | 1.44 | 2.83 | 19.34 | 0.433 | 0.219 | 0.535 | 0.227 | 0.49 |
+| a2e6 | 3-member, un-tuned | 1.98 | 1.72 | 1.67 | 0.72 | 0.139 | 1.43 | 2.82 | 15.72 | 0.424 | 0.235 | 0.526 | -0.190 | 0.52 |
+| a4e6 | 3-member, un-tuned | 1.95 | 2.05 | 2.00 | 0.67 | 0.100 | 1.59 | 3.11 | 14.43 | 0.367 | 0.162 | 0.462 | 0.044 | 0.50 |
+| a5e6 | 3-member, un-tuned | 0.88 | 0.87 | 0.84 | 0.70 | 0.082 | 1.24 | 2.18 | 14.87 | 0.734 | 0.137 | 0.468 | -0.110 | 0.23 |
+| E3SM v3 | reference (see section 3) | none | 1.93 | 1.85 | 1.38 | none | 1.84 | 3.15 | ~6.3 (estimate) | 0.144 | none | none | none | none |
+| | **seed SD, rc4 recipe** (5 CFT seeds, one parent) | 0.087 (n=5) | 0.021 (n=5) | 0.022 (n=5) | 0.008 (n=5) | 0.0016 (n=5) | 0.059 (n=5) |  |  | 0.0229 (n=5) | 0.0024 (n=5) | 0.0314 (n=5) | 0.0019 (n=5) |  |
+<!-- GENERATED END -->
+
+ERF in W m-2; land/ERF = fast land T2m change per unit ERF, K per W m-2; step columns (x1.2, x4) = land T2m change in K per 100 ppm;
+held share = 1990-2029 land T2m trend kept when the CO2 input is held at 1990. The ±1K column is one seed; +4K is the mean of 4 seeds.
+
+## 2. Definitions (code is the authority)
+
+| quantity | how | code |
+|---|---|---|
+| damping | change of LHFLX + SHFLX + FLUS - FLDS - FSNS per K of SST, global mean, atmosphere alone, sea ice and CO2 unchanged | |
+| - ±1K | (p1 - m1)/2, 2-yr runs from 1990-01-06, days 366-730, seed 950. Gate (iii) uses this one: 1.8-2.2 | eval/make_gates.py, eval/gates.py `sstprobe` |
+| - +4K | (p4 - p0)/4, 5-yr runs from 1990-01-06, years 2-5, seeds 951-954 | eval/make_co2.py `p4k`, eval/co2.py `p4k` |
+| L6 | land T2m difference, CO2 x1.2 minus x1.0, mean at the end of day 1 (step 4) and day 10, from 1985-07-01, seed 1, same noise in both arms. Gate: abs(day 1) <= 0.1 K | eval/gates.py `l6` |
+| ERF | net TOA change vs the x1 arm (same seed), piControl SST/ice, 10-yr runs, years 2-10, seeds 1001/1002 | eval/co2.py `erf` |
+| step | land T2m change vs control, 8 start dates, 60 days, per 100 ppm of added CO2; windows day 1, 1-3, 8-14, 46-60 | eval/co2.py `step` |
+| held share | AIMIP runs 1990-2029, seeds 101/102, CO2 transient vs held at 1990 | eval/co2.py `aimip` |
+
+Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRAC-weighted): compare a test only with itself.
+
+## 3. References, and where they mislead
+
+| reference | value | what it is | caution |
+|---|---|---|---|
+| E3SM +4K damping | 1.93 | v3 F2010 amip+4K minus amip, years 2-11 (notes/EVAL-INVENTORY.md section 6); other E3SM pairs 1.89-2.07 | different base climate and years from our runs |
+| gate band 1.8-2.2 | - | from a free-running E3SM regression, NOT from a ±1K or +4K run | the ±1K test usually reads higher than +4K (rc3 2.05 vs 1.56); passing the gate does not mean matching +4K |
+| E3SM ERF x1.25 / x1.5 | 1.84 / 3.15 | piClim-histGHG: ALL greenhouse gases at the year CO2 was 355 / 426 ppm (fit 1975-2024, 1 member) | NOT CO2-only. Fair only because the emulator's CO2 input stands in for all greenhouse gases |
+| E3SM 4xCO2 | ~6.3 | 2 x the Gregory F2x (3.15) of a coupled abrupt run; CO2-only | NOT a fixed-SST ERF: an approximate comparison. ClimateBench range 6.5-9.0 |
+| fast land per ERF | 0.144 (x1.25), 0.138 (x1.5) | same piClim-histGHG run | all-GHG, as above |
+| L6 and the step tests, days 1-14 | none | design threshold only | no E3SM run exists for them: "smaller" is our expectation, not a measured target |
+
+- Do not fit one ERF ladder through both x1.25/x1.5 and x4: the references are different quantities.
+- Training CO2 range is 311-473 ppm. x1.25 (355) and x1.5 (426) are inside; x0.5 (142), x2 (569) and x4 (1137) are extrapolation.
+
+## 4. What is known so far
+
+1. **+4K damping: rc4 matches E3SM, rc3 does not.** 1.95 vs 1.93; rc3 1.56. All five rc4-recipe seeds are 1.91-1.95, so it is not seed luck of rc4.
+   Whether the parent or the fine-tune gives it is open until a2m3e6 has its +4K runs (queued).
+2. **The land response per K of warming is too weak everywhere**: 0.67-0.87 K/K vs E3SM 1.38. Matching the global damping does not fix this.
+3. **The fast land response to CO2 is too strong everywhere**: land/ERF 0.34-0.73 vs 0.144. rc4 0.41, rc3 0.35.
+4. **ERF at x1.25 is too low** in every system shown (1.21-1.59 vs 1.84) while x4 is far too high (14-19): the curve is too steep, so one scale factor on the CO2 effect
+   cannot fix both ends.
+5. The early response to 4xCO2 follows the atmosphere's training seed and not the fine-tune (notes/EXPLORE-SEEDS.md; parent test queued).
+6. Two un-tuned atmospheres have a much lower damping (a5e6 0.88, a2m5e6 1.09 at ±1K): useful hard cases for a fix.
+7. Earlier work on the same problem: the old campaign's CO2 rerouting runs (RR*, old LOG 12-06) met all the fixed-SST CO2 gates with one seed at
+   epoch 1, then just missed at epoch 2. Read it before designing the fix: O/notes/co2-reroute, O/notes/PREREG-CO2-REROUTE-20261206.txt
+   (O = /pscratch/sd/m/mahf708/ace/configs/experiments/2026-10-30-e3sm-hist-v2026.10.0).
+
+## 5. Noise: how big a change must be
+
+- The "seed SD" row is the spread over five fine-tune seeds of one parent. Use it to ask whether a fix beats retraining luck.
+- A fix applied to a fixed checkpoint should be run with the same start dates and noise seeds as its baseline and compared in pairs.
+- The ±1K damping is noisy (seed SD 0.09, one seed per checkpoint) and the +4K is not (0.02). A ±1K miss of 0.02, as for abD2e4 (2.22), is within noise; its +4K is
+  2.16. Judge damping on +4K, and add ±1K seeds before using the gate as a verdict.
+
+## 6. Proposed protocol for a fix (for the user to confirm before use)
+
+1. Record: parent checkpoint and sha256, method, what was changed, data and CO2 range used, the code commit, and which numbers below were used for tuning.
+2. Tune on some tests and judge on others. Proposal: tune on ±1K, L6, and x1.2 steps; judge on +4K, the ERF ladder, AIMIP held share.
+3. Add the checkpoint to eval/common.py (OLD_ATM or CFT_ATM token), then:
+   `eval/make_gates.py atm <tok>`, `eval/gates.py atm <tok>`, `eval/make_co2.py <tok>`, `eval/co2.py <tok>`, `tools/posttrain_baseline.py`.
+4. Check what a fix could break, on the same seeds as the parent: 1990-2029 land and global trend with transient CO2 (removing a too-strong
+   CO2 response can weaken historical warming, which is already too weak), tier-2 score, Niño3.4 SD, OHU, in-sample S2D, spurious ice, energy and water budgets.
+5. Try it on at least rc4, its control sibling axS2e4, and one low-damping atmosphere. One checkpoint cannot show that a method works.
+6. Held-out S2D stays unread until a fixed system is the one being promoted.
+
+## 7. Log
+- 12-18 09:30 created from runs already done. Missing for the rc4 parent: +4K (80-x-p4k-parents), ERF and step (80-x-co2-parents); full ERF ladders for the other seeds in 80-x-erf. Rerun the table script when they are scored.

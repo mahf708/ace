@@ -14,6 +14,11 @@ Status: rules 1-5 of the promotion rule (notes/EXPERIMENTS.md) pass, rule 4 in-s
 (0051/0151/0251 vs rc3) and rule 6 (manuscript numbers). If held-out Niño3.4 ACC L4-9 is significantly below rc3 for May or Nov,
 rule 4 fails: report it to the user and reconsider the promotion. Report the held-out result whichever way it goes.
 
+## Where rc4 is better than rc3
+- 12-18 09:30: damping at +4K 1.95 vs 1.56 W m-2 K-1 (E3SM 1.93); all five seeds of the recipe are 1.91-1.95. Tier-2 score 1.05 vs 1.60.
+- ERF increment 355 to 426 ppm 1.32 vs 1.42 W m-2 (E3SM all-GHG 1.31).
+
 ## Where rc4 is worse than rc3
 - 12-18 09:21: 4xCO2 ERF 17.11 vs 13.98 W m-2 (E3SM 6.30); x1.25 ERF 1.28 vs 1.32 (1.84); fast land warming per unit ERF 0.406 vs 0.353 (0.144). Details: notes/MANUSCRIPT-REPRO.md.
 - L6 day-1 land T2m 0.099 vs 0.075 K (limit 0.1); trend bias 1950-1969 +0.086 vs +0.060 and 2040-2059 -0.115 vs -0.104 K/dec (tier 2).
+- 12-18 09:30 correction: the E3SM 4xCO2 value 6.30 is 2 x its Gregory F2x, not a fixed-SST run, and the x1.25/x1.5 references are all-GHG. rc4 vs rc3 is like-for-like; either vs E3SM at 4xCO2 is approximate (notes/POSTTRAIN-BASELINE.md section 3).
