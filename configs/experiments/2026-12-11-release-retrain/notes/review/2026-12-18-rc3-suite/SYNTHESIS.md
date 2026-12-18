@@ -18,7 +18,7 @@ Asked twice: codex gpt-6.3-astra medium and agy gemini-4-neon high (first the su
 
 ## Story options for the paper (the user's call)
 - codex, agy: climate memory. Anomalies do not last long enough, from hot days to ENSO to decades. Hypothesis.
-- Fable: right along the training path, wrong in predictable ways off it (forcing linear in ppm; total land trend right, split wrong). Better supported by numbers we have.
+- Fable: right along the training path, wrong in predictable ways off it (forcing linear in ppm; total land trend right, split wrong). Better supported by numbers we have. CHOSEN by the user, 12-18 15:00, as the paper's main story; climate memory stays a hypothesis to test.
 
 ## Added to the suite now (30 runs)
 - cpl140eq: x2.2 and +2.37 ppm/yr, 140 yr x4: the CO2 that gives rc3 about E3SM's 4xCO2 and 1 %/yr forcing.

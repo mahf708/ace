@@ -72,3 +72,13 @@ Estimated total about 710 GPU-h (180 node-h).
 3. histctl minus co2held1950: the CO2-driven part of historical warming and ocean heat uptake.
 4. ENSO amplitude and spectrum under each forcing.
 5. Extremes and MJO with the ported old scripts.
+
+## Results
+
+- 12-18 15:00 Paper story decided (user): "Right along the training path, wrong in predictable ways off it".
+- 12-18 14:57 SST steps, first 24 runs (eval/results/suite-sst.md, 4 seeds each). Surface damping per K, global: -4 K 1.96, -2 K 1.97,
+  -1 K 1.91, +1 K 1.90 (+-0.08), +2 K 1.81. Between neighbouring steps it is 1.90-2.03 from -4 to +1 K and 1.71 +- 0.06 from +1 to +2 K.
+  So the weak damping is on the warm side. E3SM has only +4 K (1.93), so there is no reference for the cold side or for +2 K.
+- E3SM abrupt-4xCO2 and 1pctCO2 monthly series (15 variables, plus global atm for both and global ocean for 1pct) are in eval/ref/e3sm-co2
+  (tools/fetch_e3sm_co2.sh, md5 checked). The published ECS, F2x, feedback and TCR are reproduced when the control is subtracted year by year;
+  a linear fit of the control gives F2x 3.01 instead of 3.15. Compare emulator and E3SM with the same choice (eval/suite_cpl.py prints both).
