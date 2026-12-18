@@ -59,6 +59,8 @@ ERF_NAMES = ["TS", "Tat2m", "Qat2m", "PS", "FLUT", "FSUTOA", "FSNS", "FLDS", "FL
              "surface_precipitation_rate", "frozen_precipitation_rate", "TAUX", "TAUY", "DTENDTTW"]
 P4K = {"p0": 0.0, "p4": 4.0}
 P4K_SEEDS = {1: 951, 2: 952, 3: 953, 4: 954}
+P4K_ARMS = {**P4K, "p2": 2.0}  # p2 only on request (--p4k-arms p2); its control is the same-seed p0 run
+P4K_USE: tuple = ()  # --p4k-arms: restrict the arms (empty = p0,p4)
 
 
 def _sst_entry(cfg):
@@ -211,14 +213,14 @@ def p4k(tok, cd, rd, smoke):
     for s, seed in P4K_SEEDS.items():
         if smoke and s != 1:
             continue
-        for p, dk in P4K.items():
+        for p, dk in ({k: P4K_ARMS[k] for k in P4K_USE} or P4K).items():
             c = atm_alone(C.atm_ckpt(tok), 5.0, GATE_START)
             c["n_forward_steps"] = int(round(years * 365 * C.ATM_STEPS_PER_DAY))
             c["seed"] = seed
             _sst_entry(c)["overwrite"]["add_scalar"]["sst"] = 273.15 + dk
             c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": False, "names": list(ALONE_NAMES)}
             out.append(C.write_config(f"co2-p4k-a{tok}-{p}-s{s}", c,
-                                      f"{HEADER} {tok}: +4K probe arm {p} (SST {dk:+g} K, sea ice held),"
+                                      f"{HEADER} {tok}: {"+2K" if p == "p2" else "+4K"} probe arm {p} (SST {dk:+g} K, sea ice held),"
                                       f" {c['n_forward_steps']} steps from 1990-01-06, seed {seed}", cd, rd))
     return out
 
@@ -236,14 +238,16 @@ def main(argv=None) -> list[str]:
     ap.add_argument("--only", default="aimip,erf,p4k,step")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--erf-arms", default="", help="comma list of ERF arms, e.g. x1,x1p25 (default all)")
+    ap.add_argument("--p4k-arms", default="", help="comma list of warming arms, e.g. p2 (default p0,p4)")
     ap.add_argument("--core", action="store_true", help="the per-epoch core set: --only erf,p4k,step --erf-arms x1,x1p25")
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
     a = ap.parse_args(argv)
-    global ERF_ARMS
+    global ERF_ARMS, P4K_USE
     if a.core:
         a.only, a.erf_arms = CORE["only"], CORE["erf_arms"]
     ERF_ARMS = tuple(x for x in a.erf_arms.split(",") if x)
+    P4K_USE = tuple(x for x in a.p4k_arms.split(",") if x)
     only = a.only.split(",")
     out = []
     for name, fn in TESTS.items():

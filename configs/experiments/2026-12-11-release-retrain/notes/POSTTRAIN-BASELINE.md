@@ -138,3 +138,6 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
      So tuning on ±1 K would leave an rc3-type error untouched. The agreed split needs to be revisited with the user; NOT changed here.
   2. rc4's +4 K damping comes from its parent (1.948 vs 1.949): the fine-tune did not change it. Answers the open question in section 4 item 1.
   3. One ±1 K seed is uncertain by about 0.1-0.16 (0.34 for a2m5e6), so a single-seed pass or fail of the 1.8-2.2 gate near its edges means little.
+- 12-18 12:30 user approved a **+2 K check** as a possible replacement for ±1 K tuning: co2-p4k-{arc3,axS1e4}-p2-s1..4 (33-p2k-check, 8 runs of 5 yr; same start, seeds 951-954, years 2-5 and formula as +4 K, divided by 2;
+  control = the existing p0 runs). Written before any result: +2 K is usable if rc4 minus rc3 is at least 0.20 (half of the 0.39 at +4 K) AND its 95% interval over seeds excludes 0.
+  If not, it is as blind as ±1 K to an rc3-type error and another tuning test is needed. Passing on two atmospheres is necessary, not sufficient. There is no E3SM +2 K run, so +2 K would have no direct E3SM target.
