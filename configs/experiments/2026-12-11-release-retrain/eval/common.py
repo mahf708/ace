@@ -91,7 +91,9 @@ CFT_ATM = {"bD1": "cpl-cft-B-a3e6-De50-s100", "bS1": "cpl-cft-B-a3e6-Se50-s100",
            "bS7": "cpl-cft-B-a3e6-Se50-s700", "bS8": "cpl-cft-B-a3e6-Se50-s800", "bS9": "cpl-cft-B-a3e6-Se50-s900",
            # X10 (12-15 06:30): CFT B of atm-2m-s3 e6 (parent a2m3e6; eval_epoch's parent row is still a3e6), k = seed 100*k
            "xS1": "cpl-cft-B-a2m3e6-Se50-s100", "xN1": "cpl-cft-B-a2m3e6-Se50sn-s100", "xD1": "cpl-cft-B-a2m3e6-De50-s100",
-           "xS2": "cpl-cft-B-a2m3e6-Se50-s200", "xN2": "cpl-cft-B-a2m3e6-Se50sn-s200", "xD2": "cpl-cft-B-a2m3e6-De50-s200"}
+           "xS2": "cpl-cft-B-a2m3e6-Se50-s200", "xN2": "cpl-cft-B-a2m3e6-Se50sn-s200", "xD2": "cpl-cft-B-a2m3e6-De50-s200",
+           # 12-17 fresh-seed replicate of the axS1e4 (zero-exception) recipe: seeds 300/400/500, e1-e4
+           "xS3": "cpl-cft-B-a2m3e6-Se50-s300", "xS4": "cpl-cft-B-a2m3e6-Se50-s400", "xS5": "cpl-cft-B-a2m3e6-Se50-s500"}
 CFT_OCN = {"cS1": "cpl-cft-C-a3e6-Se50-s100", "cS2": "cpl-cft-C-a3e6-Se50-s200"}
 
 
