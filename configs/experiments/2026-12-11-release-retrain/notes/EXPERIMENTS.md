@@ -58,6 +58,8 @@ Ordering if both pass: rc4 = the one with fewer exceptions to explain (abS4e2: m
 
 - 12-18 (user: "Let's make it rc4 and run the extra tests") axS1e4-orc3 is **rc4** (notes/RC4.md). Queued: held-out S2D (134 starts, same as rc3-oos, --ref rc3) and the rule 6 run set matching rc3's (po 1950/1990 x8, roll x8, ENS25, piControl x6, CO2 battery, pichist 1945f/1850f). The rc4 name is provisional on the held-out test.
 
+- 12-18 (user) exploratory manuscript tests on the better seeds (abD2e4, abS4e2, axS5e4, axN1e2; control axS2e4) as hints for future strategies: plan, run list and reading rules in notes/EXPLORE-SEEDS.md, written before the runs. Not part of the promotion rule; no held-out S2D on these.
+
 **Exceptions (user, 12-14):** a deviation from the recipe is allowed only if it can be explained clearly in the manuscript. That means a stated
 reason and evidence from this campaign (paired 40-yr runs with several seeds, not a 10-yr screen), each logged here:
 

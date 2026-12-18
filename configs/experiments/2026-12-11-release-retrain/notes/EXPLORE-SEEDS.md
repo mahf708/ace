@@ -1,0 +1,42 @@
+# Exploratory manuscript tests on the better seeds (plan written 2026-12-18, before any of these runs)
+
+User 12-18: run more tests on the better seeds to see whether they do really well in specific manuscript tests, as hints for future
+strategies; log everything carefully.
+
+**This is exploratory.** The systems were picked for good 1990-start scores, so those scores are optimistic. Nothing here promotes a
+system; the promotion rule in notes/EXPERIMENTS.md is unchanged.
+
+## Systems
+
+| system | recipe | score | why |
+|---|---|---|---|
+| abD2e4-orc3 | a3e6, CFT B vs De50 (deterministic), seed 200, e4 | 0.87 | best score; damping 2.22 fails (iii) |
+| abS4e2-orc3 | a3e6, CFT B vs Se50, seed 400, e2 | 0.94 | best OHU (0.99) |
+| axS5e4-orc3 | a2m3e6, CFT B vs Se50, seed 500, e4 | 1.03 | best sibling of rc4 |
+| axN1e2-orc3 | a2m3e6, CFT B vs Se50 with shared ocean noise, seed 100, e2 | 0.91 | smallest 1990-2009 trend error (-0.023); OHU 1.33 fails (ii) |
+| axS2e4-orc3 | a2m3e6, CFT B vs Se50, seed 200, e4 | 1.71 | CONTROL: weakest sibling of rc4 |
+| rc4 (axS1e4), rc3, a3e6-orc3 | | 1.05 / 1.60 / 1.11 | references (rc4 from its rule 6 runs; rc3 and a3e6 done) |
+
+## Runs (same configs and seeds as rc3's)
+
+| set | systems | manuscript use |
+|---|---|---|
+| po: 1950 + 1990 starts x 8, 40 yr, paper fields | all 5 | mean climate, budgets (C08-C10), ENSO statistics and mechanisms (C16, C17), PDO |
+| roll: 1940-2064 x 4 (m1-m4; compare with rc3 m1-m4) | all 5 | 1950-2014 and later warming (C11, C12), deep heat uptake (C13), Sept ice (C14) |
+| ERF ladder, missing rungs x0.5/1.5/2/4 | all 5 | CO2 forcing (C20, C24) |
+| AIMIP hist/held | axS5e4, axN1e2, axS2e4 (others done) | land warming share (C21, C22) |
+| S2D set A, in-sample, 78 starts | axS5e4, axN1e2, axS2e4 (others done) | ENSO forecast skill, year 2 (C26, C28) |
+
+NOT run: held-out S2D on any of these (reserved for a promoted system). Reading it here would spend the test for a possible fallback.
+
+## How to read the results (fixed now)
+
+1. Report every metric for every system, including where a system is worse than rc3. Compare with rc3 and rc4 on the same members, with
+   member spread or paired bootstrap intervals.
+2. Many metrics x 5 systems: some will look good by chance. A single good number is an observation, not a finding.
+3. Call something a **recipe hint** only if rc4, axS5e4 and the control axS2e4 share it and differ from rc3 the same way. If the control lacks it,
+   call it **seed luck**. abD2e4, abS4e2 and axN1e2 have no control here, so check any result against the seeds already run (X14, abS*, axN*)
+   or label it untested.
+4. A hint becomes a strategy only after fresh seeds confirm it on a metric named in advance.
+
+## Log
