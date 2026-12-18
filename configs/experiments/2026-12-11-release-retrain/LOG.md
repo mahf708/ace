@@ -803,3 +803,4 @@
 - 12-17 16:45 queued X10 fresh seeds 35-cpl-cft-B-a2m3e6-Se50-s{300,400,500} (max_epochs 4; tokens xS3-xS5) to test axS1e4 for seed luck (rule 1), same as s700-900 did for abS4e2.
 - 12-17 17:20 check-in: pichist1850f 4/4 DONE -> 53-fig05-pichist-1850f redraw (1850f covers 1950-1978 only; numbers in MANUSCRIPT-REPRO). X10 fresh seeds s300/400/500 training on 24n pool (3 h left). abS9e2 1990 rerunning. No stale claims.
 - 12-17 19:25 check-in: abS9e2 1990 scored 1.39 -> abS4e2-recipe fresh-seed mean 1.63 (rule 1 not met). X10 seeds s400/s500 at e1 (screens queued: 54/57/59-*-e1-xS4-xS5), s300 near e1. Pools 63364713/14 end ~20:20.
+- 12-17 19:50 (user: keep working autonomously) axS1e4 promotion checks queued in parallel with its seed test: 58-s2d-axS1e4-orc3 (S2D set A, 78 starts, 8 nodes; rule 4) and 58-co2-aimip-axS1e4 (4 runs, 1 node, min_pool_nodes=16; rule 5). Score when done (score_s2d.py axS1e4-orc3 --ref rc3; co2.py xS1e4).
