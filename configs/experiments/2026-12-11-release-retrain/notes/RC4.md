@@ -25,3 +25,6 @@ rule 4 fails: report it to the user and reconsider the promotion. Report the hel
 - 12-18 09:30 correction: the E3SM 4xCO2 value 6.30 is 2 x its Gregory F2x, not a fixed-SST run, and the x1.25/x1.5 references are all-GHG. rc4 vs rc3 is like-for-like; either vs E3SM at 4xCO2 is approximate (notes/POSTTRAIN-BASELINE.md section 3).
 - 12-18 09:48: global T_0 (stratospheric cooling) ratio 1.037 vs 1.020; 1950-start OHU excess +0.106 vs +0.058 W m-2 (but 2040-start +0.098 vs +0.302, 1990-start +0.097 vs +0.104).
 - 12-18 09:48: ENSO is not better than rc3: 1990-start amplitude ratio 0.76 both, median peak period 2.5 vs 2.7 yr (E3SM 5.6). The tier-2 score contains no ENSO term.
+
+## Exceptions
+- 12-18 09:50 user accepted the rule 5 gap on the global T_0 ratio, conditional on rc4 passing the held-out S2D test. rc4 stays provisional until then.
