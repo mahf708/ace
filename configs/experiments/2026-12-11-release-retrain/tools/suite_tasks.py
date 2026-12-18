@@ -20,7 +20,7 @@ cpl = [f for m in (5, 6, 7, 8) for t in ("x4", "pct1", "x2", "x0p5", "x1p65", "c
 c140 = [f for m in (11, 12, 13, 14) for t in ("x4140", "pct1140", "ctl140") for f in g(f"suite-{t}-rc3-m{m}")]
 ext = g("suite-ext1980-rc3-*")
 sst0 = g("suite-amip-p0-*", "suite-amip-p2-*", "suite-amip-p4-*")
-sst = [f for f in g("suite-amip-*") if f not in sst0 and not any(k in f for k in ("-c313-", "-c473-", "-p0p5-", "-p1p5-"))]
+sst = [f for f in g("suite-amip-*") if f not in sst0 and not any(k in f for k in ("-c313-", "-c473-", "-p0p5-", "-p1p5-", "-enso"))]
 # name: (hours needed, nodes, configs). Measured: coupled ~290 s/yr, atmosphere alone ~230 s/yr, 4 per node.
 TASKS = {
     "31-suite-cpl70-a": (7, 2, cpl[:8]), "31-suite-cpl70-b": (7, 2, cpl[8:16]), "31-suite-cpl70-c": (7, 2, cpl[16:]),
@@ -33,12 +33,13 @@ TASKS = {
     "31-suite-histctl": (11, 2, g("suite-histctl-*")), "32-suite-sst0": (0.5, 2, sst0),
     "31-suite-cpl140eq": (13, 2, g("suite-x2p2140-*", "suite-lin140-*")), "31-suite-onoise": (11, 2, g("suite-co2held1950-n0*")),
     "32-suite-sst2": (0.5, 2, g("suite-amip-c[34]*", "suite-amip-p0p5-*", "suite-amip-p1p5-*")),
+    "32-suite-enso": (0.5, 2, g("suite-amip-enso*")),
     "32-suite-ocn": (2, 3, g("suite-ocn-*")),
     "32-suite-pisst": (1, 2, g("suite-pisst-*", "suite-erf-*")),
     "32-suite-s2s": (0.5, 2, g("suite-s2s-*")),
 }
 allc = [c for *_, cs in TASKS.values() for c in cs]
-assert sorted(allc) == g("suite-*") and len(set(allc)) == 272, len(allc)
+assert sorted(allc) == g("suite-*") and len(set(allc)) == 288, len(allc)
 guard = open(f"{EXP}/pool/tasks-retired/50-diag-le-rc3.sh.ran-as-shared-done").read()
 guard = guard[guard.index("MIN_LEFT_H=11"):guard.index("\nE=/pscratch") + 1]
 for t, (h, n, cs) in TASKS.items():

@@ -26,6 +26,8 @@ ATMOSPHERE ONLY:
            seeds 951..954), monthly maps on
   sst0     the same for p0, p2, p4: the co2-p4k-* runs again (same seeds), because those wrote no monthly maps
   amipco2  suite-amip-{x2,x4,p4x4}-a<tok>-s1..4: same, CO2 x2 / x4 at p0, and x4 at +4 K (additivity)
+  enso     suite-amip-enso{p1,p2,m1,m2}-a<tok>-s1..4: same as sst0 p0 (the control), plus E3SM's own El Nino SST pattern
+           times +1, +2, -1, -2 K in Nino3.4, constant in time (files: eval/make_sst_pattern.py). z0 = amplitude 0, smoke only
   pisst    suite-pisst-{m4,p1,p2,p4,p4x4}-a<tok>-s1,2: piControl SST + dT, ice held, 10 yr, seeds 1001/1002 (control =
            co2-erf-*-x1)
   erfx     suite-erf-{x1p65,x3}-a<tok>-s1,2: two more rungs of co2-erf
@@ -73,7 +75,7 @@ EXT = {"0101": 9, "0201": 8, "0301": 8}
 EXT_ORDER = [("0101", range(1, 7)), ("0201", range(1, 6)), ("0301", range(1, 6)),
              ("0101", range(7, 10)), ("0201", range(6, 9)), ("0301", range(6, 9))]
 DAILY = ["surface_precipitation_rate", "FLUT", "PS"] + [f"{v}_{k}" for v in ("U", "V", "STW") for k in range(8)]
-GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "ocnalone", "extremes",
+GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "enso", "pisst", "erfx", "fx1pct", "amiplong", "ocnalone", "extremes",
           "s2s", "mjofree")
 
 
@@ -241,6 +243,19 @@ def build(a):
                     c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": True,
                                         "names": list(M.ERF_NAMES)}
                     put(f"suite-amip-{p}-a{tok}-s{s}", c, f"co2-p4k design, SST {dk:+g} K, CO2 {k or 'as 0101'}, seed {c['seed']}")
+        elif g == "enso":
+            for p in (("z0", "p2", "m2") if sm else ("p1", "p2", "m1", "m2")):
+                for s in first(M.P4K_SEEDS):
+                    c = atm_alone(cp, 5.0, GATE_START)
+                    c["n_forward_steps"] = 80 if sm else 7300
+                    c["seed"] = M.P4K_SEEDS[s]
+                    M._sst_entry(c)["data_path"] = f"{C.EVAL}/ref/sst-enso/{p}"
+                    for m in c["loader"]["dataset"]["source"]["merge"]:  # merged files must share their times
+                        assert m["file_pattern"].count("5D.*.") == 1
+                        m["file_pattern"] = m["file_pattern"].replace("5D.*.", "5D.199[0-5]-*.")
+                    c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": True,
+                                        "names": list(M.ERF_NAMES)}
+                    put(f"suite-amip-enso{p}-a{tok}-s{s}", c, f"co2-p4k design, El Nino pattern arm {p}, seed {c['seed']}")
         elif g in ("pisst", "erfx"):
             arms = ({"m4": (-4.0, 1.0), "p1": (1.0, 1.0), "p2": (2.0, 1.0), "p4": (4.0, 1.0), "p4x4": (4.0, 4.0)}
                     if g == "pisst" else {"x1p65": (0.0, 1.65), "x3": (0.0, 3.0)})
