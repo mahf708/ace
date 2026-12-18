@@ -82,10 +82,18 @@ Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRA
 - The ±1K damping is noisy (seed SD 0.09, one seed per checkpoint) and the +4K is not (0.02). A ±1K miss of 0.02, as for abD2e4 (2.22), is within noise; its +4K is
   2.16. Judge damping on +4K, and add ±1K seeds before using the gate as a verdict.
 
-## 6. Proposed protocol for a fix (for the user to confirm before use)
+## 6. Protocol for a fix
+
+Status 12-18 09:32: the user confirmed tuning the damping on the ±1K test and judging it on +4K (item 2). How the CO2 responses will be tuned is not settled yet;
+the CO2 part of item 2 and the other items are still proposals.
 
 1. Record: parent checkpoint and sha256, method, what was changed, data and CO2 range used, the code commit, and which numbers below were used for tuning.
-2. Tune on some tests and judge on others. Proposal: tune on ±1K, L6, and x1.2 steps; judge on +4K, the ERF ladder, AIMIP held share.
+2. Tune on some tests and judge on others.
+   - Damping (AGREED): tune on ±1K, judge on +4K. Use several ±1K seeds per checkpoint (950-954), not one.
+   - CO2 (proposal): tune on L6 and the x1.2 steps, judge on the ERF ladder and the AIMIP held share.
+   - The judging tests' baseline values are already known, so the split is fair only if the fix is not adjusted after its judging results are seen.
+     Log every look at them in section 7.
+   - ±1K and +4K can disagree (rc3 2.05 vs 1.56), so moving ±1K to a target need not move +4K to E3SM's 1.93. There is no E3SM ±1K run to take a ±1K target from.
 3. Add the checkpoint to eval/common.py (OLD_ATM or CFT_ATM token), then:
    `eval/make_gates.py atm <tok>`, `eval/gates.py atm <tok>`, `eval/make_co2.py <tok>`, `eval/co2.py <tok>`, `tools/posttrain_baseline.py`.
 4. Check what a fix could break, on the same seeds as the parent: 1990-2029 land and global trend with transient CO2 (removing a too-strong
@@ -95,3 +103,4 @@ Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRA
 
 ## 7. Log
 - 12-18 09:30 created from runs already done. Missing for the rc4 parent: +4K (80-x-p4k-parents), ERF and step (80-x-co2-parents); full ERF ladders for the other seeds in 80-x-erf. Rerun the table script when they are scored.
+- 12-18 09:32 user agreed: tune damping on ±1K, judge on +4K. Queued 4 more ±1K seeds (951-954) for arc3, axS1e4, axS2e4, a2m3e6, a2m5e6 (80-x-probe-seeds, 60 runs of 2 yr; tags <atm>n<seed>).
