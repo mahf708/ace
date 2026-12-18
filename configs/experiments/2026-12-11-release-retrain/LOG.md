@@ -812,3 +812,4 @@
 - 12-18 01:25 check-in: S2D axS1e4 78/78 scored: rule 4 PASS (May +0.014, Nov -0.025 [-0.092,+0.010] vs rc3); raw deleted. X10 seeds s300/400/500 at e3.
 - 12-18 03:25 check-in: X10 s500 reached e4 (done rc=0) -> e4 screens + 57-ens-axS5e4-orc3-1990 (8 x 40-yr, min_pool_nodes=16) queued. s400 cut just before e4 by interactive pool timeout, resumed on 63415651; s300 resumed on 8n 63364717. No stale claims.
 - 12-18 04:30 check-in: X10 s300/s400/s500 all done to e4. Queued e4 screens (xS3/xS4) and 57-ens-axS3e4-axS4e4-orc3-1990 (16 x 40-yr, min_pool_nodes=16); axS5e4 40-yr at ~880/2920 on 63391825. Submitted a 24n 12 h pool for the morning (big pools end ~08:30/09:45). No stale claims.
+- 12-18 05:20 check-in: 40-yr seed runs axS3e4/axS4e4 ~870/2920 (ETA ~07:30, 16n pool ends 08:33), axS5e4 1880/2920 (ETA ~06:15). Queued 53-score-xS-seeds (waits for 24 DONE, then score.py vs axS1e4/rc3). 24n 63418820 pending. No stale claims.
