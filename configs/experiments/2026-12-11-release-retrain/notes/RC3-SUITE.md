@@ -1,6 +1,6 @@
 # rc3 run suite (12-18, user: "go all out for these rc3 runs ... produce as much as possible")
 
-Generator: `eval/make_suite.py` (207 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
+Generator: `eval/make_suite.py` (225 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
 
 **Range caveat.** Training CO2 is 311-473 ppm. piControl (284 ppm) is slightly below it; x1.65 (469 ppm) is its top; x2 (569),
 x3 and x4 (1137 ppm) and 1 %/yr after about year 51 are extrapolation. The amip-x4 arms reach about 1420 ppm. These runs show
@@ -25,10 +25,12 @@ what the emulator does there; they are not evidence that it is right there. CO2 
 |---|---|---|---|---|---|
 | cpl70 | abrupt-0.5x, 1.65x, 2x, 4xCO2, 1pctCO2 | suite-{x0p5,x1p65,x2,x4,pct1}-rc3 m5-8 | 70 yr | 4 each | pi-rc3 m5,6 + suite-ctl m7,8 (same seed) |
 | cpl140 | abrupt-4xCO2, 1pctCO2, piControl at CMIP length | suite-{x4,pct1,ctl}140-rc3 m11-14 | 140 yr | 4 each | ctl140 (same start and seed) |
-| held | historical with CO2 held at 1950 | suite-co2held1950-rc3 | 114 yr | 6 | le-rc3 m1-6 (same seeds) |
+| held | historical with CO2 held at 1950 | suite-co2held1950-rc3 | 114 yr | 6 | histctl (same seeds) |
+| histctl | le-rc3 m1-6 again, same seeds (the le raw output was deleted) | suite-histctl-rc3 | 114 yr | 6 | - |
 | step473 | in-range abrupt step, 313 to 473 ppm | suite-co2step473-rc3 | 50 yr | 6 | co2held1950 |
-| sst | amip -4, -2, -1, +1, +3, +6 K | suite-amip-* | 5 yr | 4 each | co2-p4k p0 |
-| amipco2 | amip-2xCO2, amip-4xCO2, +4 K with 4xCO2 | suite-amip-{x2,x4,p4x4} | 5 yr | 4 each | co2-p4k p0, p4 |
+| sst | amip -4, -2, -1, +1, +3, +6 K | suite-amip-* | 5 yr | 4 each | sst0 p0 |
+| sst0 | amip +0, +2, +4 K again, now with monthly maps | suite-amip-{p0,p2,p4} | 5 yr | 4 each | - |
+| amipco2 | amip-2xCO2, amip-4xCO2, +4 K with 4xCO2 | suite-amip-{x2,x4,p4x4} | 5 yr | 4 each | sst0 p0, p4 |
 | pisst | piSST -4, +1, +2, +4 K; +4 K with 4xCO2 | suite-pisst-* | 10 yr | 2 each | co2-erf x1 |
 | erfx | piClim-1.65x, 3xCO2 | suite-erf-* | 10 yr | 2 each | co2-erf x1 |
 | fx1pct | 1pctCO2 at piControl SST | suite-fx1pct | 129 yr | 2 | pichist1850f held |
@@ -53,9 +55,9 @@ Estimated total about 480 GPU-h (120 node-h).
 
 ## Scoring (to do as runs finish)
 
-1. Gregory fits (x2, x4: 70 and 140 yr) and TCR (years 60-80 in pct1140; 61-70 in the 70-yr runs) against E3SM and the old
+1. Gregory fits (x2: 70 yr; x4: 70 and 140 yr) and TCR (years 60-80 in pct1140; 61-70 in the 70-yr runs) against E3SM and the old
    campaign (TCR 2.34 against E3SM 2.33).
 2. Linearity of forcing with log CO2 and of damping with SST (-4 to +6 K), and whether +4 K and 4xCO2 add.
-3. le minus co2held1950: the CO2-driven part of historical warming and ocean heat uptake.
+3. histctl minus co2held1950: the CO2-driven part of historical warming and ocean heat uptake.
 4. ENSO amplitude and spectrum under each forcing.
 5. Extremes and MJO with the ported old scripts.

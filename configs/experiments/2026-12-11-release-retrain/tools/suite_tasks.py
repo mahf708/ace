@@ -19,7 +19,8 @@ def g(*pats):
 cpl = [f for m in (5, 6, 7, 8) for t in ("x4", "pct1", "x2", "x0p5", "x1p65", "ctl") for f in glob.glob(f"{CF}/suite-{t}-rc3-m{m}.yaml")]
 c140 = [f for m in (11, 12, 13, 14) for t in ("x4140", "pct1140", "ctl140") for f in g(f"suite-{t}-rc3-m{m}")]
 ext = g("suite-ext1980-rc3-*")
-sst = g("suite-amip-*")
+sst0 = g("suite-amip-p0-*", "suite-amip-p2-*", "suite-amip-p4-*")
+sst = [f for f in g("suite-amip-*") if f not in sst0]
 # name: (hours needed, nodes, configs). Measured: coupled ~290 s/yr, atmosphere alone ~230 s/yr, 4 per node.
 TASKS = {
     "31-suite-cpl70-a": (7, 2, cpl[:8]), "31-suite-cpl70-b": (7, 2, cpl[8:16]), "31-suite-cpl70-c": (7, 2, cpl[16:]),
@@ -29,14 +30,18 @@ TASKS = {
     "32-suite-ext-a": (3, 2, ext[:8]), "32-suite-ext-b": (3, 2, ext[8:16]), "32-suite-ext-c": (3, 2, ext[16:24]),
     "32-suite-mjo": (3, 2, ext[24:] + g("suite-mjofree-*")),
     "32-suite-sst-a": (0.5, 2, sst[::2]), "32-suite-sst-b": (0.5, 2, sst[1::2]),
+    "31-suite-histctl": (11, 2, g("suite-histctl-*")), "32-suite-sst0": (0.5, 2, sst0),
     "32-suite-pisst": (1, 2, g("suite-pisst-*", "suite-erf-*")),
     "32-suite-s2s": (0.5, 2, g("suite-s2s-*")),
 }
 allc = [c for *_, cs in TASKS.values() for c in cs]
-assert sorted(allc) == g("suite-*") and len(set(allc)) == 207, len(allc)
+assert sorted(allc) == g("suite-*") and len(set(allc)) == 225, len(allc)
 guard = open(f"{EXP}/pool/tasks-retired/50-diag-le-rc3.sh.ran-as-shared-done").read()
 guard = guard[guard.index("MIN_LEFT_H=11"):guard.index("\nE=/pscratch") + 1]
 for t, (h, n, cs) in TASKS.items():
+    if any(os.path.exists(f"{d}/{t}.sh") for d in (OUT, f"{EXP}/pool/tasks")):
+        print("exists, kept:", t)
+        continue
     pr, nm = t.split("-", 1)
     subprocess.run([sys.executable, "-I", f"{EXP}/eval/make_task.py", pr, nm, *cs, "--nodes", str(n), "--out-dir", OUT], check=True)
     p = f"{OUT}/{t}.sh"

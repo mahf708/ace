@@ -13,10 +13,13 @@ the start of the control of the same k, so every CO2 run is its control with onl
 COUPLED, historical 0101 start 1950-01-06 (in the CO2 training range), paper monthly output:
   held     suite-co2held1950-<SYS>-m1..6, 114 yr, CO2 constant at 1950's 312.82 ppm, seeds 2501..2506 = le-<SYS>-m1..6,
            so le - held = the CO2-driven part of the historical + SSP2-4.5 run
+  histctl  suite-histctl-<SYS>-m1..6: le-<SYS>-m1..6 again (same config and seeds), because the le raw output was deleted
+           after the collect step; gives held and step473 a control with full monthly maps
   step473  suite-co2step473-<SYS>-m1..6, 50 yr, CO2 constant at 473 ppm, same seeds; minus held = in-range step
 ATMOSPHERE ONLY:
   sst      suite-amip-{m4,m2,m1,p1,p3,p6}-a<tok>-s1..4: the co2-p4k design (0101 SST + dT, ice held, 5 yr from 1990,
-           seeds 951..954); p0/p2/p4 exist as co2-p4k-*. Monthly files off (annual diagnostics as co2-p4k)
+           seeds 951..954), monthly maps on
+  sst0     the same for p0, p2, p4: the co2-p4k-* runs again (same seeds), because those wrote no monthly maps
   amipco2  suite-amip-{x2,x4,p4x4}-a<tok>-s1..4: same, CO2 x2 / x4 at p0, and x4 at +4 K (additivity)
   pisst    suite-pisst-{m4,p1,p2,p4,p4x4}-a<tok>-s1,2: piControl SST + dT, ice held, 10 yr, seeds 1001/1002 (control =
            co2-erf-*-x1)
@@ -54,12 +57,13 @@ UNITS = "days since 0001-01-01 00:00:00"
 C0 = 284.317e-6
 PI_START = {11: "0500", 12: "0510", 13: "0520", 14: "0530"}
 K70 = {"ctl": None, "x0p5": 0.5, "x1p65": 1.65, "x2": 2.0, "x4": 4.0, "pct1": "pct1"}
+SST0_ARMS = {"p0": 0.0, "p2": 2.0, "p4": 4.0}  # the co2-p4k runs again, now with monthly maps (those had none)
 SST_ARMS = {"m4": -4.0, "m2": -2.0, "m1": -1.0, "p1": 1.0, "p3": 3.0, "p6": 6.0}
 EXT = {"0101": 9, "0201": 8, "0301": 8}
 EXT_ORDER = [("0101", range(1, 7)), ("0201", range(1, 6)), ("0301", range(1, 6)),
              ("0101", range(7, 10)), ("0201", range(6, 9)), ("0301", range(6, 9))]
 DAILY = ["surface_precipitation_rate", "FLUT", "PS"] + [f"{v}_{k}" for v in ("U", "V", "STW") for k in range(8)]
-GROUPS = ("cpl70", "cpl140", "held", "step473", "sst", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "extremes",
+GROUPS = ("cpl70", "cpl140", "held", "histctl", "step473", "sst", "sst0", "amipco2", "pisst", "erfx", "fx1pct", "amiplong", "extremes",
           "s2s", "mjofree")
 
 
@@ -192,15 +196,17 @@ def build(a):
                     c = coupled_pi(system, t0, 0.2 if sm else 140, 600 + k, K70[tag], f"{FORC}/pm-rep3-pct1-from{y}", 3)
                     put(f"suite-{tag}140-{sysn}-m{k}", c, f"coupled piControl start {y}, 140 yr (forcing repeated),"
                                                           f" CO2 {K70[tag] or 'x1'}, seed {600 + k}")
-        elif g in ("held", "step473"):
-            ppm, years, nm = (312.82, 114, "co2held1950") if g == "held" else (473.0, 50, "co2step473")
+        elif g in ("held", "step473", "histctl"):
+            ppm, years, nm = {"held": (312.82, 114, "co2held1950"), "step473": (473.0, 50, "co2step473"),
+                              "histctl": (None, 114, "histctl")}[g]
             for k in first(range(1, 7)):
                 c = make_ens.coupled_config(system, "0101", "1950-01-06T00:00:00", 0.2 if sm else years, 2500 + k)
-                set_co2(c["loader"]["dataset"], "atmosphere", {"const": ppm * 1e-6})
+                if ppm:
+                    set_co2(c["loader"]["dataset"], "atmosphere", {"const": ppm * 1e-6})
                 PO.add_paper_outputs(c, k, "ens", outputs="paper")
-                put(f"suite-{nm}-{sysn}-m{k}", c, f"coupled 0101 1950 start, {years} yr, CO2 constant {ppm} ppm, seed {2500 + k}")
-        elif g in ("sst", "amipco2"):
-            arms = ({p: (d, None) for p, d in SST_ARMS.items()} if g == "sst" else
+                put(f"suite-{nm}-{sysn}-m{k}", c, f"coupled 0101 1950 start, {years} yr, CO2 {f'constant {ppm} ppm' if ppm else 'as 0101'}, seed {2500 + k}")
+        elif g in ("sst", "sst0", "amipco2"):
+            arms = ({p: (d, None) for p, d in (SST_ARMS if g == "sst" else SST0_ARMS).items()} if g != "amipco2" else
                     {"x2": (0.0, 2.0), "x4": (0.0, 4.0), "p4x4": (4.0, 4.0)})
             for p, (dk, k) in arms.items():
                 for s in first(M.P4K_SEEDS):
