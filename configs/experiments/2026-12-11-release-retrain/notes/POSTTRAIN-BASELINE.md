@@ -56,8 +56,13 @@ Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRA
 | E3SM ERF x1.25 / x1.5 | 1.84 / 3.15 | piClim-histGHG: ALL greenhouse gases at the year CO2 was 355 / 426 ppm (fit 1975-2024, 1 member) | NOT CO2-only. Fair only because the emulator's CO2 input stands in for all greenhouse gases |
 | E3SM 4xCO2 | ~6.3 | 2 x the Gregory F2x (3.15) of a coupled abrupt run; CO2-only | NOT a fixed-SST ERF: an approximate comparison. ClimateBench range 6.5-9.0 |
 | fast land per ERF | 0.144 (x1.25), 0.138 (x1.5) | same piClim-histGHG run | all-GHG, as above |
+| **ALL-FORCING fast land trend** 1990-2024 | +0.101 ± 0.015 K/dec | v3 piClim-histall minus control, 3 members (0.096/0.102/0.105) | PRIMARY target for the CO2-driven land trend (AIMIP hist - held, W35): CO2 is the emulator's only anthropogenic input. histGHG is +0.060 |
+| ALL-FORCING net TOA trend 1990-2024 | +0.470 W m-2/dec | same runs | histGHG +0.354; rc3's atmosphere +0.41 to +0.44 (pichist runs) |
+| ALL-FORCING land per TOA, trends 1990-2024 | 0.21 K per W m-2 | ratio of the two rows above | histGHG 0.17. Trend ratio: do not compare with the x1.25 ladder's land/ERF |
+| +4K damping by part | net 1.85, OLR 2.46, SW -0.61 | net TOA per K of SST, same F2010 pair as the 1.93 | the net can match by cancellation (rc4 1.90 / 2.25 / -0.35) |
 | L6 and the step tests, days 1-14 | none | design threshold only | no E3SM run exists for them: "smaller" is our expectation, not a measured target |
 
+- Added 12-18 (user agreed): the ALL-FORCING rows. Source eval/diag/out/manuscript/fig05_fast_ts_v3.md and fig05_pichist.md. Windows shorter than ~30 yr are seed noise.
 - Do not fit one ERF ladder through both x1.25/x1.5 and x4: the references are different quantities.
 - Training CO2 range is 311-473 ppm. x1.25 (355) and x1.5 (426) are inside; x0.5 (142), x2 (569) and x4 (1137) are extrapolation.
 
@@ -84,12 +89,16 @@ Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRA
 
 ## 6. Protocol for a fix
 
-Status 12-18 09:32: the user confirmed tuning the damping on the ±1K test and judging it on +4K (item 2). How the CO2 responses will be tuned is not settled yet;
-the CO2 part of item 2 and the other items are still proposals.
+Status 12-18: the user agreed to (a) tune damping on ±1K and judge on +4K, (b) all-forcing CO2 targets, (c) a guard on the total land trend, (d) judging damping by part.
+Still proposals: which CO2 tests to tune on, and the remaining items.
 
 1. Record: parent checkpoint and sha256, method, what was changed, data and CO2 range used, the code commit, and which numbers below were used for tuning.
 2. Tune on some tests and judge on others.
    - Damping (AGREED): tune on ±1K, judge on +4K. Use several ±1K seeds per checkpoint (950-954), not one.
+   - Damping by part (AGREED): report +4K net, OLR and SW. A better net with a worse OLR or SW counts as cancellation, not as a fix.
+   - CO2 targets (AGREED): the all-forcing rows of section 3, with the GHG-only rows kept for reference.
+   - Total land trend (AGREED guard): AIMIP hist 1990-2029 land trend must not move further from E3SM's 0.412 K/dec than the parent's (rc4 0.384).
+     Report its SST part (CO2 held) and CO2 part too: a fix should move warming from the CO2 part to the SST part, not delete it.
    - CO2 (proposal): tune on L6 and the x1.2 steps, judge on the ERF ladder and the AIMIP held share.
    - The judging tests' baseline values are already known, so the split is fair only if the fix is not adjusted after its judging results are seen.
      Log every look at them in section 7.
@@ -106,3 +115,4 @@ the CO2 part of item 2 and the other items are still proposals.
 - 12-18 09:32 user agreed: tune damping on ±1K, judge on +4K. Queued 4 more ±1K seeds (951-954) for arc3, axS1e4, axS2e4, a2m3e6, a2m5e6 (80-x-probe-seeds, 60 runs of 2 yr; tags <atm>n<seed>).
 - 12-18 09:48 codex review (notes/review/2026-12-18-rc4-posttrain), numbers checked: marine T2m per K of SST is also weak (rc4 0.73, rc3 0.77, E3SM 1.01), as is precipitation (2.54, 2.49, 3.69 %/K), so rc4's global damping match can hide compensating errors. From 355 to 426 ppm rc4's ERF increment matches (1.32 vs 1.31) while its land warming is 3x too large (0.51 vs 0.17 K).
 - 12-18 10:00 agy and Fable reviews in, checked (notes/review/2026-12-18-rc4-posttrain/SYNTHESIS.md). ±1 K vs +4 K correlate at r 0.20 across viable atmospheres with one ±1 K seed each; the agreed split stands until seeds 951-954 are scored (moved up as 37-x-probe-seeds), then revisit with the user. rc4's +4 K net match combines too little OLR (2.25 vs 2.46) with too weak SW (-0.35 vs -0.61). The CO2 targets in section 3 are GHG-only; an all-forcing column is proposed, not adopted.
+- 12-18 10:05 user agreed to the all-forcing targets, the total-land-trend guard and damping by part (sections 3, 6), and to the Niño3.4 heat-flux comparison (eval/nino_flux.py, pool task 33-nino-flux): emulator vs E3SM 0101 under the same SST in the existing AIMIP runs.
