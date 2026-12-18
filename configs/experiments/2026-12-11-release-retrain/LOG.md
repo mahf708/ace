@@ -829,3 +829,4 @@
 - 12-18 11:15 check-in: held-out S2D 92/134 (p7-p9 done). Pools 63426428/63426429 (8n, 4 h) and two new interactive 4n pools started ~11:05. 35-s2d-rc4-oos-p2 and 81-x-s2d-axN1e2-p3 were cut off when 63426479 hit its time limit; markers retired, both requeued. 37-x-probe-seeds, 80-x-erf, 80-x-co2-parents, 80-x-p4k-parents running.
 - 12-18 12:20 check-in: held-out S2D 127/134 (last 7 running since 11:50). ±1 K with 5 seeds cannot separate rc3 and rc4 (1.99, 2.01) although +4 K does (1.56, 1.95); rc4's +4 K damping equals its parent's. 80-x-p4k-parents done; notes/POSTTRAIN-BASELINE.md section 7.
 - 12-18 12:30 user approved the +2 K check on rc3 and rc4 (33-p2k-check, 8 runs); pass criterion written first (notes/POSTTRAIN-BASELINE.md section 7).
+- 12-18 13:22 +2 K check failed its pre-set criterion narrowly (gap 0.188 vs 0.20). rc3 damping falls with warming 1.99/1.81/1.56, rc4 stays 2.01/2.00/1.95. Held-out S2D 134/134, scoring since 13:13.

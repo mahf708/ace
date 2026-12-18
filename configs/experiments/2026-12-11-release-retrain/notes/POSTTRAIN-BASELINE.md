@@ -142,3 +142,13 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
 - 12-18 12:30 user approved a **+2 K check** as a possible replacement for ±1 K tuning: co2-p4k-{arc3,axS1e4}-p2-s1..4 (33-p2k-check, 8 runs of 5 yr; same start, seeds 951-954, years 2-5 and formula as +4 K, divided by 2;
   control = the existing p0 runs). Written before any result: +2 K is usable if rc4 minus rc3 is at least 0.20 (half of the 0.39 at +4 K) AND its 95% interval over seeds excludes 0.
   If not, it is as blind as ±1 K to an rc3-type error and another tuning test is needed. Passing on two atmospheres is necessary, not sufficient. There is no E3SM +2 K run, so +2 K would have no direct E3SM target.
+- 12-18 13:22 **+2 K check: FAIL, narrowly** (tools/p2k_check.py, eval/results/p2k-check.json). rc4 minus rc3 +0.188 (95% CI +0.124 to +0.252): the CI excludes 0, but the gap is below the 0.20 set beforehand. The criterion is not changed after the fact.
+
+  | damping per K | ±1 K (5 seeds) | +2 K (4 seeds) | +4 K (4 seeds) | between +2 and +4 K |
+  |---|---|---|---|---|
+  | rc3 | 1.99 | 1.81 | 1.56 | 1.32 |
+  | rc4 | 2.01 | 2.00 | 1.95 | 1.90 |
+
+  Last column = (4 x D4 - 2 x D2) / 2. rc3's damping falls as the warming grows; rc4's hardly does. So rc3's error appears mainly at large warming, and small-warming tests mostly miss it.
+  +2 K is not blind like ±1 K, but it shows only half the gap and has no E3SM reference. The ±1 K runs use year 2 and the others years 2-5, so compare the first column loosely.
+  Proposal (user to decide): tune at +4 K on other start years and seeds than the judging runs, and judge on the existing +4 K set plus the OLR/SW split and the present-day guards.
