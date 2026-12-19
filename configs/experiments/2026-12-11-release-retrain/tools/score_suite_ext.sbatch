@@ -14,7 +14,8 @@ else
   set -o pipefail
   runs=$(for d in eval/runs/suite-ext1980-rc3-*; do [ -e "$d/DONE" ] && basename "$d" | sed 's/^suite-/run:/'; done)
   [ -n "$runs" ] || { echo "no finished runs"; exit 1; }
-  for r in $runs; do for s in reduce reduce25; do echo "$s.py $r"; done; [ -e "eval/runs/suite-${r#run:}/atmosphere/tc6h.nc" ] && echo "tc_ens.py $r"; done \
+  for r in $runs; do for s in reduce reduce25; do echo "$s.py $r"; done; if [ -e "eval/runs/suite-${r#run:}/atmosphere/tc6h.nc" ]; then echo "tc_ens.py $r"; fi; done \
     | xargs -P 10 -L 1 sh -c "$PY eval/ext/\$0 \$1 || { echo FAILED \$0 \$1; exit 1; }" || exit 1
-  $PY eval/ext/score.py && $PY eval/ext/score25.py
+  $PY eval/ext/score.py & a=$!; $PY eval/ext/score25.py & b=$!
+  wait $a; ra=$?; wait $b && [ $ra = 0 ]
 fi

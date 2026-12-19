@@ -129,3 +129,8 @@ Estimated total about 710 GPU-h (180 node-h).
   E3SM is 3.15 per doubling. rc3 follows ppm, not the logarithm, over the whole range.
   4xCO2 on the +4 K sea: 13.19 against 13.98 W m-2; interaction -0.78 +- 0.01, 6% of the forcing, so warming and CO2 nearly add.
 - 12-18 18:35 Correction: the SST steps start from member 0101's SST of 1990-94, not the 1980s as first written above.
+- 12-18 19:15 Extremes, 24 runs from 1980 (eval/results/suite-ext.md; mostly December's seeds, so a reproduction and not new evidence).
+  Against the 7 high-frequency E3SM members, 1981-2010: hottest day on land +0.04 K, wettest day -8.6% on land and -10% over the tropical ocean,
+  heat-wave days -17%, year-to-year land temperature s.d. -18 to -19%. 20-yr return value minus mean annual extreme: 0.92 (hottest day), 0.87 (wettest day, land).
+  Cyclones 28.4/yr (16 runs) against 22.7/yr. Mean land rain +0.2%, so too many wet days (+3%) and too little heavy rain.
+  First scoring job 63463111 stopped before scoring: the task-list loop ended on a run without cyclone output and pipefail ended the job. No data affected; fixed.
