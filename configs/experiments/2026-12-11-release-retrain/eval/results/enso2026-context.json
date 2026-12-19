@@ -1,0 +1,452 @@
+{
+ "forecast": {
+  "full May nino34": {
+   "OND 2026": {
+    "mean": 2.73,
+    "p5": 1.51,
+    "p95": 3.63
+   },
+   "DJF 2026-27": {
+    "mean": 3.05,
+    "p5": 1.88,
+    "p95": 3.95
+   }
+  },
+  "full May relative": {
+   "OND 2026": {
+    "mean": 2.16,
+    "p5": 1.14,
+    "p95": 2.94
+   },
+   "DJF 2026-27": {
+    "mean": 2.43,
+    "p5": 1.47,
+    "p95": 3.17
+   }
+  },
+  "early May nino34": {
+   "OND 2026": {
+    "mean": 2.28,
+    "p5": 0.99,
+    "p95": 3.68
+   },
+   "DJF 2026-27": {
+    "mean": 2.52,
+    "p5": 1.1,
+    "p95": 3.84
+   }
+  },
+  "early May relative": {
+   "OND 2026": {
+    "mean": 1.78,
+    "p5": 0.71,
+    "p95": 3.0
+   },
+   "DJF 2026-27": {
+    "mean": 1.98,
+    "p5": 0.82,
+    "p95": 3.05
+   }
+  },
+  "full Nov nino34": {
+   "DJF 2026-27": {
+    "mean": 3.71,
+    "p5": 3.4,
+    "p95": 3.98
+   }
+  },
+  "full Nov relative": {
+   "DJF 2026-27": {
+    "mean": 2.96,
+    "p5": 2.71,
+    "p95": 3.17
+   }
+  }
+ },
+ "past_strong": {
+  "May nino34 OND": {
+   "events": {
+    "1982": {
+     "obs": 1.87,
+     "mean": 1.79,
+     "p5": 1.3,
+     "p95": 2.26
+    },
+    "1997": {
+     "obs": 2.05,
+     "mean": 2.88,
+     "p5": 2.07,
+     "p95": 3.57
+    },
+    "2002": {
+     "obs": 1.17,
+     "mean": 0.26,
+     "p5": -0.39,
+     "p95": 1.14
+    },
+    "2009": {
+     "obs": 1.34,
+     "mean": 1.64,
+     "p5": 1.03,
+     "p95": 2.58
+    },
+    "2015": {
+     "obs": 2.44,
+     "mean": 2.14,
+     "p5": 1.54,
+     "p95": 2.76
+    },
+    "2023": {
+     "obs": 1.83,
+     "mean": 1.74,
+     "p5": 0.52,
+     "p95": 3.15
+    }
+   },
+   "mean_error_top6": -0.04,
+   "rmse_all": 0.71,
+   "error_per_decade": -0.08
+  },
+  "May relative OND": {
+   "events": {
+    "1982": {
+     "obs": 1.83,
+     "mean": 1.57,
+     "p5": 1.14,
+     "p95": 1.99
+    },
+    "1991": {
+     "obs": 1.15,
+     "mean": 0.87,
+     "p5": -0.02,
+     "p95": 1.84
+    },
+    "1997": {
+     "obs": 1.63,
+     "mean": 2.46,
+     "p5": 1.77,
+     "p95": 3.03
+    },
+    "2009": {
+     "obs": 1.08,
+     "mean": 1.39,
+     "p5": 0.89,
+     "p95": 2.18
+    },
+    "2015": {
+     "obs": 1.79,
+     "mean": 1.83,
+     "p5": 1.28,
+     "p95": 2.39
+    },
+    "2023": {
+     "obs": 1.13,
+     "mean": 1.37,
+     "p5": 0.35,
+     "p95": 2.55
+    }
+   },
+   "mean_error_top6": 0.15,
+   "rmse_all": 0.57,
+   "error_per_decade": 0.01
+  },
+  "Nov nino34 DJF": {
+   "events": {
+    "1982": {
+     "obs": 2.05,
+     "mean": 2.19,
+     "p5": 1.96,
+     "p95": 2.54
+    },
+    "1991": {
+     "obs": 1.57,
+     "mean": 1.26,
+     "p5": 0.92,
+     "p95": 1.58
+    },
+    "1997": {
+     "obs": 1.95,
+     "mean": 2.71,
+     "p5": 2.41,
+     "p95": 3.01
+    },
+    "2009": {
+     "obs": 1.47,
+     "mean": 1.26,
+     "p5": 1.1,
+     "p95": 1.44
+    },
+    "2015": {
+     "obs": 2.37,
+     "mean": 2.04,
+     "p5": 1.8,
+     "p95": 2.39
+    },
+    "2023": {
+     "obs": 1.77,
+     "mean": 1.57,
+     "p5": 1.26,
+     "p95": 1.94
+    }
+   },
+   "mean_error_top6": -0.02,
+   "rmse_all": 0.42,
+   "error_per_decade": -0.14
+  },
+  "Nov relative DJF": {
+   "events": {
+    "1982": {
+     "obs": 1.89,
+     "mean": 1.86,
+     "p5": 1.66,
+     "p95": 2.16
+    },
+    "1986": {
+     "obs": 0.98,
+     "mean": 1.07,
+     "p5": 0.71,
+     "p95": 1.38
+    },
+    "1991": {
+     "obs": 1.67,
+     "mean": 1.13,
+     "p5": 0.9,
+     "p95": 1.38
+    },
+    "1997": {
+     "obs": 1.46,
+     "mean": 2.24,
+     "p5": 2.01,
+     "p95": 2.49
+    },
+    "2009": {
+     "obs": 1.14,
+     "mean": 1.01,
+     "p5": 0.88,
+     "p95": 1.14
+    },
+    "2015": {
+     "obs": 1.67,
+     "mean": 1.69,
+     "p5": 1.49,
+     "p95": 2.01
+    }
+   },
+   "mean_error_top6": 0.03,
+   "rmse_all": 0.36,
+   "error_per_decade": -0.03
+  }
+ },
+ "checks": {
+  "May nino34 OND": {
+   "rmse": 0.712,
+   "persist_month_before_start": 1.058,
+   "damped_persistence": 1.028,
+   "persist_first_month": 0.874,
+   "spread_over_error": 0.96,
+   "obs_inside_5_95": "33/46",
+   "bias_2019_2025": -0.09,
+   "corr_first_month_error": 0.42,
+   "forecast_2026": {
+    "mean": 2.73,
+    "p5": 1.51,
+    "p95": 3.63
+   },
+   "forecast_2026_widened": {
+    "mean": 2.73,
+    "p5": 1.46,
+    "p95": 3.66
+   },
+   "share_strong_2026": 0.94,
+   "share_strong_2026_widened": 0.94,
+   "month_before_2026": 0.47,
+   "mean_share_strong": 0.124,
+   "starts_with_share_ge_half": {
+    "1982": [
+     0.7,
+     1.87
+    ],
+    "1997": [
+     1.0,
+     2.05
+    ],
+    "2009": [
+     0.6,
+     1.34
+    ],
+    "2015": [
+     0.9,
+     2.44
+    ],
+    "2023": [
+     0.6,
+     1.83
+    ]
+   },
+   "observed_strong": [
+    1982,
+    1997,
+    2015,
+    2023
+   ],
+   "jun_aug_obs_minus_member_max": [
+    0.17,
+    0.3,
+    0.02
+   ],
+   "obs_may_nov_2026": [
+    0.94,
+    1.55,
+    2.03,
+    2.52,
+    2.84,
+    3.24,
+    3.2
+   ],
+   "mean_may_nov_2026": [
+    0.7,
+    1.04,
+    1.24,
+    1.71,
+    2.27,
+    2.46,
+    2.68
+   ]
+  },
+  "May relative OND": {
+   "rmse": 0.572,
+   "persist_month_before_start": 0.827,
+   "damped_persistence": 0.829,
+   "persist_first_month": 0.69,
+   "spread_over_error": 1.02,
+   "obs_inside_5_95": "35/46",
+   "bias_2019_2025": 0.1,
+   "corr_first_month_error": 0.3,
+   "forecast_2026": {
+    "mean": 2.16,
+    "p5": 1.14,
+    "p95": 2.94
+   },
+   "forecast_2026_widened": {
+    "mean": 2.16,
+    "p5": 1.16,
+    "p95": 2.93
+   },
+   "share_strong_2026": 0.9,
+   "share_strong_2026_widened": 0.9,
+   "month_before_2026": 0.05,
+   "mean_share_strong": 0.096,
+   "starts_with_share_ge_half": {
+    "1982": [
+     0.6,
+     1.83
+    ],
+    "1997": [
+     1.0,
+     1.63
+    ],
+    "2015": [
+     0.9,
+     1.79
+    ]
+   },
+   "observed_strong": [
+    1982,
+    1997,
+    2015
+   ],
+   "jun_aug_obs_minus_member_max": [
+    -0.09,
+    0.05,
+    -0.31
+   ],
+   "obs_may_nov_2026": [
+    0.45,
+    0.96,
+    1.34,
+    1.73,
+    1.96,
+    2.23,
+    2.03
+   ],
+   "mean_may_nov_2026": [
+    0.49,
+    0.75,
+    0.91,
+    1.35,
+    1.82,
+    1.94,
+    2.11
+   ]
+  },
+  "Nov nino34 DJF": {
+   "rmse": 0.417,
+   "persist_month_before_start": 0.346,
+   "damped_persistence": 0.359,
+   "persist_first_month": 0.311,
+   "spread_over_error": 0.53,
+   "obs_inside_5_95": "26/46",
+   "bias_2019_2025": -0.46,
+   "corr_first_month_error": 0.73,
+   "forecast_2026": {
+    "mean": 3.71,
+    "p5": 3.4,
+    "p95": 3.98
+   },
+   "forecast_2026_widened": {
+    "mean": 3.71,
+    "p5": 3.14,
+    "p95": 4.22
+   },
+   "share_strong_2026": 1.0,
+   "share_strong_2026_widened": 1.0,
+   "month_before_2026": 3.24
+  },
+  "Nov relative DJF": {
+   "rmse": 0.356,
+   "persist_month_before_start": 0.329,
+   "damped_persistence": 0.343,
+   "persist_first_month": 0.296,
+   "spread_over_error": 0.53,
+   "obs_inside_5_95": "25/46",
+   "bias_2019_2025": -0.16,
+   "corr_first_month_error": 0.66,
+   "forecast_2026": {
+    "mean": 2.96,
+    "p5": 2.71,
+    "p95": 3.17
+   },
+   "forecast_2026_widened": {
+    "mean": 2.96,
+    "p5": 2.49,
+    "p95": 3.36
+   },
+   "share_strong_2026": 1.0,
+   "share_strong_2026_widened": 1.0,
+   "month_before_2026": 2.23
+  }
+ },
+ "gmt_next_year": {
+  "forecast_2027": 0.5,
+  "corr": 0.88,
+  "corr_detrended": 0.33,
+  "rmse": 0.15,
+  "error_per_decade": -0.085,
+  "errors_last": {
+   "2015": -0.29,
+   "2016": -0.26,
+   "2017": -0.17,
+   "2018": -0.2,
+   "2019": -0.23,
+   "2020": -0.14
+  },
+  "observed": {
+   "2016": 0.44,
+   "2017": 0.34,
+   "2018": 0.26,
+   "2019": 0.4,
+   "2020": 0.43,
+   "2021": 0.27
+  }
+ }
+}
