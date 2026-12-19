@@ -23,3 +23,7 @@ changed before any run). Surface damping per K of global-mean SST change, years 
 
 6. If `cap4` and `ex4` keep about 1.9 W m-2 K-1 and `tr4` is clearly lower, the loss of damping above +1 K comes from tropical SST warmer than any in training.
    If `cap4` is as low as `p4` (1.56), it does not.
+
+Scorer eval/inrange.py, written before any run finished; on suite-amip-p4 minus p0 it gives the published damping (1.562) and net TOA (1.510) of results/suite-sst.json.
+Reference for rule 1, E3SM 0101, 2031-39 minus 1951-59: land T2m +2.20 +/- 0.06 K, sea (50S-50N) +1.17 +/- 0.03 K, net TOA +1.07 +/- 0.29 W m-2.
+Mean open-sea SST change of the patterns: `tr4` 2.21 K, `ex4` 1.79 K (sum 4.00), `cap4` 3.63 K.
