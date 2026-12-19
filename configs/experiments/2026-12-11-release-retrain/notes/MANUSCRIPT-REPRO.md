@@ -121,3 +121,11 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
 - rc3 hindcasts (leads 4-9, rc3 minus E3SM): May -0.089 [-0.247, -0.010], Nov +0.065 [+0.010, +0.150]: both intervals exclude zero.
 - Still no-ramp in the text, labelled so: Nino3.4 RMSE, 12-month-mean second-year skill, subpolar Atlantic, direct drift comparison, ENSO
   process diagnostics. Still to do: ECS/TCR/Cess section, Figure 5 on 1979-2014.
+- 19:40: the remaining Nino3.4 hindcast numbers now exist for rc3 (eval/diag/manuscript/s2d_extra_scores.py; the no-ramp set and E3SM
+  reproduce all six published values). RMSE leads 4-9, cross-validated, May 0.937 K (no-ramp 0.909, E3SM 0.789, XRO 0.689), Nov 0.496 (0.500,
+  0.635). Second-year ACC of 12-month means, May / Nov: rc3 0.24 / 0.59, no-ramp 0.36 / 0.64, E3SM 0.49 / 0.61. Drift May lead 6: rc3 +1.10,
+  E3SM -2.45 K (scorecard_shock.tsv, 38 starts). Still no-ramp: subpolar Atlantic, rank histograms, ENSO process diagnostics.
+- Restart test PASS (tools/split_check.py): segments a and b of splittest-ctl equal the unsplit pi-rc3-m5 exactly in five fields, so the ECS/TCR
+  runs may be split. First halves released to suite-hold 19:28.
+- Context for ECS: CMIP6 mean (s.d.) ECS 3.78 (1.06) K, 2xCO2 ERF 3.52 (0.39) W m-2, net feedback -1.02 (0.35) W m-2 K-1
+  (github.com/mzelinka/cmip56_forcing_feedback_ecs v2.2, CMIP6_ECS_ERF_fbks.txt; updates Zelinka et al. 2020).
