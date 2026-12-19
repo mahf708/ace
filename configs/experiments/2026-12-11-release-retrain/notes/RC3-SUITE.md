@@ -122,9 +122,10 @@ Estimated total about 710 GPU-h (180 node-h).
   Raw daily output of suite-s2s-rc3-* deleted after this; kept: weekly member precipitation (eval/ref/s2s/rc3_pr_weekly.nc), RMM, BAM and AR indices.
 - 12-18 18:25 SST steps and CO2 on the preindustrial SST (eval/suite_pi.py, eval/results/suite-pi.md; 2 seeds, ice held; the five stored forcing rungs are
   reproduced first). Damping per K (years 2-5): 2.05 (-4 K), 1.84 (+1), 1.87 (+2), 1.67 (+4). Between steps (years 2-10): 1.89 +- 0.02 (0 to +1), 1.93 +- 0.05
-  (+1 to +2), 1.47 +- 0.01 (+2 to +4). On the 1980s SST the same slopes are 1.90 +- 0.08, 1.71 +- 0.06 and 1.32 +- 0.02 (years 2-5). So the weakening appears again
+  (+1 to +2), 1.47 +- 0.01 (+2 to +4). On the 1990-94 SST the same slopes are 1.90 +- 0.08, 1.71 +- 0.06 and 1.32 +- 0.02 (years 2-5). So the weakening appears again
   from a colder start, and is smaller there for the same added warming: what one expects if it depends on how warm the ocean is in absolute terms. The base states
   also differ in pattern and ice, so this is support, not proof.
   Forcing at fixed SST: x1.65 (469 ppm) 3.58, x3 (853 ppm) 9.96 W m-2. Per 100 ppm it stays 1.64-1.94 from 142 to 1137 ppm; per doubling it rises from 2.5 to 7.0.
   E3SM is 3.15 per doubling. rc3 follows ppm, not the logarithm, over the whole range.
   4xCO2 on the +4 K sea: 13.19 against 13.98 W m-2; interaction -0.78 +- 0.01, 6% of the forcing, so warming and CO2 nearly add.
+- 12-18 18:35 Correction: the SST steps start from member 0101's SST of 1990-94, not the 1980s as first written above.
