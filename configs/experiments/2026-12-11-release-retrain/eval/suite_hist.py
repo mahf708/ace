@@ -94,7 +94,44 @@ def self_test():
     print(f"self-test ok: no lag gives 0; a 20-yr lag gives {v:+.3f} at mid-ramp and a peak {lag([b]):.1f} yr late")
 
 
+def nino34(dirs):
+    """Monthly Nino3.4 SST, 5-month centred mean, from the monthly maps of a run or of its consecutive pieces (a month cut
+    between two pieces is joined by its sample counts)."""
+    import netCDF4
+    s, c = {}, {}
+    for d in dirs:
+        with netCDF4.Dataset(f"{d}/ocean/monthly_mean_predictions.nc") as f:
+            la, lo = np.asarray(f["lat"][:]), np.asarray(f["lon"][:])
+            i, j = np.flatnonzero(np.abs(la) <= 5), np.flatnonzero((lo >= 190) & (lo <= 240))
+            x = np.ma.filled(f["sst"][0, :, i[0]:i[-1] + 1, j[0]:j[-1] + 1].astype(float), np.nan)
+            w = np.cos(np.deg2rad(la[i]))[None, :, None] * np.isfinite(x)
+            m = np.nansum(x * w, (1, 2)) / w.sum((1, 2))
+            for t, n, v in zip(netCDF4.num2date(f["valid_time"][0], f["valid_time"].units, f["valid_time"].calendar), np.asarray(f["counts"][0]), m):
+                k = 12 * t.year + t.month - 1
+                if n > 0:
+                    s[k], c[k] = s.get(k, 0) + n * v, c.get(k, 0) + n
+    k = np.array(sorted(s))
+    assert (np.diff(k) == 1).all(), dirs
+    x = np.array([s[q] / c[q] for q in k])
+    y = np.full(len(x), np.nan)
+    y[2:-2] = np.convolve(x, np.ones(5) / 5, "valid")
+    return y[(-k[0]) % 12:]  # from a January
+
+
+def load_pieces(run, M):
+    """A run cut into segment_a, b, c (eval/make_suite_split.py --hist)."""
+    import suite_cpl as C
+    seg = [f"{run}/segment_{q}" for q in "abc"]
+    if not all(M.run_done(q) for q in seg):
+        return None
+    C.HALVES = "abc"
+    x = C.load_split(run)
+    return {**{k: x[k] for k in ("year", *KEYS)}, "nino": float(M._nino_stats(nino34(seg))[0])}
+
+
 def load(run, M):
+    if os.path.isdir(f"{run}/segment_a"):
+        return load_pieces(run, M)
     z = M.reduce_run(run)
     if z is None:
         return None

@@ -38,24 +38,25 @@ def weights(f):
 
 
 def emu(run):
+    """Annual parts of a run; pieces segment_a, segment_b are cut at 1 January and joined."""
     run = f"{R}/{run}"
-    run = f"{run}/segment_a" if os.path.isdir(f"{run}/segment_a") else run
-    atm = f"{run}/atmosphere" if os.path.isdir(f"{run}/atmosphere") else run
+    seg = [f"{run}/segment_{q}" for q in ("ab" if N > 35 else "a")] if os.path.isdir(f"{run}/segment_a") else [run]
     lat, W = weights(LF_EMU)
     out = {}
-    with xr.open_dataset(f"{atm}/monthly_mean_predictions.nc", decode_times=False) as d:
-        assert np.allclose(d["lat"].values, lat, atol=1e-3)
-        c, yr = d["counts"].values[0].astype(float), 1970 + d["valid_time"].values[0] // 365
-        ys = [y for y in np.unique(yr) if c[yr == y].sum() > 1400][:N]
-        for k, v, s in (("t2m", "Tat2m", 1), ("sw", "FSUTOA", -1), ("lw", "FLUT", -1)):
-            z = np.einsum("tij,pij->tp", d[v].isel(sample=0).values.astype(float), W)
-            out[k] = s * np.array([(z[yr == y] * c[yr == y, None]).sum(0) / c[yr == y].sum() for y in ys])
-    if os.path.isdir(f"{run}/ocean"):
-        with xr.open_dataset(f"{run}/ocean/monthly_mean_predictions.nc", decode_times=False) as d:
-            i = np.nan_to_num(d["ocean_sea_ice_fraction"].isel(sample=0).values.astype(float))
-            z = np.einsum("tij,pij->tp", i, W)  # ice as a share of the ocean part of the cell, times ocean area
-            out["ice"] = np.array([(z[yr == y] * c[yr == y, None]).sum(0) / c[yr == y].sum() for y in ys])
-    return out
+    for s in seg:
+        atm = f"{s}/atmosphere" if os.path.isdir(f"{s}/atmosphere") else s
+        with xr.open_dataset(f"{atm}/monthly_mean_predictions.nc", decode_times=False) as d:
+            assert np.allclose(d["lat"].values, lat, atol=1e-3)
+            c, yr = d["counts"].values[0].astype(float), 1970 + d["valid_time"].values[0] // 365
+            ys = [y for y in np.unique(yr) if c[yr == y].sum() > 1400]
+            avg = lambda z: np.array([(z[yr == y] * c[yr == y, None]).sum(0) / c[yr == y].sum() for y in ys])  # noqa: B023,E731
+            for k, v, sg in (("t2m", "Tat2m", 1), ("sw", "FSUTOA", -1), ("lw", "FLUT", -1)):
+                out.setdefault(k, []).append(sg * avg(np.einsum("tij,pij->tp", d[v].isel(sample=0).values.astype(float), W)))
+        if os.path.isdir(f"{s}/ocean"):
+            with xr.open_dataset(f"{s}/ocean/monthly_mean_predictions.nc", decode_times=False) as d:
+                i = np.nan_to_num(d["ocean_sea_ice_fraction"].isel(sample=0).values.astype(float))
+                out.setdefault("ice", []).append(avg(np.einsum("tij,pij->tp", i, W)))
+    return {k: np.concatenate(v)[:N] for k, v in out.items()}
 
 
 def base_map(v):
@@ -128,11 +129,11 @@ def main():
     print(f"{'':28s}  global    " + "  ".join(PARTS))
     for k in ("t2m", "sw", "lw"):
         print(f"{k:5s}{'rc3 fixed SST':23s}", fmt(fix[k]))
-        for a, b in ((0, 1), (1, 2), (2, 5), (5, 10), (10, 20), (20, N)):
+        for a, b in ((0, 1), (1, 2), (2, 5), (5, 10), (10, 20), (20, 35), (N - 20, N)):
             print(f"{k:5s}{f'rc3 years {a+1}-{b}':23s}", fmt(cpl[k][a:b].mean(0)))
             print(f"{k:5s}{f'E3SM years {a+1}-{b}':23s}", fmt(ref[k][a:b].mean(0)))
     print("rc3 sea ice left, % of control, north and south:")
-    for y in (1, 2, 3, 5, 10, 20, N):
+    for y in (1, 2, 3, 5, 10, 20, 35, N):
         print(y, np.round(100 * (1 + cpl["ice"][y - 1] / ice0)[2:], 0))
 
 
