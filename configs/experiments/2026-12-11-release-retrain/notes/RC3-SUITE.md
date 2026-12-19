@@ -109,3 +109,14 @@ Estimated total about 710 GPU-h (180 node-h).
   grows with lead and passes the own weight by leads 4-9, and skill drops there. If skill in sub stays within the bootstrap range of the control, rc3 does not use
   its subsurface memory at those leads. Limits: currents and sea surface height stay the start's own, so the swapped state is out of balance in both arms;
   E3SM has no such forecasts, so this describes rc3 only.
+- 12-18 17:15 Swapped-ocean forecasts queued: 10 tasks 32-suite-swap{1..5}-{sub,top} (tools/swap_tasks.py, 2 nodes, ~1.2 h each). Starting states verified (job 63460085:
+  only the named variables differ; >1 K temperature inversions at 50 m in 3.3% of cells against 0.97% unswapped). Smoke 63460086 passed. Scorer
+  eval/s2d/score_swap.py reproduces the control's published leads 4-9 correlations to 4 digits (0.7291 May, 0.7857 Nov) and recovers the weights of two made-up sets.
+- 12-18 17:30 Sub-seasonal precipitation scored (eval/results/suite-s2s-pr.md; weekly means on 5-degree boxes, correlation over starts, GPCP daily 3.3, 41 starts
+  1998-2018). Tropics 0.69 / 0.41 / 0.26 / 0.21 in weeks 1 / 2 / 3 / 4, land 0.67 / 0.32 / 0.14 / 0.10, both above persistence (0.22 / 0.10 / 0.07 / 0.09 and
+  0.16 / 0.05 / 0.04 / 0.01). Maritime Continent 0.45 [0.36, 0.53] in week 3, persistence -0.08. IMERG gives nearly the same numbers. This is new (December did not
+  score it); there is no E3SM or other forecast system to set beside it, so it says rc3 beats persistence, not that it is good for its class.
+  DATA FAULT FOUND: /global/cfs/cdirs/e3sm/diagnostics/observations/Atm/time-series/GPCPDAY_3.3/precip_199801_202312.nc stores its data north to south under a
+  south-to-north latitude axis (daily correlation with IMERG 0.95 after a flip, 0.08 as labelled; three 40-day samples). Corrected in the scorer, which now refuses
+  to run if IMERG and GPCP disagree. The 0.5-degree GPCPDAY file beside it was not checked.
+  Raw daily output of suite-s2s-rc3-* deleted after this; kept: weekly member precipitation (eval/ref/s2s/rc3_pr_weekly.nc), RMM, BAM and AR indices.
