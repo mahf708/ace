@@ -90,3 +90,11 @@ Estimated total about 710 GPU-h (180 node-h).
   reference. In the coupled piControls E3SM has the same asymmetry: shortwave warm minus cold 11.0 +- 1.6 (E3SM), 13.4 +- 1.4 and 10.6 +- 1.7 (rc3 m5, m6);
   latent -4.1 +- 1.3 against -5.0 and -6.2; Nino3.4 rain 1.58 +- 0.18 against 2.21 and 1.85. Total Nino3.4 damping (one slope): 3.6 +- 0.4 against
   6.5 +- 1.1 and 5.3 +- 1.5, so rc3 may damp Nino3.4 a little too much (2.6 and 1.1 standard errors). Prescribed and coupled numbers are not the same quantity.
+- 12-18 17:00 Sub-seasonal forecasts scored (78 starts; eval/results/suite-s2s.md, suite-s2s-ar.md). MJO (RMM) skill horizon 26 days [23, 30], E3SM S2D
+  26 [24, 32]; day-15 correlation 0.79 [0.74, 0.83] against 0.76; May starts 24 days, Nov starts 30. Storm-track (BAM) horizon 7 days, as E3SM. Weekly
+  atmospheric rivers at five coasts: skill in week 1 only (BSS +0.27 [0.22, 0.32]; E3SM 0.00), none from week 2.
+  THIS IS NOT A NEW RESULT ABOUT rc3: the December W9 analysis ("hcA") used the same checkpoints, starts and seed. It is a reproduction on the new code:
+  RMM correlations agree to 4e-5 at days 1-5 and within 0.043 at any lead. AR area is ~5% lower than in December (5.4/5.7% on day 1) because the transport is
+  now built from daily means instead of 6-hourly fields; quote the December AR numbers. E3SM daily hindcasts are gone, so no paired interval against E3SM here;
+  the December paired one (day-15 correlation, rc3 minus E3SM) is [-0.01, 0.08]. Raw daily output (~330 GB) kept for precipitation scoring.
+  Checks: observed RMM rebuilt to 2e-8, ERA5 AR masks of 1990 re-detected identically, ERA5 landfall frequencies match.
