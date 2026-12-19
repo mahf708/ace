@@ -204,3 +204,13 @@ In-sample = used to train both components (0101, 0201); out-of-sample = withheld
   The "too fast after 2014" result is therefore weaker than with five runs (1.15 [1.09, 1.22]).
 - 1979-2014, rc3 / in-sample / out-of-sample: T2m trend 0.169 / 0.251 / 0.237 K/decade; full-depth heat uptake 0.472 / 0.389 / 0.360 W/m2; September ice trend -0.32 / -0.94 / -0.93.
 - `e3sm_members.py` also gives the map difference to the in-sample mean (SST 0.20 K, out-of-sample 0.22 K).
+
+## 12-18 23:05: performance section, stratospheric-water test, Figure 1
+- "Computational Performance" is now built around inference within E3SM. codex and agy were asked separately and read the author's note the same way. The standalone rates
+  (336 simulated years per day, 0.70 s per simulated day) are given as the baseline and upper limit. The released model has not been timed inside E3SM, and the text says so and
+  keeps a TODO: simulated years per day, node-hours, split among networks, land, coupler and output. Timings of other weights in the emulator-coupling work are not quoted.
+- The sentence on varying CO2 and stratospheric water separately now has its design in SI Text S8 (evidence/runs/deep/w6-co2/REPORT.txt, same atmosphere weights as rc3):
+  CO2 alone gives 91% of the combined land warming and 97% of the global warming. New audit check.
+- Figure 1: one five-day coupling cycle. Audit 610/610.
+- `sensitivity()` in make_overview_figures.py draws the four-panel figure that will replace Figure 8. It reads `suite-cpl.json` (series written by eval/suite_cpl.py) and is not called
+  until the coupled CO2 runs are scored. Its layout was checked with made-up numbers in scratch only.
