@@ -1,7 +1,7 @@
 """Build the pool tasks of the split coupled CO2 runs (eval/make_suite_split.py) and of the 1979-2014 prescribed-SST runs, walltime guard as
 tools/swap_tasks.py. Configs must be committed. Coupled tasks go to eval/pending-tasks/split-hold: halves b may only be queued once the
 halves a they continue are DONE (tools/split_watch.sh).
-    python -I tools/split_tasks.py [--hist | --long | --inrange | --corr]"""
+    python -I tools/split_tasks.py [--hist | --long | --inrange | --corr | --vert]"""
 import glob
 import os
 import subprocess
@@ -43,6 +43,11 @@ if "--corr" in sys.argv:  # eval/make_corr.py: heat correction changed in the co
         build("36", f"corr-pi-{m}", [f"{C}/corr-{t}-{e}-rc3-m{m}.yaml" for e in ("e1000", "off") for t in ("x2", "ctl")], 1, 3.2, 4, f"{EXP}/eval/pending-tasks")
     for e in ("e250", "e1000", "off"):
         build("36", f"corr-hist-{e}", [f"{C}/corr-hist-{e}-rc3-m{m}.yaml" for m in (1, 2, 3, 4)], 1, 3.7, 4, f"{EXP}/eval/pending-tasks")
+    sys.exit()
+if "--vert" in sys.argv:  # eval/make_vert.py: 4 five-year and 4 thirty-day runs per node, about 35 min (notes/VERTICAL.md)
+    for g, (two, f) in enumerate(((("x1", "x4"), "x1"), (("x2", "p4"), "x2"), (("x1p65", "p1"), "x4"), (("p2", "p4x4"), "p4")), 1):
+        build("33", f"vert-{g}", [f"{C}/vert-{e}-arc3-s{s}.yaml" for e in two for s in (1, 2)] + [f"{C}/vertf-{f}-arc3-s{s}.yaml" for s in (1, 2, 3, 4)],
+              1, 1.2, 2, f"{EXP}/eval/pending-tasks")
     sys.exit()
 if "--hist" in sys.argv:  # thirds of 38 years of the runs from 1950, about 3.2 h; queued by tools/hist3_watch.sh
     H = lambda e, *ms: [f"suite-{e}-rc3-m{m}" for m in ms]  # noqa: E731
