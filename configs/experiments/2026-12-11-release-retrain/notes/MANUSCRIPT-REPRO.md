@@ -129,3 +129,51 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
   runs may be split. First halves released to suite-hold 19:28.
 - Context for ECS: CMIP6 mean (s.d.) ECS 3.78 (1.06) K, 2xCO2 ERF 3.52 (0.39) W m-2, net feedback -1.02 (0.35) W m-2 K-1
   (github.com/mzelinka/cmip56_forcing_feedback_ecs v2.2, CMIP6_ECS_ERF_fbks.txt; updates Zelinka et al. 2020).
+
+## piClim-histall annual series and a sea-ice mismatch (2026-12-18)
+- `eval/diag/manuscript/pichist_series.py` (+ `pichist_series_plot.py`) -> `eval/diag/out/manuscript/pichist_series.{csv,json,png}`: annual ERF, land T2m and global T2m for E3SM v3 histall/histGHG (3 runs each, 1850-2024) and rc3's atmosphere with CO2 only, on one preindustrial baseline.
+- The E3SM piClim-histall runs do not share piClim-control's polar surface. In 1850-54 the ocean T2m anomaly is 0.00 K in the tropics but about +5.0 K north of 60N and +1.5 K south of 60S in all three runs; histGHG (3 runs) and histaer_0201 show no such offset. The pattern points to different prescribed sea ice (inferred from T2m, ice fields not checked).
+- Effect: 1850-79 histall minus control is already +0.25 K global, +0.14 K land, +0.14 W m-2. LEVELS (mean ERF, mean land warming) against histall are therefore biased. Trends are much less exposed, since the offset is nearly constant. Land 60S-60N is almost clean (+0.02 K, histall_0101, 1850-54).
+
+## rc3 preindustrial steadiness (2026-12-18)
+- `eval/diag/pi_steady.py` -> `eval/results/pi-steady-rc3.json`; `eval/diag/pi_vs_wu.py` (RMS bias). Six runs (4 x 40 yr, 2 x 70 yr), 1850 forcing, E3SM piControl 0500-0570 as the reference.
+- Public Wu et al. 2026 preindustrial package (allenai/SamudrACE-E3SMv3) downloaded to /pscratch/sd/m/mahf708/wu2026-samudrace-pi/pkg. Loading it needs unrestricted unpickling, approved by the user 12-18; see the last section for the runs.
+
+## 12-18 evening: Figure 5 control, hindcast ranks, Wu et al. preindustrial runs
+
+**Figure 5 control (supersedes the "probably" above).** piClim-histall and the older piClim control start sea ice from the model default
+(`config_initial_condition_type = cice_default`); piClim-control-iceini and histGHG start it from a piControl restart. Checked in the HPSS copies of
+`mpassi_in` and `streams.seaice`. Prescribed ice area is identical. Old minus current control: +0.11 W/m2, +0.13 K land, +0.24 K global, +5.0 K Arctic
+Ocean. Against the old control histall starts at 0.03 W/m2, 0.01 K land, 0.00 K global (1850-79). histall ERF 1995-2014 is then 1.55 W/m2, not 1.66.
+Control copy: `eval/ref/piclim-control-default-ice` (untracked). Series, intervals: `eval/diag/manuscript/pichist_series.py`, then `pichist_stats.py`.
+1979-2014, rc3 CO2-only / histall: ERF trend ratio 0.96 [0.76, 1.24] (1.23 [0.99, 1.57] without 1982-84 and 1991-94), mean ERF 1.65 / 1.22 W/m2,
+mean land warming 0.49 / 0.18 K, land trend ratio 1.35 [1.00, 1.91] (1950-2014: 2.0 [1.6, 2.7]).
+
+**Hindcasts were not rerun.** The rc3 monthly output, with all ocean temperature levels, is still in `eval/s2d/runs/rc3`. Subpolar 300-m skill was already
+in the rc3 scorecard (raw, leads 13-24, 39 starts: May 0.10, Nov 0.12; E3SM 0.75, 0.68; persistence 0.74, 0.75). `eval/s2d/ranks_persistence.py`:
+E3SMv3 members in the two outer ranks of the rc3 ensemble, leads 3-12: May 0.34 [0.31, 0.39], Nov 0.40 [0.36, 0.42]; 0.18 if interchangeable.
+
+**Wu et al. preindustrial runs (approved 12-18).** `eval/make_wu_pi.py` writes `eval/configs/wu-pi/pi-wu-m{1..6}.yaml`: their coupled checkpoint, forcing and
+correctors as shipped, our start years, lengths and seeds. Their grid masks equal the CFS piControl copy, not the pm-trintbilin copy used for rc3, so
+starting states come from CFS. The builder first reproduces their published 0425 state (ocean exact, atmosphere to rounding, TS to 0.13 K at worst). Runs carry
+label year 0425 onwards; true year = label + start - 425. They have no target data, so compare with E3SM on each model's own regridding.
+
+## 12-18 late evening: ENSO process relationships, teleconnections, Figure S1 (section 4.2, Text S6)
+
+Scripts (all read-only on the runs; reductions cached in eval/diag/cache/{pi-enso,hist-enso}; about 5 min on one CPU node):
+- eval/diag/manuscript/w3_common.py: unchanged copy of the 11-30 W3 module (box and Z20 definitions).
+- eval/diag/manuscript/pi_enso_process.py [--reduce] -> eval/results/pi-enso-process-rc3.json. Six pi-rc3 runs against
+  E3SM piControl 0500-0569 in independent 35-year windows.
+- eval/diag/manuscript/hist_enso_process.py [--reduce] -> eval/results/hist-enso-process-rc3.json. roll-rc3-m1..m8 against
+  five E3SM members with ocean output to 2014 (process slopes) and the 25-member LE (teleconnections).
+- eval/s2d/nino34_windows.py -> eval/results/s2d-rc3-nino34-windows.json (Figure S1; reproduces the archived E3SM row exactly).
+
+Results that change earlier statements:
+- Wind to sea-surface height: rc3/E3SM 1.14 [1.08, 1.19] over 1979-2014 (was +17%); 1.09 after removing the regridding
+  effect measured on 0101 (native against emulator grid, 5%); piControl on one grid 1.03 [0.94, 1.15].
+- "Weaker recharge-oscillator damping of SST" (December, no-ramp, different fit) is NOT reproduced: 1.20 [1.00, 1.44].
+- The old precipitation teleconnection error of "1.8 times sampling" used overlapping E3SM 40-year blocks as the sampling
+  error, which is too small. With independent 35-year windows it is 1.57.
+- Land temperature teleconnection is too weak: amplitude 0.90 [0.78, 1.01] DJF, 0.83 [0.66, 0.90] JJA (1979-2014);
+  piControl 0.67 (all months, one 70-year reference). Tropical precipitation is right: 1.02 [0.99, 1.04] DJF, r 0.98.
+- LE member 0201 has no precipitation before 1996 in the W3 cache and is left out for precipitation.
