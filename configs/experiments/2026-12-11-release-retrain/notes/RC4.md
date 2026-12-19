@@ -56,3 +56,10 @@ CO2 only, against E3SM piClim-histall (all forcings), 1979-2014, 95% intervals o
 - Land trend over E3SM's: rc4 1.47 [0.96, 2.22], rc3 1.36 [1.00, 1.91].
 Reading: rc4 has the same too strong fast land warming as rc3. Nothing here speaks for rc4.
 - 12-19 07:53 rc4, long historical runs against rc3 (eval/results/roll-compare.md, 8 pairs, rule written beforehand): no quantity differs in both windows. Only in 2015-2063: less heat uptake (-0.102 ± 0.084 W m-2), lower net TOA (-0.122 ± 0.093), larger share of 2-3-year ENSO power (+0.135 ± 0.107). rc3 stays.
+
+## 25 runs from 1950 (34-diag-le-rc4, scored 12-19 12:12, eval/diag/out/manuscript/ens25/le-axS1e4-orc3/summary.txt)
+rc4 minus rc3, difference of 25-run means with 95% intervals from the spread of the runs; not corrected for the number of quantities.
+- 1979-2014: T2m trend -0.003 ± 0.015 and SST trend -0.003 ± 0.014 K per decade, September ice trend +0.045 ± 0.107 million km2 per decade: no difference. Both warm too slowly (0.165 and 0.169 against 0.257 in the E3SMv3 large ensemble).
+- 2015-2063: T2m trend -0.031 ± 0.013, SST trend -0.029 ± 0.013 K per decade: rc4 warms less (0.349 and 0.249). rc3 is too fast there, so rc4 is closer to the E3SMv3 simulations on the emulator grid (T2m 0.335 in 0101, 0.328 mean of the four out-of-sample).
+- Nino3.4 SD 1950-2014 +0.035 ± 0.066 K. Share of variance at 2-3 years 0.735 (rc3 0.663, E3SMv3 0.516): further from E3SMv3; not tested.
+Reading: better future warming rate, same historical deficit, no better ENSO. ENSO comes first and rc4 failed the held-out hindcast test, so rc3 stays the release. Raw output of the 25 runs is kept for now.
