@@ -1,0 +1,36 @@
+"""Build the pool tasks of the split coupled CO2 runs (eval/make_suite_split.py) and of the 1979-2014 prescribed-SST runs, walltime guard as
+tools/swap_tasks.py. Configs must be committed. Coupled tasks go to eval/pending-tasks/split-hold: halves b may only be queued once the
+halves a they continue are DONE (tools/split_watch.sh).
+    python -I tools/split_tasks.py"""
+import glob
+import os
+import subprocess
+import sys
+
+EXP = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+C = f"{EXP}/eval/configs"
+guard = open(f"{EXP}/pool/tasks-retired/50-diag-le-rc3.sh.ran-as-shared-done").read()
+guard = guard[guard.index("MIN_LEFT_H=11"):guard.index("\nE=/pscratch") + 1]
+
+
+def build(prio, name, cs, nodes, left, hours, out):
+    t = f"{out}/{prio}-{name}.sh"
+    if any(os.path.exists(f"{d}/{prio}-{name}.sh") for d in (out, f"{EXP}/eval/pending-tasks/suite-hold", f"{EXP}/pool/tasks")):
+        return print("exists, kept:", name)
+    assert len(cs) <= 4 * nodes and all(os.path.exists(c) for c in cs), (name, len(cs))
+    subprocess.run([sys.executable, "-I", f"{EXP}/eval/make_task.py", prio, name, *cs, "--nodes", str(nodes), "--out-dir", out], check=True)
+    s = open(t).read()
+    assert s.count("\nset -u\n") == 1
+    s = s.replace("\nset -u\n", "\nset -u\n# walltime guard: fme inference does not resume\n" + guard.replace("MIN_LEFT_H=11", f"MIN_LEFT_H={left}"))
+    open(t, "w").write(s.replace("#!/bin/bash\n", f"#!/bin/bash\n#SUITE_HOURS {hours}\n", 1))
+    subprocess.run(["bash", "-n", t], check=True)
+
+
+# 35 coupled years take 2.8 h (pi-rc3-m5: 70 years in 5.6 h); the first 4 nodes hold everything ECS and TCR need
+core = [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x4", "pct1")] + ["suite-ctl-rc3-m7", "suite-ctl-rc3-m8"]
+core += [f"suite-x2-rc3-m{m}" for m in (5, 6, 7, 8)] + ["suite-x1p65-rc3-m5", "suite-x1p65-rc3-m6"]
+rest = ["suite-x1p65-rc3-m7", "suite-x1p65-rc3-m8"] + [f"suite-x0p5-rc3-m{m}" for m in (5, 6, 7, 8)]
+for tag, runs, n in (("core", core, 4), ("rest", rest, 2)):
+    for s in "ab":
+        build("31", f"suite-split-{tag}-{s}", [f"{C}/{r}-seg{s}.yaml" for r in runs], n, 3.2, 3, f"{EXP}/eval/pending-tasks/split-hold")
+build("31", "suite-cess79", sorted(glob.glob(f"{C}/suite-aimip79-*.yaml")), 3, 2.7, 3, f"{EXP}/eval/pending-tasks/suite-hold")

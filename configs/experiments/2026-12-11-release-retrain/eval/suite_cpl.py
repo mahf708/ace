@@ -113,7 +113,31 @@ def e3sm(n=150, sub=detr):
 
 
 # ------------------------------------------------------------------------------------------- emulator
+def load_split(run):
+    """segment_a (evaluator) + segment_b (forcing-only inference, no target): annual means joined; the cut is on 1 January."""
+    import xarray as xr
+
+    seg = [f"{run}/segment_{s}" for s in "ab"]
+    if not all(M.run_done(s) for s in seg):
+        return None
+    area, x = M._level_areas(seg[0]), {k: [] for k in ("year", "t2m", "ntoa", "sst", "ohc")}
+    for s in seg:
+        with xr.open_dataset(f"{s}/ocean/annual_diagnostics.nc") as o, xr.open_dataset(f"{s}/atmosphere/annual_diagnostics.nc") as a:
+            o, a = (d.sel(source="prediction") if "source" in d.dims else d for d in (o, a))
+            assert (o["year"].values == a["year"].values).all(), s
+            x["year"].append(o["year"].values.astype(int))
+            for k, d, v in (("t2m", a, "Tat2m"), ("ntoa", a, "net_energy_flux_toa_into_atmosphere"), ("sst", o, "sst")):
+                x[k].append(d[v].isel(sample=0).values.astype(float))
+            x["ohc"].append(sum(o[f"temperatureCoarsened_{k}"].isel(sample=0).values.astype(float) * area[k] * M.DZ[k] for k in range(19)) * M.RHO_CP)
+    x = {k: np.concatenate(v) for k, v in x.items()}
+    if not (np.diff(x["year"]) == 1).all():
+        raise SystemExit(f"{run}: years not contiguous across the cut: {x['year']}")
+    return {**x, "nino": float("nan")}
+
+
 def load(run):
+    if os.path.isdir(f"{run}/segment_a"):
+        return load_split(run)
     z = M.reduce_run(run)
     if z is None or not int(z["annual"]):
         return None

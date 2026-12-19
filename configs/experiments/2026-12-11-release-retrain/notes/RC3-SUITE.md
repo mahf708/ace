@@ -140,3 +140,31 @@ Estimated total about 710 GPU-h (180 node-h).
   land trend 1979-2014 1.34-1.37x histall, 1950-2014 2.0x. So the total forcing is about right and the land warms too much for it.
   In erf_histall use the MEANS only: after 1978 its control is a climatology, so its trends are not paired by SST year; take trends from fig05_pichist.
   ECS, TCR and the feedback parameter exist only for the December no-ramp configuration; the rc3 coupled CO2 runs that give them are still queued.
+
+### 12-18 evening: SST steps complete, Cess +4 K, ClimateBench v2, split coupled runs
+
+**SST steps and CO2 at fixed SST** (eval/results/suite-sst.md): all 16 arms have 4 seeds. On 1990-94 SST, net TOA change is
+-6.04 +/- 0.04 W m-2 for +4 K, +6.90 for 2xCO2 and +15.76 for 4xCO2; 4xCO2 on +4 K gives +14.48, an interaction of -1.29 +/- 0.03.
+
+**Cess +4 K** (eval/cess.py, eval/results/cess.md). Feedback is -dN/dT2m(global air), not per K of SST. rc3 1.88 +/- 0.01 on 1990-94 SST,
+2.01 +/- 0.02 on preindustrial SST, E3SMv3 1.65 (development version v3b02, present-day F2010, years 2-11; source in eval/ref/e3sm-cess/README.md).
+rc3 warms land air by 3.50 K against 5.54 K in E3SM. The 1979-2014 runs (31-suite-cess79) have not run yet.
+
+**ClimateBench v2** (arXiv 2610.04558; eval/diag/cb2, outputs eval/diag/out/cb2, job 63464695). Order: tools/cb2_members.sbatch,
+tools/cb2_prep.sbatch, tools/cb2_score.sbatch. Check: observed 1950-2024 trends 0.157-0.163 K per decade, as in the earlier evaluation.
+- Entry tests: control energy drift, water and column energy closure, ENSO patterns and the rain-belt relation behave as in E3SM. Peak
+  atmospheric heat transport (5.2 PW in both) is outside the benchmark's window for rc3 and for E3SM. Fixed-SST 4xCO2 forcing (13.98 W m-2
+  on preindustrial SST; window 6.5-9.0) fails for rc3 only.
+- Against observations after 2014, skill relative to the 25-member E3SMv3 ensemble [90% interval]: temperature +0.07 [-0.89, +0.47],
+  precipitation +0.08 [-0.10, +0.26], net TOA +0.12 [-0.25, +0.40], absorbed sunlight -0.61 [-1.01, -0.28] (the only clear difference).
+- 1979-2014 warming trend: rc3 0.169, E3SM ensemble 0.257, observations 0.156-0.169 K per decade. rc3 is nearer the observations because it
+  warms less than the model it emulates; that is an emulation error, not skill.
+- 1950-1985 north minus south trend: rc3 +0.044, E3SM +0.002, HadCRUT5 -0.092 K per decade. rc3 does not show the aerosol cooling.
+- Against four E3SM members never used in training, skill relative to E3SM itself: global temperature -1.11 [-1.73, -0.56] for 2015-2039
+  (0.16 K too cool) and -0.06 [-0.22, +0.07] for 2040-2063; temperature maps -1.77 and -1.95. Ensemble variance ratio 1979-2014: 0.71.
+- The September Arctic ice score may mix two ice masks (see below) and should not be quoted yet.
+
+**Split coupled runs** (tools/split_tasks.py, split_check.py, split_watch.sh; suite_cpl.load_split): the 70-year ECS/TCR runs are cut at
+1 Jan 0535 and continued from restart files so that they fit short pools. They are released only after 30-splittest.sh passes.
+
+**Open:** ice extent in eval/ref/diag/le_series.npz counts all sea cells, the rc3 caches only the ocean emulator's wet cells.
