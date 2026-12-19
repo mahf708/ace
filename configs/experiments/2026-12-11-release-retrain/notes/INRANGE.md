@@ -49,3 +49,12 @@ Mean open-sea SST change of the patterns: `tr4` 2.21 K, `ex4` 1.79 K (sum 4.00),
    Otherwise it needs the surrounding ocean to warm as well.
 8. `cap4m4` per K against `cap4` (0.59) and against p0 minus m4 (1.96). Below 1.0: the weak damping is how the network answers this pattern also where SST
    is inside the training range. Above 1.6: the weak damping belongs to SST near and above the top of the training range. In between: undecided.
+
+## Results of the follow-up (12-19 03:09, 8 runs)
+
+7. `hot4` gives 12.96 +/- 0.21 W m-2 K-1 on a mean change of 0.37 K, i.e. 4.75 W m-2 against 4.12 for p4 minus cap4 (15% more, within the 20% of the rule):
+   the strong damping belongs to the warm water alone, and the parts add up approximately.
+8. `cap4m4` 0.79 +/- 0.01 against 0.59 for `cap4` and 1.96 for p0 minus m4: below 1.0. The weak damping is how the network answers this pattern also where all SST
+   is inside the training range. Leaving the training range adds only 0.2.
+Conclusion: rc3 has a strong pattern dependence, of the sign known for climate models (warming of the warmest water damps strongly, warming elsewhere weakly). Its size can't be judged without
+E3SM runs with the same patterns. For the repair plan: damping targets on uniform steps alone leave the pattern dependence unconstrained; add at least one patterned pair if E3SM runs become available.
