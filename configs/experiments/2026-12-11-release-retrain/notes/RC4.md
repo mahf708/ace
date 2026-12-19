@@ -55,3 +55,4 @@ CO2 only, against E3SM piClim-histall (all forcings), 1979-2014, 95% intervals o
 - Mean forcing: rc4 1.56 [1.51, 1.59] W m-2, rc3 1.65 [1.61, 1.71], E3SM 1.22 [1.12, 1.28]. Forcing trend: rc4 0.28 [0.21, 0.36] per decade, rc3 0.36 [0.31, 0.40], E3SM 0.37 [0.29, 0.45].
 - Land trend over E3SM's: rc4 1.47 [0.96, 2.22], rc3 1.36 [1.00, 1.91].
 Reading: rc4 has the same too strong fast land warming as rc3. Nothing here speaks for rc4.
+- 12-19 07:53 rc4, long historical runs against rc3 (eval/results/roll-compare.md, 8 pairs, rule written beforehand): no quantity differs in both windows. Only in 2015-2063: less heat uptake (-0.102 ± 0.084 W m-2), lower net TOA (-0.122 ± 0.093), larger share of 2-3-year ENSO power (+0.135 ± 0.107). rc3 stays.
