@@ -32,3 +32,8 @@ rule 4 fails: report it to the user and reconsider the promotion. Report the hel
 **12-18 13:30: FAILED the held-out S2D test against rc3** (May -0.021, Nov -0.062, both significant; notes/EXPERIMENTS.md). The conditional rule 5 exception does not apply. The rc4 name is provisional and the promotion is the user's decision.
 
 **12-18 (user): DROPPED as a release candidate.** rc3 stays the release. The manuscript runs (34-diag-le, 34-diag-roll, 52-diag-po, 52-diag-pi, 52-co2-pichist) are still to be produced, as evidence and not as a promotion step. "rc4" remains only as a label for axS1e4-orc3.
+
+**12-19 00:52: 40-year paper-output runs (52-diag-po-rc4, 16 runs) reduced.** Evidence only. ENSO feedbacks against rc3 (eval/results/enso-feedback-axS1e4-orc3.md, 8 members per start): Niño3.4 SD -0.03 ± 0.04 K (1950 start) and
+-0.06 ± 0.06 K (1990 start); latent-heat and net-heat damping, wind-stress coupling and stress width do not differ. Three of 22 quantities differ by more than twice their standard error (spectral peak 1950, wind noise and 12-month
+autocorrelation 1990); about one is expected by chance, and none holds for both starts. Climate: T2m trend +0.011 ± 0.005 (1950) and -0.020 ± 0.014 K per decade (1990), mean SST +0.055 ± 0.009 and +0.025 ± 0.014 K.
+Nothing here speaks for rc4 over rc3. Raw monthly output kept (the subsurface ENSO extraction has not been run).
