@@ -1,6 +1,6 @@
 """Queue the pieces of the 114-year and 140-year runs (tools/split_tasks.py --hist, --long). A task moves from eval/pending-tasks/hist3-hold to pool/tasks when the
-pieces it continues are DONE and a running pool of 6 nodes or more has free nodes and at least HOURS left, while no such pool with less
-time has free nodes (it would take the task and hand it back). Stop: touch pool/STOP-HIST3-WATCH
+pieces it continues are DONE and a running pool has free nodes and at least HOURS left, while no pool of 6 nodes or more with less time has
+free nodes (it would take the task and hand it back). Pools with a DRAIN file in pool/state/<job> start nothing and are ignored. Stop: touch pool/STOP-HIST3-WATCH
     python -I tools/hist3_watch.py [--once]"""
 import datetime
 import glob
@@ -26,8 +26,10 @@ def pools():
     for line in q.stdout.splitlines():
         j, n, left = line.split()
         h = f"{POOL}/state/{j}/heartbeat"
-        if int(n) >= 6 and os.path.exists(h):
-            out.append((j, int(re.search(r" free (\d+)", open(h).read())[1]), hours(left)))
+        if os.path.exists(h) and not os.path.exists(f"{POOL}/state/{j}/DRAIN"):
+            f = int(re.search(r" free (\d+)", open(h).read())[1])
+            if int(n) >= 6 or hours(left) >= HOURS:  # small pools count only as room
+                out.append((j, f, hours(left)))
     return out
 
 
