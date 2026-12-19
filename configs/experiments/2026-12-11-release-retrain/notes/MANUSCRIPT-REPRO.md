@@ -184,3 +184,14 @@ Results that change earlier statements:
 - `eval/s2d/emulation_skill.py` -> `eval/results/s2d-rc3-emulation-skill.json`: rc3 hindcasts verified against single E3SM hindcast members, with the
   other E3SM members as the upper limit. Nino3.4 leads 4-9: May 0.73 / 0.84, Nov 0.59 / 0.72; leads 13-24: May 0.19 / 0.65, Nov 0.35 / 0.57.
 - `eval/results/pi-compare.json`: rc3 and E3SM preindustrial drift now quoted in section 4.4 (the no-ramp drift sentence is gone).
+
+## 12-18 night: all E3SM runs instead of 0101 alone
+Six E3SM runs have the emulator's grid and ocean layers: training 0101, 0201 (to 2055) and held-out 0051c, 0151c, 0251c, 0301c. Scripts in `eval/diag/manuscript/`,
+output in `eval/diag/out/manuscript/`. Every script first reproduces the earlier 0101 numbers.
+- `ohc_members.py` -> `ohu_members.json` (Figure 4). 1979-2014, rc3 / six runs: 0-2000 m 0.400 / 0.380 (0.31-0.41), full depth 0.472 / 0.370 (0.31-0.40) W/m2,
+  ratio 1.28 [1.19, 1.39]; held-out only 1.31; 1950-2014 1.36 [1.20, 1.61]; 2015-2063 (five runs) 1.15 [1.10, 1.20], and 1.08 [1.04, 1.13] for 0-2000 m.
+- `e3sm_monthly.py` (6 nodes, 4 min) writes monthly means like fme's target files; then `e3sm_members.py` -> `e3sm_members_1979-2014.json` (maps, budget) and
+  `tools/fig02_members.sbatch` -> `fig02_members_1979-2014.json` (Figure 2). RMSE ratios to the six-run mean climatology 1.01-1.06 (were 0.99-1.08 to 0101);
+  the rc3 mean is above every single E3SM run in 11 of 14 fields. Map RMS difference SST 0.21 K (one E3SM run against the other five: 0.12), precipitation 0.20 (0.10) mm/day.
+- `sst_members.py` -> `five_runs.json`: the four held-out runs and 0101. 2015-2063 T2m trend 0.329 (0.299-0.354), SST 0.233 (0.213-0.247) K/decade.
+  January 1950 is left out of the 0101 check, because the cached run starts on 6 January.
