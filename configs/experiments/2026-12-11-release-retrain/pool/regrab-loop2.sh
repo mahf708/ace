@@ -18,6 +18,6 @@ while [ ! -e pool/STOP-REGRAB ]; do
       bash -c 'printf "%s\t4\t%s\tinteractive salloc -t 04:00:00 (login, pool.sbatch, regrab-loop)\n" "$SLURM_JOB_ID" "$(date -Is)" >> pool/jobs.tsv; exec bash pool/pool.sbatch' \
       > pool/logs/interactive-regrab-$(date +%m%d%H%M%S).out 2>&1 < /dev/null &
   fi
-  read -t 60 < /dev/zero 2>/dev/null || true
+  read -t 60 <> <(:) || true
 done
 echo "$(date -Is) stopped"
