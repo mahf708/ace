@@ -134,3 +134,9 @@ Estimated total about 710 GPU-h (180 node-h).
   heat-wave days -17%, year-to-year land temperature s.d. -18 to -19%. 20-yr return value minus mean annual extreme: 0.92 (hottest day), 0.87 (wettest day, land).
   Cyclones 28.4/yr (16 runs) against 22.7/yr. Mean land rain +0.2%, so too many wet days (+3%) and too little heavy rain.
   First scoring job 63463111 stopped before scoring: the task-list loop ended on a run without cyclone output and pipefail ended the job. No data affected; fixed.
+- 12-18 19:05 Effective forcing against piClim-histall (eval/diag/manuscript/erf_histall.py, fig05_pichist.py; preindustrial SST; rc3 4 runs with CO2 as its
+  only anthropogenic input, E3SM 3 members). Mean relative to preindustrial, 1979-2014: rc3 1.53, histall 1.33 (ratio 1.15), histGHG 2.01 W m-2 (0.76).
+  Trend 1979-2014, paired runs: 0.35-0.36 against 0.37 W m-2 per decade (0.94-0.98). Fast land warming, mean 1979-2014: 0.63 against 0.31 K (2.0x);
+  land trend 1979-2014 1.34-1.37x histall, 1950-2014 2.0x. So the total forcing is about right and the land warms too much for it.
+  In erf_histall use the MEANS only: after 1978 its control is a climatology, so its trends are not paired by SST year; take trends from fig05_pichist.
+  ECS, TCR and the feedback parameter exist only for the December no-ramp configuration; the rc3 coupled CO2 runs that give them are still queued.

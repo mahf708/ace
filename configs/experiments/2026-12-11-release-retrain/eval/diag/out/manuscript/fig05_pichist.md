@@ -4,6 +4,18 @@ ACE years available: 1945f start to 2024, 1940f start to 2024, 1850f start to 19
 
 | window | quantity | ACE 1945f | ACE 1940f | ACE 1850f | E3SM histall | E3SM histGHG |
 |---|---|---|---|---|---|---|
+| 1979-2014 | land trend /dec | +0.117 | +0.118 | - | +0.087 | +0.052 |
+| 1979-2014 | land mean | +0.379 | +0.381 | - | +0.312 | +0.302 |
+| 1979-2014 | glob trend /dec | +0.065 | +0.065 | - | - | - |
+| 1979-2014 | glob mean | +0.224 | +0.217 | - | - | - |
+| 1979-2014 | N trend /dec | +0.349 | +0.364 | - | +0.372 | +0.317 |
+| 1979-2014 | N mean | +1.038 | +1.073 | - | +1.326 | +2.010 |
+| 1950-2014 | land trend /dec | +0.096 | +0.094 | - | +0.047 | +0.049 |
+| 1950-2014 | land mean | +0.240 | +0.244 | - | +0.256 | +0.232 |
+| 1950-2014 | glob trend /dec | +0.055 | +0.055 | - | - | - |
+| 1950-2014 | glob mean | +0.144 | +0.136 | - | - | - |
+| 1950-2014 | N trend /dec | +0.268 | +0.277 | - | +0.273 | +0.322 |
+| 1950-2014 | N mean | +0.661 | +0.694 | - | +0.932 | +1.529 |
 | 1990-2024 | land trend /dec | +0.149 | +0.151 | - | +0.101 | +0.060 |
 | 1990-2024 | land mean | +0.510 | +0.532 | - | +0.386 | +0.357 |
 | 1990-2024 | glob trend /dec | +0.087 | +0.088 | - | - | - |
@@ -31,6 +43,22 @@ ACE years available: 1945f start to 2024, 1940f start to 2024, 1850f start to 19
 
 Ratios ACE/E3SM:
 
+- 1945f 1979-2014 land trend ACE/histall: 1.34
+- 1945f 1979-2014 land mean ACE/histall: 1.22
+- 1945f 1979-2014 N trend ACE/histall: 0.94
+- 1945f 1979-2014 N mean ACE/histall: 0.78
+- 1945f 1979-2014 land trend ACE/histGHG: 2.23
+- 1945f 1979-2014 land mean ACE/histGHG: 1.26
+- 1945f 1979-2014 N trend ACE/histGHG: 1.10
+- 1945f 1979-2014 N mean ACE/histGHG: 0.52
+- 1945f 1950-2014 land trend ACE/histall: 2.04
+- 1945f 1950-2014 land mean ACE/histall: 0.94
+- 1945f 1950-2014 N trend ACE/histall: 0.98
+- 1945f 1950-2014 N mean ACE/histall: 0.71
+- 1945f 1950-2014 land trend ACE/histGHG: 1.94
+- 1945f 1950-2014 land mean ACE/histGHG: 1.03
+- 1945f 1950-2014 N trend ACE/histGHG: 0.83
+- 1945f 1950-2014 N mean ACE/histGHG: 0.43
 - 1945f 1990-2024 land trend ACE/histall: 1.48
 - 1945f 1990-2024 land mean ACE/histall: 1.32
 - 1945f 1990-2024 N trend ACE/histall: 0.88
@@ -63,6 +91,22 @@ Ratios ACE/E3SM:
 - 1945f 2005-2014 land mean ACE/histGHG: 1.44
 - 1945f 2005-2014 N trend ACE/histGHG: 0.33
 - 1945f 2005-2014 N mean ACE/histGHG: 0.62
+- 1940f 1979-2014 land trend ACE/histall: 1.37
+- 1940f 1979-2014 land mean ACE/histall: 1.22
+- 1940f 1979-2014 N trend ACE/histall: 0.98
+- 1940f 1979-2014 N mean ACE/histall: 0.81
+- 1940f 1979-2014 land trend ACE/histGHG: 2.27
+- 1940f 1979-2014 land mean ACE/histGHG: 1.26
+- 1940f 1979-2014 N trend ACE/histGHG: 1.15
+- 1940f 1979-2014 N mean ACE/histGHG: 0.53
+- 1940f 1950-2014 land trend ACE/histall: 1.99
+- 1940f 1950-2014 land mean ACE/histall: 0.96
+- 1940f 1950-2014 N trend ACE/histall: 1.01
+- 1940f 1950-2014 N mean ACE/histall: 0.74
+- 1940f 1950-2014 land trend ACE/histGHG: 1.89
+- 1940f 1950-2014 land mean ACE/histGHG: 1.05
+- 1940f 1950-2014 N trend ACE/histGHG: 0.86
+- 1940f 1950-2014 N mean ACE/histGHG: 0.45
 - 1940f 1990-2024 land trend ACE/histall: 1.50
 - 1940f 1990-2024 land mean ACE/histall: 1.38
 - 1940f 1990-2024 N trend ACE/histall: 0.94
