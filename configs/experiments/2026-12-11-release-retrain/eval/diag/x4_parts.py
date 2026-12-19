@@ -74,6 +74,23 @@ def base_map(v):
         return np.tensordot(c[:840], d[v].isel(sample=0).values[:840].astype(float), 1) / c[:840].sum()
 
 
+def e3_ice(_):
+    """E3SM sea-ice area in year N of abrupt-4xCO2, % of the 70-yr control mean: north, south."""
+    f = [g for g in sorted(glob.glob(f"{X4}/ICEFRAC_*.nc")) if int(os.path.basename(g)[8:12]) <= N <= int(os.path.basename(g)[15:19])]
+    assert len(f) == 1, f
+    with netCDF4.Dataset(f[0]) as d:
+        i = 12 * (N - int(os.path.basename(f[0])[8:12]))
+        x, lat = np.tensordot(DAYS, np.ma.filled(d["ICEFRAC"][i:i + 12], 0).astype(float), 1) / 365, np.asarray(d["lat"][:], float)
+    a = np.cos(np.deg2rad(lat))[:, None] / (np.cos(np.deg2rad(lat)).sum() * 360)
+    new = np.array([(x * a)[lat > 0].sum(), (x * a)[lat < 0].sum()])
+    le, W = weights(LF_EMU)
+    with xr.open_dataset(f"{R}/pi-rc3-m5/ocean/monthly_mean_target.nc", decode_times=False) as d:
+        c = d["counts"].values[0].astype(float)[:840]
+        y = np.tensordot(c, np.nan_to_num(d["ocean_sea_ice_fraction"].isel(sample=0).values[:840].astype(float)), 1) / c.sum()
+    y = y * W[1:].sum(0)
+    return (100 * new / np.array([y[le > 0].sum(), y[le < 0].sum()])).tolist()
+
+
 def e3_raw():
     """First N years of E3SM abrupt-4xCO2, annual maps."""
     out = {}
@@ -111,7 +128,7 @@ def main():
     jobs = [(emu, (f"suite-x4-rc3-m{m}",)) for m in CTL] + [(emu, (c,)) for c in CTL.values()]
     jobs += [(emu, (f"co2-erf-arc3-{k}-s{s}",)) for k in ("x4", "x1") for s in (1, 2)]
     BV = ("Tat2m", "FSUTOA", "FLUT", "SOLIN")
-    jobs += [(base_map, (v,)) for v in BV] + [(e3_raw, ())]
+    jobs += [(base_map, (v,)) for v in BV] + [(e3_raw, ()), (e3_ice, (0,))]
     with ProcessPoolExecutor(len(jobs)) as ex:
         r = [f.result() for f in [ex.submit(f, *a) for f, a in jobs]]
     cpl = {k: np.mean([detr(r[i][k], r[4 + i][k]) for i in range(4)], 0) for k in r[0]}
@@ -122,7 +139,7 @@ def main():
         (ref["t2m"].sum(1) - g["t2m"][:N]).mean(), ((ref["sw"] + ref["lw"]).sum(1) - g["ntoa"][:N]).mean()))
     ice0 = np.mean([r[4 + i]["ice"][:N] for i in range(4)], (0, 1))
     res = {"parts": PARTS, "coupled": {k: v.tolist() for k, v in cpl.items()}, "fixed_sst": {k: v.tolist() for k, v in fix.items()},
-           "e3sm": {k: v.tolist() for k, v in ref.items()}, "ice_control": ice0.tolist()}
+           "e3sm": {k: v.tolist() for k, v in ref.items()}, "ice_control": ice0.tolist(), "ice_e3sm_percent": r[17]}
     with open(f"{EV}/results/x4-parts.json", "w") as fh:
         json.dump(res, fh, indent=1)
     fmt = lambda q: " ".join(f"{z:+7.2f}" for z in [q.sum(), *q])  # noqa: E731
@@ -132,6 +149,7 @@ def main():
         for a, b in ((0, 1), (1, 2), (2, 5), (5, 10), (10, 20), (20, 35), (N - 20, N)):
             print(f"{k:5s}{f'rc3 years {a+1}-{b}':23s}", fmt(cpl[k][a:b].mean(0)))
             print(f"{k:5s}{f'E3SM years {a+1}-{b}':23s}", fmt(ref[k][a:b].mean(0)))
+    print(f"E3SM sea ice left in year {N}, % of control, north and south: {r[17][0]:.0f} {r[17][1]:.0f}")
     print("rc3 sea ice left, % of control, north and south:")
     for y in (1, 2, 3, 5, 10, 20, 35, N):
         print(y, np.round(100 * (1 + cpl["ice"][y - 1] / ice0)[2:], 0))

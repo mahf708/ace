@@ -7,6 +7,7 @@ both components and the conservation state, so a + b is meant to be the unsplit 
 pi-rc3-m5. Output: eval/runs/<run>/segment_a, segment_b (eval/diag/collect.py merges segment_*; eval/suite_cpl.py reads both).
     python -I eval/make_suite_split.py            the 22 runs
     python -I eval/make_suite_split.py --hist     the 30 runs of 114 years from 1950, in thirds a, b, c of 38 years (c continues from b)
+    python -I eval/make_suite_split.py --long     the 20 runs of 140 years, in quarters a, b, c, d of 35 years
     python -I eval/make_suite_split.py --test     1 year + 3 years of ctl (as pi-rc3-m5), x4, pct1, x0p5: splittest-*
 """
 import copy
@@ -16,7 +17,7 @@ import sys
 import yaml
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-TEST, HIST = "--test" in sys.argv, "--hist" in sys.argv
+TEST, HIST, LONG = (f"--{x}" in sys.argv for x in ("test", "hist", "long"))
 RUNS = [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x4", "pct1", "x2")] + ["suite-ctl-rc3-m7", "suite-ctl-rc3-m8"]
 RUNS += [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x1p65", "x0p5")]
 PAIRS = [(r, r) for r in RUNS]
@@ -26,6 +27,9 @@ if HIST:
     PAIRS = [(r, r) for e, n in (("co2held1950", 6), ("histctl", 6), ("co2step473", 6), ("co2rev", 6), ("co2held1950-n0", 3), ("co2held1950-n05", 3))
              for r in [f"suite-{e}-rc3-m{m}" for m in range(1, n + 1)]]
     NS = [38 * 73 - 1, 38 * 73, 38 * 73 + 1]
+if LONG:
+    PAIRS = [(r, r) for e in ("ctl", "x4", "pct1", "x2p2", "lin") for r in [f"suite-{e}140-rc3-m{m}" for m in (11, 12, 13, 14)]]
+    NS = [35 * 73 - 1, 35 * 73, 35 * 73, 35 * 73 + 1]
 if TEST:
     PAIRS = [("pi-rc3-m5", "splittest-ctl")] + [(f"suite-{e}-rc3-m5", f"splittest-{e}") for e in ("x4", "pct1", "x0p5")]
     NS = [72, 3 * 73]
@@ -50,7 +54,7 @@ for src, run in PAIRS:
     ds = c["loader"]["dataset"]
     land = [x for x in ds["ocean"]["merge"] if "landfrac" in x["file_pattern"]]
     assert len(land) == 1, src
-    for prev, seg, n in zip("ab", "bc", NS[1:]):
+    for prev, seg, n in zip("abc", "bcd", NS[1:]):
         b = {"experiment_dir": f"{d}/segment_{seg}", "n_coupled_steps": n}
         b.update({k: copy.deepcopy(c[k]) for k in ("coupled_steps_in_memory", "seed", "checkpoint_path", "logging")})
         b["initial_condition"] = {k: {"path": f"{d}/segment_{prev}/{k}/restart.nc"} for k in ("ocean", "atmosphere")}

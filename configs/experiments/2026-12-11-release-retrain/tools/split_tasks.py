@@ -1,7 +1,7 @@
 """Build the pool tasks of the split coupled CO2 runs (eval/make_suite_split.py) and of the 1979-2014 prescribed-SST runs, walltime guard as
 tools/swap_tasks.py. Configs must be committed. Coupled tasks go to eval/pending-tasks/split-hold: halves b may only be queued once the
 halves a they continue are DONE (tools/split_watch.sh).
-    python -I tools/split_tasks.py [--hist]"""
+    python -I tools/split_tasks.py [--hist | --long]"""
 import glob
 import os
 import subprocess
@@ -26,6 +26,13 @@ def build(prio, name, cs, nodes, left, hours, out):
     subprocess.run(["bash", "-n", t], check=True)
 
 
+if "--long" in sys.argv:  # quarters of 35 years of the 140-year runs, about 2.9 h, one node each; also queued by tools/hist3_watch.py
+    runs = [f"suite-{e}140-rc3-m{m}" for m in (11, 12, 13, 14) for e in ("ctl", "x4", "pct1")]
+    runs += [f"suite-{e}140-rc3-m{m}" for m in (11, 12, 13, 14) for e in ("x2p2", "lin")]
+    for s in "abcd":
+        for g in range(5):
+            build("31", f"suite-long4-{s}{g + 1}", [f"{C}/{r}-seg{s}.yaml" for r in runs[4 * g:4 * g + 4]], 1, 3.2, 4, f"{EXP}/eval/pending-tasks/hist3-hold")
+    sys.exit()
 if "--hist" in sys.argv:  # thirds of 38 years of the runs from 1950, about 3.2 h; queued by tools/hist3_watch.sh
     H = lambda e, *ms: [f"suite-{e}-rc3-m{m}" for m in ms]  # noqa: E731
     G = {1: H("co2held1950", *range(1, 7)) + H("histctl", 1, 2), 2: H("histctl", 3, 4, 5, 6) + H("co2step473", 1, 2, 3, 4),

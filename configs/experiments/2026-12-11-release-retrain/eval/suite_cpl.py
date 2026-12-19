@@ -113,7 +113,14 @@ def e3sm(n=150, sub=detr):
 
 
 # ------------------------------------------------------------------------------------------- emulator
-HALVES = "ab"  # --first-halves: "a"
+HALVES = None  # --first-halves: "a"
+
+
+def pieces(run):
+    """Directories of the pieces a run is cut into, from its configs (eval/make_suite_split.py)."""
+    name = os.path.basename(run)
+    q = HALVES or "".join(h for h in "abcd" if os.path.exists(f"{HERE}/configs/{name}-seg{h}.yaml"))
+    return [f"{run}/segment_{h}" for h in q]
 
 
 def longwave(run):
@@ -121,7 +128,7 @@ def longwave(run):
     import xarray as xr
 
     x = []
-    for s in ([f"{run}/segment_{h}" for h in HALVES] if os.path.isdir(f"{run}/segment_a") else [run]):
+    for s in (pieces(run) if os.path.isdir(f"{run}/segment_a") else [run]):
         with xr.open_dataset(f"{s}/atmosphere/annual_diagnostics.nc") as a:
             a = a.sel(source="prediction") if "source" in a.dims else a
             x.append(-a["FLUT"].isel(sample=0).values.astype(float))
@@ -132,7 +139,7 @@ def load_split(run):
     """segment_a (evaluator) + segment_b (forcing-only inference, no target): annual means joined; the cut is on 1 January."""
     import xarray as xr
 
-    seg = [f"{run}/segment_{s}" for s in HALVES]
+    seg = pieces(run)
     if not all(M.run_done(s) for s in seg):
         return None
     area, x = M._level_areas(seg[0]), {k: [] for k in ("year", "t2m", "ntoa", "sst", "ohc")}

@@ -124,7 +124,6 @@ def load_pieces(run, M):
     seg = [f"{run}/segment_{q}" for q in "abc"]
     if not all(M.run_done(q) for q in seg):
         return None
-    C.HALVES = "abc"
     x = C.load_split(run)
     return {**{k: x[k] for k in ("year", *KEYS)}, "nino": float(M._nino_stats(nino34(seg))[0])}
 
