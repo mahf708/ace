@@ -168,3 +168,17 @@ tools/cb2_prep.sbatch, tools/cb2_score.sbatch. Check: observed 1950-2024 trends 
 1 Jan 0535 and continued from restart files so that they fit short pools. They are released only after 30-splittest.sh passes.
 
 **Open:** ice extent in eval/ref/diag/le_series.npz counts all sea cells, the rc3 caches only the ocean emulator's wet cells.
+
+## Ocean alone with E3SM fluxes (scored 2026-12-18, eval/suite_ocn.py -> eval/results/suite-ocn.{json,md})
+
+17 runs of the rc3 ocean: 0101 and 0201 fluxes 1950-2014, piControl fluxes 70 years; heat-content corrector on (250 m), on with 1000 m, off.
+- Full-depth heat uptake with the corrector, against E3SM with the same fluxes (W m-2 of Earth): 0101 0.58 / 0.40, 0201 0.57 / 0.38 (1979-2014),
+  piControl 0.17 / -0.02. The excess is 0.18-0.19 in all three. It matches the known gap in the E3SM flux (EB7 in ANALYSIS-CATALOG.md: hfds 0.578
+  against dOHC/dt 0.395; heat carried by freshwater is missing from hfds). The corrector imposes the flux it is given.
+- Without the corrector the ocean takes up almost no heat: -0.10 (0101), -0.05 (0201), 0.00 (piControl). The forced heat uptake of rc3 comes from
+  the corrector, not from the network. SST trends fall to 0.105 and 0.048 K/decade, against 0.169 and 0.142 in E3SM.
+- With the corrector, SST trends are 0.194 and 0.173 K/decade, above E3SM. The ocean given E3SM fluxes therefore does not warm too slowly; the weak
+  coupled trend (0.103) needs the coupled fluxes.
+- A 1000 m profile puts more heat at 700-2000 m (0.18 against 0.09 in E3SM) and brings the SST trend to 0.165. Total uptake does not change.
+- Nino3.4 follows the fluxes in every arm (r 0.99, s.d. ratio 0.95-1.01).
+- Caveat: one E3SM trajectory per forcing set, two or three seeds per arm.
