@@ -237,6 +237,7 @@ comparison stays out of the manuscript. Entries `wupub-m1..4` in `eval/results/p
 - Our states alone do not explain it: m5 and m6 share one and only m6 drifts. And 3 of 6 against 0 of 4 is weak evidence (Fisher exact p = 0.2). Nothing is claimed about the cause.
 - From the published states global SST trends are -0.20 to -0.03 K per century over 40 years (all but one interval include zero) and Nino3.4 SD is 0.88-1.16 K, mean 1.0, so the lower amplitude than in rc3 does not need our states.
 - If the comparison is wanted after all, the fair basis is the four runs from the published states, not ours. That is a new choice made after seeing the data and is left to the user.
+- **12-19 09:30: the user decided to leave the comparison out.** Closed.
 
 ## Rule for the transient climate response, written 12-19 06:19 before any output after year 70 was scored
 

@@ -30,6 +30,12 @@ All runs are fme.ace.evaluator (atmosphere alone, SST and sea ice prescribed). O
   4 p4k    co2-p4k-a<tok>-{p0,p4}-s{1..4}   [O/configs/sstprobe5-Scft-B4-e3-p{0,4}-s{1..4}.yaml]: 0101 SST
            +0 / +4 K (sea ice held), 5 yr (7300 steps) from 1990-01-06, seeds 951-954, no monthly files.
 
+  7 p4kt   co2-p4kt-a<tok>-{p0,p4}-s{1..4} (12-19): the TUNING copy of p4k for post-training (notes/POSTTRAIN-BASELINE.md
+           section 6): out-of-sample member 0051 from 2000-01-06, seeds 961-964. p4k itself is for judging only.
+  8 inrt   co2-inrt-a<tok>-{lo,hi}-s{1..4} (12-19): the CO2 TUNING case: fixed CO2 at the 1950-62 and 2005-19 means (inside
+           the training range, no major eruptions) on piControl SST/ice, 10 yr from 0510-01-06, seeds 1003-1006. Reference:
+           piClim-histall, eval/results/posttrain-co2-reference.json.
+
 --smoke: short versions for a 1-node debug test (aimip hist/held s101 1 yr; step = the old 14-day design for
 8 ICs ctl + co2x1.2, plus IC 0 x2/x4/sst; erf x1/x1p25/x4 s1 1 yr; p4k p0/p4 s1 1 yr). Use separate dirs.
 """
@@ -225,11 +231,48 @@ def p4k(tok, cd, rd, smoke):
     return out
 
 
+def p4kt(tok, cd, rd, smoke):
+    out = []
+    for s, seed in {1: 961, 2: 962, 3: 963, 4: 964}.items():
+        for p, dk in P4K.items():
+            c = atm_alone(C.atm_ckpt(tok), 5.0, GATE_START)
+            c["loader"] = C.atm_alone_loader("0051", "2000-01-06T00:00:00", 5.0)
+            c["seed"] = seed
+            _sst_entry(c)["overwrite"]["add_scalar"]["sst"] = 273.15 + dk
+            c["data_writer"] = {"save_prediction_files": False, "save_monthly_files": False, "names": list(ALONE_NAMES)}
+            out.append(C.write_config(f"co2-p4kt-a{tok}-{p}-s{s}", c,
+                                      f"{HEADER} {tok}: +4K TUNING arm {p} (SST {dk:+g} K, sea ice held), member 0051,"
+                                      f" {c['n_forward_steps']} steps from 2000-01-06, seed {seed}", cd, rd))
+    return out
+
+
+def inrt(tok, cd, rd, smoke):
+    import json
+
+    with open(f"{C.EVAL}/results/posttrain-co2-reference.json") as f:
+        ref = json.load(f)
+    ppm = dict(zip(("lo", "hi"), (ref["co2_ppm"][f"{a}-{b}"] for a, b in ref["windows"])))
+    out = []
+    for s, seed in {1: 1003, 2: 1004, 3: 1005, 4: 1006}.items():
+        for arm, x in ppm.items():
+            c = {"n_forward_steps": int(round(10 * 365 * C.ATM_STEPS_PER_DAY)), "forward_steps_in_memory": 20,
+                 "checkpoint_path": C.atm_ckpt(tok), "logging": dict(C.LOGGING), "loader": pic_loader(),
+                 "data_writer": {"save_prediction_files": False, "save_monthly_files": True, "names": list(ERF_NAMES)},
+                 "seed": seed}
+            c["loader"]["start_indices"] = {"times": ["0510-01-06T00:00:00"]}
+            c["loader"]["dataset"]["base"]["overwrite"]["multiply_scalar"]["global_mean_co2"] = float(x / PIC_CO2)
+            out.append(C.write_config(f"co2-inrt-a{tok}-{arm}-s{s}", c,
+                                      f"{HEADER} {tok}: CO2 TUNING arm {arm} ({x:.2f} ppm), piControl SST/ice,"
+                                      f" {c['n_forward_steps']} steps from 0510-01-06, seed {seed}", cd, rd))
+    return out
+
+
 ERF_ARMS: tuple = ()  # --erf-arms: restrict the ERF multipliers (empty = all)
 # Per-epoch core set (EVAL-PLAN amendment 2026-12-12): the cheap tests, ERF only at x1 and x1.25 (~7 GPU-h per atmosphere).
 CORE = {"only": "erf,p4k,step", "erf_arms": "x1,x1p25"}
 
-TESTS = {"aimip": aimip, "erf": erf, "p4k": p4k, "step": step, "piclim": piclim, "pichist": pichist}  # longest first: list order = pool order
+TESTS = {"aimip": aimip, "erf": erf, "p4k": p4k, "step": step, "piclim": piclim, "pichist": pichist,
+         "p4kt": p4kt, "inrt": inrt}  # longest first: list order = pool order
 
 
 def main(argv=None) -> list[str]:

@@ -89,6 +89,8 @@ Land masks differ between tests (LANDFRAC > 0.5, >= 0.5 north of 60S, or LANDFRA
 
 ## 6. Protocol for a fix
 
+**Current split: section 6a (12-19). It replaces the ±1K tuning and the CO2 proposal below.**
+
 Status 12-18: the user agreed to (a) tune damping on ±1K and judge on +4K, (b) all-forcing CO2 targets, (c) a guard on the total land trend, (d) judging damping by part.
 Still proposals: which CO2 tests to tune on, and the remaining items.
 
@@ -109,6 +111,29 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
    CO2 response can weaken historical warming, which is already too weak), tier-2 score, Niño3.4 SD, OHU, in-sample S2D, spurious ice, energy and water budgets.
 5. Try it on at least rc4, its control sibling axS2e4, and one low-damping atmosphere. One checkpoint cannot show that a method works.
 6. Held-out S2D stays unread until a fixed system is the one being promoted.
+
+## 6a. Tuning and judging, agreed 12-19 (written before any tuning run)
+
+The user agreed to tune damping on separate +4 K runs and to split the CO2 cases. codex and agy reviewed the details twice. They rejected the first
+CO2 proposal (x1.25 against 1.84 W m-2 and 0.144 K per W m-2): those references are greenhouse gases only, and the emulator's CO2 stands in for all forcing.
+
+| | tune | judge (never used for tuning or for choosing between versions) |
+|---|---|---|
+| damping | `co2-p4kt`: +4 K minus +0 K, out-of-sample member 0051 from 2000-01-06, 5 yr (years 2-5), seeds 961-964 | `co2-p4k`: member 0101 from 1990-01-06, seeds 951-954; net TOA, OLR and SW separately (1.85 / 2.46 / -0.61), surface damping (1.93), land and marine T2m per K of SST (1.38 / 1.01) |
+| CO2 | `co2-inrt`: fixed CO2 395.1 minus 315.2 ppm on piControl SST/ice, 10 yr from 0510-01-06 (years 2-10), seeds 1003-1006 | transient historical CO2 at piControl SST (`co2-pichist`) against piClim-histall, trends 1990-2024 without 1991-1994 |
+
+- **CO2 target:** the same difference in E3SMv3 piClim-histall, 2005-2019 minus 1950-1962 (both without major eruptions and inside the training CO2 range):
+  net TOA +1.47 ± 0.07 W m-2 and land T2m +0.274 ± 0.016 K (mean and standard error of 3 members; eval/results/posttrain-co2-reference.json). It calibrates the CO2 input as a
+  proxy for the net historical forcing change; it does not identify the response to CO2 alone. Report OLR and SW too; their E3SMv3 parts still have to be computed.
+- **The damping references are approximate:** one ten-year pair of a pre-release version under repeating present-day conditions. Allow for its sampling error.
+- **Monitors, reported but not scored against a target** (no matching E3SMv3 run): L6, the step tests, ±1 K and +2 K damping (a fix tuned at +4 K must not distort small warming), x1.5 and x2, x4
+  (its reference is an approximate, CO2-only estimate, so a proxy for all forcing need not meet it), the land trend with CO2 held, the in-range factorial runs, the SST patterns.
+- **Guards, against the parent with the same seeds:** total land trend 1990-2029; coupled global warming 1979-2014 and 2015-2063 (eruptions steepen E3SMv3's 1979-2014 trend, so a full match is not the aim);
+  mean climate and preindustrial drift; Niño3.4 amplitude and heat-flux damping; in-sample hindcasts; heat uptake; water and energy budgets. Held-out hindcasts stay sealed.
+- **Known leaks:** tuning and judging share the E3SMv3 references. For damping both use a uniform +4 K, so the judge tests other weather, years and ocean state, not other warming patterns.
+  For CO2 both use the same three piClim-histall members, and 2005-2019 lies inside 1990-2024. The judging baselines are already known. Log every look at a judging result in section 7.
+- **Baselines now:** 64 runs (33-posttrain-tune-base) for rc3 (arc3), rc4 (axS1e4), its sibling seed (axS2e4) and a low-damping atmosphere (a5e6). Judging runs still missing for axS1e4 and axS2e4 are made once a
+  parent is chosen; rc3 has them all.
 
 ## 7. Log
 - 12-18 09:30 created from runs already done. Missing for the rc4 parent: +4K (80-x-p4k-parents), ERF and step (80-x-co2-parents); full ERF ladders for the other seeds in 80-x-erf. Rerun the table script when they are scored.
@@ -161,3 +186,4 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
      - INRANGE.md: the damping depends strongly on the SST pattern (+4 K over the tropics 2.61, outside 0.59, uniform 1.56 W m-2 K-1). Uniform steps leave this unconstrained, and there is no E3SM reference for the patterns.
      - VERTICAL.md: the CO2 response is complete within 3-6 days over the ocean, so short rollouts see it; the SST response needs more than 20 days, so it needs monthly means as targets.
      - CORRECTION.md: the depth of the ocean heat correction does not matter for the sensitivity (3.88 / 3.87 K), so it is not a tool for this.
+- 12-19 09:40 user agreed to separate +4 K tuning runs and a CO2 split; section 6a written, 64 tuning baselines queued (33-posttrain-tune-base). No result seen yet.
