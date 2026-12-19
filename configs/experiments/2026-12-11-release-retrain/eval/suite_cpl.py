@@ -101,8 +101,8 @@ def glb(d, v, y0, y1):
 
 def e3sm(n=150, sub=detr):
     def ser(d, y0):
-        return {"t2m": glb(d, "TREFHT", y0, y0 + n - 1),
-                "ntoa": glb(d, "FSNTOA", y0, y0 + n - 1) - glb(d, "FLUT", y0, y0 + n - 1)}
+        sw, lw = glb(d, "FSNTOA", y0, y0 + n - 1), -glb(d, "FLUT", y0, y0 + n - 1)
+        return {"t2m": glb(d, "TREFHT", y0, y0 + n - 1), "ntoa": sw + lw, "sw": sw, "lw": lw}
 
     c = ser(PI, 101)
     out = {}
@@ -113,11 +113,26 @@ def e3sm(n=150, sub=detr):
 
 
 # ------------------------------------------------------------------------------------------- emulator
+HALVES = "ab"  # --first-halves: "a"
+
+
+def longwave(run):
+    """Annual global longwave at the TOA, positive into the atmosphere."""
+    import xarray as xr
+
+    x = []
+    for s in ([f"{run}/segment_{h}" for h in HALVES] if os.path.isdir(f"{run}/segment_a") else [run]):
+        with xr.open_dataset(f"{s}/atmosphere/annual_diagnostics.nc") as a:
+            a = a.sel(source="prediction") if "source" in a.dims else a
+            x.append(-a["FLUT"].isel(sample=0).values.astype(float))
+    return np.concatenate(x)
+
+
 def load_split(run):
     """segment_a (evaluator) + segment_b (forcing-only inference, no target): annual means joined; the cut is on 1 January."""
     import xarray as xr
 
-    seg = [f"{run}/segment_{s}" for s in "ab"]
+    seg = [f"{run}/segment_{s}" for s in HALVES]
     if not all(M.run_done(s) for s in seg):
         return None
     area, x = M._level_areas(seg[0]), {k: [] for k in ("year", "t2m", "ntoa", "sst", "ohc")}
@@ -151,10 +166,14 @@ def anoms(runs, exp):
         e, k = load(f"{runs}/suite-{exp}-rc3-m{m}"), load(f"{runs}/{c}")
         if e is None or k is None:
             continue
+        e["lw"], k["lw"] = longwave(f"{runs}/suite-{exp}-rc3-m{m}"), longwave(f"{runs}/{c}")
+        if len(e["lw"]) != len(e["t2m"]) or len(k["lw"]) != len(k["t2m"]):
+            raise SystemExit(f"{exp} m{m}: longwave and T2m have different years")
         if e["year"][0] != k["year"][0]:
             raise SystemExit(f"{exp} m{m}: starts {e['year'][0]}, control {k['year'][0]}")
-        out[m] = {v: detr(e[v], k[v]) for v in ("t2m", "ntoa", "sst", "ohc")}
+        out[m] = {v: detr(e[v], k[v]) for v in ("t2m", "ntoa", "sst", "ohc", "lw")}
         out[m].update(t2m_yy=paired(e["t2m"], k["t2m"]), ntoa_yy=paired(e["ntoa"], k["ntoa"]))
+        out[m]["sw"] = out[m]["ntoa"] - out[m]["lw"]  # net shortwave, as E3SM's FSNTOA
         out[m].update(nino=e["nino"], nino_ctl=k["nino"])
         if not all(np.isfinite(out[m][v]).all() for v in ("t2m", "ntoa", "sst", "ohc")):
             raise SystemExit(f"{exp} m{m}: non-finite annual means")
@@ -183,7 +202,12 @@ def main():
     ap.add_argument("--known-answer", action="store_true")
     ap.add_argument("--runs-dir", default=f"{HERE}/runs")
     ap.add_argument("--out", default=f"{HERE}/results/suite-cpl")
+    ap.add_argument("--first-halves", action="store_true", help="years 1-35 only, to test the figure; not a result")
     a = ap.parse_args()
+    if a.first_halves:
+        global HALVES
+        HALVES = "a"
+        assert "results" not in a.out, "--first-halves needs its own --out"
     E, Y = e3sm(), e3sm(sub=paired)
     g = gregory(Y["x4"]["t2m"], Y["x4"]["ntoa"], 4.0)
     tcr = float(Y["pct1"]["t2m"][60:80].mean())
@@ -239,7 +263,7 @@ def main():
                      f"{f'{E[k]['t2m'][i:j].mean():.2f}' if k == 'pct1' and i == 60 else ''} |  |")
     # annual anomalies (linear control fit) for figures: member means, and each member's T2m and net TOA
     res["series"] = {"e3sm": {k: {v: x.tolist() for v, x in E[k].items()} for k in E},
-                     "rc3": {e: {"mean": {v: mean(an, v).tolist() for v in ("t2m", "ntoa", "sst")},
+                     "rc3": {e: {"mean": {v: mean(an, v).tolist() for v in ("t2m", "ntoa", "sst", "sw", "lw")},
                                  "members": {str(m): {v: x[v].tolist() for v in ("t2m", "ntoa")} for m, x in an.items()}}
                              for e, an in AN.items() if an}}
     with open(a.out + ".json", "w") as fh:

@@ -864,3 +864,6 @@
   3. This does not happen at 2x: shortwave +2.1, longwave -0.3, net +1.9 in years 21-35, the same signs as E3SM's 4x. 1.65x is alike (+1.3, -0.2, +1.1).
   4. Sea ice left in year 35 at 4x: 29 % of the control in the north, 17 % in the south.
   Reading: the 4x ECS (4.3 K) is not evidence of skill. Use 2x as the lead sensitivity and show 4x as the limit of use. codex (asked without points 2-4) gave point 1 on its own and also advised leading with 2x.
+- 12-18 23:45 second halves of the CO2 runs (31-suite-split-core-b1 and -b2) running since 23:37 on 63447460, due about 02:35.
+  The large TOA change in year 1 at 4x (19.5 W/m2 coupled) is also there at fixed SST (19.2 in year 1, 14.0 in years 2-10), so it is an adjustment of the atmosphere in the first year, not an effect of coupling (check proposed by agy). agy also advised calling the 4x ECS a cancellation of errors and claiming no TCR before the runs are complete.
+  eval/suite_cpl.py: shortwave and longwave series, --first-halves (tests only). eval/suite_pi.py: global T2m, FLUT and FSUTOA at fixed SST; all earlier values unchanged.

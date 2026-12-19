@@ -53,7 +53,7 @@ def main():
     with Pool(26) as p:
         D = dict(p.map(load, [(k, s) for k in ks for s in (1, 2)], chunksize=1))
     sd = (1, 2)
-    erf = lambda x, y: {k: S.ms([C2._erf_diff(D[x, s][2], D[y, s][2], 1)[k] for s in sd]) for k in ("ntoa", "t2m_land", "marine")}  # noqa: E731
+    erf = lambda x, y: {k: S.ms([C2._erf_diff(D[x, s][2], D[y, s][2], 1)[k] for s in sd]) for k in ("ntoa", "t2m_land", "marine", "t2m", "flut", "fsutoa")}  # noqa: E731
     old = open(f"{HERE}/results/co2-arc3.md").read()
     for k in ("x0p5", "x1p25", "x1p5", "x2", "x4"):
         w = float(re.search(rf"\| erf \| {k} ERF[^|]*\| ([+-][\d.]+) ", old).group(1))
