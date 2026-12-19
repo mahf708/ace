@@ -1,0 +1,5 @@
+3ec1678642a4728d44abbb47721c85f12ca2b6f6e7450dacf99410e35eaa00d9  eval/results/enso2026-fcst-full.json
+06256564e933c75bd3422e18890cead306115f6c3762c6a0a14a7e163c4c1e21  eval/results/enso2026-fcst-early.json
+fdfe4fa86bb63890e40bc948a48e8643b6ded542c63ad5dcfd67b02a90d7d85c  eval/results/enso2026-hind-early.json
+fcb9d857eb81c339334739f165cff3d422b4dfafdea7f8f4fbb94f8434d4b523  /pscratch/sd/m/mahf708/enso2026/scores/full.nc
+3aa3ff7da39199fde0e8c5425800e1fbc7481c83e55ec52087de312cfe1359dd  /pscratch/sd/m/mahf708/enso2026/scores/early.nc
