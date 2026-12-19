@@ -181,3 +181,6 @@ Results that change earlier statements:
   published LE values (0.38, 0.52). piControl: rc3 0.675 [0.57, 0.78], E3SM 0.655 (two windows only). The excess is seen in the historical runs.
 - `eval/diag/pi_compare.py [--reduce]`: drift, means and variability for pi-rc3, pi-wu and E3SM with one code; tested on rc3 and E3SM, the pi-wu
   runs are picked up once they carry DONE.
+- `eval/s2d/emulation_skill.py` -> `eval/results/s2d-rc3-emulation-skill.json`: rc3 hindcasts verified against single E3SM hindcast members, with the
+  other E3SM members as the upper limit. Nino3.4 leads 4-9: May 0.73 / 0.84, Nov 0.59 / 0.72; leads 13-24: May 0.19 / 0.65, Nov 0.35 / 0.57.
+- `eval/results/pi-compare.json`: rc3 and E3SM preindustrial drift now quoted in section 4.4 (the no-ramp drift sentence is gone).
