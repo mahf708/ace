@@ -229,3 +229,11 @@ Sea ice: in m1, m4, m6 September Arctic ice grows by 4.2, 5.0, 3.9 million km2 p
 only in the seed. Their paper reports no sea-ice time series. The drifting runs also have the lower Niño3.4 SD (0.79-1.00 against 1.07-1.16). Nothing goes into the manuscript before this is checked.
 Check (written before the runs): pi-wupub-m1..4, 40 years from the three published starting states (the first one twice, seeds 611-614), everything else as shipped. If at least one shows the same change
 (September Arctic trend above +3 million km2 per century, interval excluding zero), our starting states are not needed for it. If none does (chance 1 in 16 at a rate of one half), they are suspect.
+
+**Result (12-19 06:08): none of the four.** September Arctic trends from the published starting states: -2.4±5.3, -2.9±3.2, -2.0±5.1, -1.0±3.8 million km2 per century. By the rule our starting states are suspect, and the
+comparison stays out of the manuscript. Entries `wupub-m1..4` in `eval/results/pi-compare.json`.
+- The wide intervals come from an excursion, not from a steady trend: in all four the 5-year mean area rises from 5.4-5.9 to 6.8-7.2 within 10-20 years and is back at 5.5-6.0 in the last 5 years. The drifting runs from
+  our states (m1, m4, m6) rise in the same way and do not come back (7.5-8.0 in the last 5 years). rc3 (m1, m5, m6) stays within 4.9-5.7 and E3SM within 5.0-5.7 (looked at after the result, so exploratory).
+- Our states alone do not explain it: m5 and m6 share one and only m6 drifts. And 3 of 6 against 0 of 4 is weak evidence (Fisher exact p = 0.2). Nothing is claimed about the cause.
+- From the published states global SST trends are -0.20 to -0.03 K per century over 40 years (all but one interval include zero) and Nino3.4 SD is 0.88-1.16 K, mean 1.0, so the lower amplitude than in rc3 does not need our states.
+- If the comparison is wanted after all, the fair basis is the four runs from the published states, not ours. That is a new choice made after seeing the data and is left to the user.
