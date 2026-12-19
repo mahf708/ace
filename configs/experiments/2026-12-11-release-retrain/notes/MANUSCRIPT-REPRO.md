@@ -214,3 +214,9 @@ In-sample = used to train both components (0101, 0201); out-of-sample = withheld
 - Figure 1: one five-day coupling cycle. Audit 610/610.
 - `sensitivity()` in make_overview_figures.py draws the four-panel figure that will replace Figure 8. It reads `suite-cpl.json` (series written by eval/suite_cpl.py) and is not called
   until the coupled CO2 runs are scored. Its layout was checked with made-up numbers in scratch only.
+
+## 12-19 02:09: new Section 5.4 and Figure 8 (climate sensitivity, 1%/yr, +4 K, forcing)
+- In the manuscript (uncommitted there): section, Figure 8 (fig08_sensitivity), Table S5, Text S10, Table 1 row, abstract, key point 2, plain language summary, Discussion.
+- Sources: suite-cpl.json, x4-parts.json, cess.json, suite-pi.json, piClim runs. The old Figure 8 files (fig08_offpath) are no longer used by the text but still in the repository.
+- codex and agy reviewed the draft and then the final text. After the second review: no claim about errors inside the training range, "16% higher" instead of "broadly similar", the shortwave/longwave
+  cancellation no longer given as a reason for the sensitivity, the missing E3SMv3 2x reference stated, the base years of the +4 K pair stated.

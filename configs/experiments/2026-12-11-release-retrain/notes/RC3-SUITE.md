@@ -201,3 +201,17 @@ rc3's MJO moves and is shaped like E3SM's but is weaker. Nov-Apr RMM variance 0.
 runs without the limiter gave 0.79 [0.73, 0.86] (0.77). That is just outside December's 30% tolerance, but the two sets of runs overlap and no test of the limiter's effect was made. East/west power ratios
 0.98 (OLR) and 0.94 (U850) of E3SM's. Speed 8.1 [6.8, 10.7] m/s against 7.4 [6.9, 8.2]. Known answer: RMM variance of the seven stored December series reproduced; the full calculation
 could not be repeated because December's daily files are gone. In SI Text S7.
+
+### 12-19 02:09 Coupled CO2 runs over 70 years (eval/suite_cpl.py, eval/results/suite-cpl.md; per-region parts eval/results/x4-parts.json)
+Fit of net TOA radiation to global T2m over years 1-70, control drift removed by a linear fit. Intercept and sensitivity per doubling.
+
+| run | intercept (W m-2) | slope (W m-2 K-1) | effective sensitivity (K) | T2m, years 51-70 (K) | SW / LW, years 51-70 (W m-2) |
+|---|---|---|---|---|---|
+| rc3 1.65x (2 members) | 7.36 | -2.12 | 3.48 | 2.33 | |
+| rc3 2x (4) | 8.03 | -2.03 | 3.95 (3.89-4.01) | 3.44 | +2.5 / -1.5 |
+| rc3 4x (4) | 15.16 | -3.49 | 4.34 | 7.88 | -10.2 / +13.0 |
+| E3SMv3 4x (1) | 3.24 | -0.87 | 3.73 | 5.87 | +5.1 / -3.6 |
+
+1%/yr, years 51-70: rc3 2.34 K (2.30-2.43), E3SMv3 1.97 K. The sensitivity at 4x is 16% above E3SMv3's; an intercept 4.7 times and a slope 4.0 times too large compensate. The years 1-35 previews gave the same picture;
+only the 2x longwave change moved enough to alter a sentence (0.0 to -1.5 W m-2). The intercept is not the forcing at fixed SST (5.40 and 13.98 W m-2).
+E3SMv3 has no 1.65x or 2x run, so those rows have no matched reference. The 1.65x run ends inside the training range (469 ppm) but starts outside it (284 ppm): it does not measure the error under training conditions.
