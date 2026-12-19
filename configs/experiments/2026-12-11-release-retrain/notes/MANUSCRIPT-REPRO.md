@@ -249,3 +249,12 @@ Runs: four 1%-per-year runs and their four controls, 140 years in 35-year pieces
 5. Mean, member range and number of runs are given for both models. Windows are stated, since the abrupt runs keep years 51-70.
 6. Years after 80 go to the supporting information, unless they show a breakdown, which the main text must then say.
 7. Abstract and key points stay unless the value contradicts them. Close agreement would not be presented as evidence for the right mechanism (the intercept and damping errors compensate).
+
+### Result, 12-19 07:36 (eval/results/suite-cpl-105yr.md, eval/results/cutcheck-cpl-abc.txt)
+
+- Restart check at years 70/71, T2m: all 20 runs mean z -0.34 (limit 0.45), largest 2.2; the 1%-per-year runs and controls mean -0.57 (limit 0.71), largest 2.2. Passed.
+- Transient climate response, years 61-80: rc3 2.93 K (2.86-2.99, four members), E3SMv3 2.37 K (one run; published 2.33).
+- Years 51-70: second set 2.34 K, first set 2.34 K, E3SMv3 1.97 K.
+- Noticed after seeing the data: decade means agree through year 50 (41-50: 1.44 and 1.38 K; CO2 about 467 ppm, training maximum 473) and separate afterwards (86-105: 4.46 and 3.38 K). One E3SMv3 run, no test of a threshold; agreement can come from compensating errors, as in the runs inside the training range.
+- Longer fits do not change the sensitivity: 4 x CO2 4.35 K over 105 years (4.34 over 70), 2.2 x CO2 4.13 K.
+- No breakdown after year 80. Manuscript updated (Section 5.4, Table 1, caption of Figure 8, Text S10), uncommitted.
