@@ -186,3 +186,12 @@ tools/cb2_prep.sbatch, tools/cb2_score.sbatch. Check: observed 1950-2024 trends 
 - A 1000 m profile puts more heat at 700-2000 m (0.18 against 0.09 in E3SM) and brings the SST trend to 0.165. Total uptake does not change.
 - Nino3.4 follows the fluxes in every arm (r 0.99, s.d. ratio 0.95-1.01).
 - Caveat: one E3SM trajectory per forcing set, two or three seeds per arm.
+
+### 12-18 22:50 Swapped-ocean forecasts scored (eval/results/suite-swap.md, 39 starts per season, 36 verified)
+Rule written before the runs (18:00 entry): rc3 carries ENSO in the subsurface if the partner's weight in `sub` grows with lead and passes the own weight by
+leads 4-9, and skill drops there. Result: the partner's weight grows in May (0.19, 0.24, 0.29) but stays far below the own weight (0.77 at leads 4-9); in
+November it is 0.14, 0.29, 0.14 against 0.69 at leads 4-9. Skill at leads 4-9 falls in November (-0.19 [-0.29, -0.11]) but not detectably in May
+(-0.07 [-0.17, +0.01]). So the strong form fails. The temperature and salinity below 50 m carry a part of the November skill. Swapping the top 50 m and
+SST costs more (May -0.21 [-0.43, -0.03], November -0.26 [-0.43, -0.12]; partner weight 0.44 and 0.36).
+Limit: sea surface height and currents stay the start's own in both arms, and sea surface height follows the subsurface heat, so `sub` does not remove all
+subsurface information and its effect is a lower bound. "Climate memory" stays a hypothesis; not used in the manuscript's claims.
