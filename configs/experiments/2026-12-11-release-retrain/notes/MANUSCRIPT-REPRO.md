@@ -268,3 +268,12 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
 - Step 313 to 473 ppm, both inside the training range: 7.7 W m-2 per doubling, slope -2.04 W m-2 K-1, 3.77 K per doubling (3.68-3.85). The large intercept and damping appear inside the training range too.
 - CO2 up and down: 0.75 ± 0.04 K warmer on the way down at 393 ppm, warmest 11-year mean 4.5 years after the peak. No E3SMv3 counterpart; falling CO2 is never seen in training.
 - Ocean noise off / half, three members: Niño3.4 SD +0.07 ± 0.05 and +0.11 ± 0.06 K against full noise. ENSO persists without ocean noise (atmospheric noise stays on); the difference is not significant. Not used in the paper.
+
+## 12-19 morning: Figure 2 with six runs of each model; climate sensitivity moved to the SI
+- User request. Figure 2 now averages rc3 runs 1-6 of the eight started in 1940 (first six by number, not chosen by score), to match the six E3SMv3 runs; 1979-2014 for both.
+  `fig02_members.py mean6`, then `one rc3-mean6 CFG 20`, then `table`. Ratios 1.006-1.057 (eight runs: 1.008-1.058; largest change under 0.004); SST 1.035, precipitation 1.037, T2m 1.026;
+  above every E3SMv3 run in 11 of 14 fields, as before. No number quoted in the text changed.
+- A 25-run version would need a rerun: the raw monthly files of le-rc3-m1..25 were deleted and the collected files keep annual maps of only SST, T2m, precipitation, evaporation and ice.
+- The former Section 5.4 and its figure are now in Text S10 and Figure S4; the rivers figure is Figure 8. Section 5.3 keeps the main points in three paragraphs.
+- Reviewed by codex and agy. Fixed from their reviews: the intercept is per doubling (the first short version left that out), Table 1 still said eight runs, two stale references
+  (rivers maps in the SI, the 4 x CO2 forcing in the ClimateBench paragraph), repeated results in Text S10. Audit 734 of 734, latexdiff rebuilt, changed pages checked by eye. Uncommitted.

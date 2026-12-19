@@ -187,3 +187,8 @@ CO2 proposal (x1.25 against 1.84 W m-2 and 0.144 K per W m-2): those references 
      - VERTICAL.md: the CO2 response is complete within 3-6 days over the ocean, so short rollouts see it; the SST response needs more than 20 days, so it needs monthly means as targets.
      - CORRECTION.md: the depth of the ocean heat correction does not matter for the sensitivity (3.88 / 3.87 K), so it is not a tool for this.
 - 12-19 09:40 user agreed to separate +4 K tuning runs and a CO2 split; section 6a written, 64 tuning baselines queued (33-posttrain-tune-base). No result seen yet.
+- 12-19 10:47 **Tuning baselines scored** (64 of 64 runs; eval/results/posttrain-tune.md; four seeds each; no judging result read). E3SMv3 targets in brackets.
+  - +4 K surface damping [1.93]: rc3 1.57, rc4 1.97, axS2e4 1.99, a5e6 0.90 (0.67-1.18). Close to the earlier +4 K runs for rc3 and rc4 (1.56, 1.95), so the new start year and member show the same error.
+  - CO2 pair, net TOA [+1.47 ± 0.07]: rc3 +1.59, rc4 +1.55, axS2e4 +1.52, a5e6 +1.39. The net is near the target but its parts are not: longwave +1.24 [+1.79], shortwave +0.35 [-0.31] in rc3, nearly the same in rc4.
+  - Land warming in the CO2 pair [+0.27 K]: rc3 +0.60, rc4 +0.59, about twice the target in all four atmospheres. Land T2m per K of SST [1.38]: 0.87 and 0.84; marine [1.01]: 0.77 and 0.73.
+  - So rc4 only has the better damping; the CO2 part, the LW/SW split and the weak land response to SST are the same in both.
