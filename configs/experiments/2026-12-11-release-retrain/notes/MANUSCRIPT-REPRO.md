@@ -258,3 +258,12 @@ Runs: four 1%-per-year runs and their four controls, 140 years in 35-year pieces
 - Noticed after seeing the data: decade means agree through year 50 (41-50: 1.44 and 1.38 K; CO2 about 467 ppm, training maximum 473) and separate afterwards (86-105: 4.46 and 3.38 K). One E3SMv3 run, no test of a threshold; agreement can come from compensating errors, as in the runs inside the training range.
 - Longer fits do not change the sensitivity: 4 x CO2 4.35 K over 105 years (4.34 over 70), 2.2 x CO2 4.13 K.
 - No breakdown after year 80. Manuscript updated (Section 5.4, Table 1, caption of Figure 8, Text S10), uncommitted.
+
+## Coupled runs from 1950 inside the training CO2 range, scored 12-19 08:03 (eval/results/suite-hist.md, suite-hist-abs.json, cutcheck-hist-abc.txt)
+
+Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at either restart (30 runs, T2m mean z 0.15 and -0.38, largest 2.7).
+
+- CO2 held at 313 ppm: global T2m changes by -0.03 ± 0.01 K from 1951-1970 to 2044-2063; with historical + SSP2-4.5 CO2 by 2.21 ± 0.02 K. All warming of rc3 comes from its CO2 input, which stands in for all anthropogenic forcing. This says nothing about the CO2 share in E3SMv3.
+- Step 313 to 473 ppm, both inside the training range: 7.7 W m-2 per doubling, slope -2.04 W m-2 K-1, 3.77 K per doubling (3.68-3.85). The large intercept and damping appear inside the training range too.
+- CO2 up and down: 0.75 ± 0.04 K warmer on the way down at 393 ppm, warmest 11-year mean 4.5 years after the peak. No E3SMv3 counterpart; falling CO2 is never seen in training.
+- Ocean noise off / half, three members: Niño3.4 SD +0.07 ± 0.05 and +0.11 ± 0.06 K against full noise. ENSO persists without ocean noise (atmospheric noise stays on); the difference is not significant. Not used in the paper.
