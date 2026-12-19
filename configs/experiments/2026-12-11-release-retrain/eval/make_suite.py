@@ -19,6 +19,8 @@ COUPLED, historical 0101 start 1950-01-06 (in the CO2 training range), paper mon
   histctl  suite-histctl-<SYS>-m1..6: le-<SYS>-m1..6 again (same config and seeds), because the le raw output was deleted
            after the collect step; gives held and step473 a control with full monthly maps
   step473  suite-co2step473-<SYS>-m1..6, 114 yr, CO2 constant at 473 ppm, same seeds; minus held = in-range step
+  rev      suite-co2rev-<SYS>-m1..6: CO2 up from 312.82 to 473 ppm in 57 yr and back in 57 yr (2.81 ppm/yr, all in the
+           training range), same start and seeds as held; control = held. Forcing file: --forcing-rev
   onoise   suite-co2held1950-{n0,n05}-<SYS>-m1..3: held with the ocean's noise_scale 0 / 0.5 (1 in all other runs)
 ATMOSPHERE ONLY:
   fxstep   suite-amip-{c313,c473}-a<tok>-s1..4: co2-p4k p0 with CO2 constant at 312.82 / 473 ppm: fixed-SST forcing of step473
@@ -68,6 +70,7 @@ UNITS = "days since 0001-01-01 00:00:00"
 C0 = 284.317e-6
 PI_START = {11: "0500", 12: "0510", 13: "0520", 14: "0530"}
 K70 = {"ctl": None, "x0p5": 0.5, "x1p65": 1.65, "x2": 2.0, "x4": 4.0, "pct1": "pct1", "x2p2": 2.2, "lin": "pct1"}  # x2p2, lin: cpl140eq only
+REV = (312.82, 473.0, 57)  # ppm, ppm, years each way
 LIN = 2.37  # ppm/yr: E3SM 1 %/yr gives 3.15 W m-2 per 70 yr = 0.045 W m-2/yr; the emulator has 0.019 W m-2 per ppm
 SST0_ARMS = {"p0": 0.0, "p2": 2.0, "p4": 4.0}  # the co2-p4k runs again, now with monthly maps (those had none)
 SST_ARMS = {"m4": -4.0, "m2": -2.0, "m1": -1.0, "p0p5": 0.5, "p1": 1.0, "p1p5": 1.5, "p3": 3.0, "p6": 6.0}
@@ -75,12 +78,12 @@ EXT = {"0101": 9, "0201": 8, "0301": 8}
 EXT_ORDER = [("0101", range(1, 7)), ("0201", range(1, 6)), ("0301", range(1, 6)),
              ("0101", range(7, 10)), ("0201", range(6, 9)), ("0301", range(6, 9))]
 DAILY = ["surface_precipitation_rate", "FLUT", "PS"] + [f"{v}_{k}" for v in ("U", "V", "STW") for k in range(8)]
-GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "enso", "pisst", "erfx", "fx1pct", "amiplong", "ocnalone", "extremes",
+GROUPS = ("cpl70", "cpl140", "cpl140eq", "held", "rev", "onoise", "fxstep", "histctl", "step473", "sst", "sst0", "amipco2", "enso", "pisst", "erfx", "fx1pct", "amiplong", "ocnalone", "extremes",
           "s2s", "mjofree")
 
 
 # ------------------------------------------------------------------------------------------------ forcing files
-def write_co2(out, t, co2, lat, lon, note):
+def write_co2(out, t, co2, lat, lon, note, units=UNITS):
     if os.path.exists(out):
         print("exists, kept:", out)
         return
@@ -89,7 +92,7 @@ def write_co2(out, t, co2, lat, lon, note):
         for n, s in (("time", t.size), ("lat", lat[0].size), ("lon", lon[0].size)):
             o.createDimension(n, s)
         vt = o.createVariable("time", "f8", ("time",))
-        vt.units, vt.calendar = UNITS, "noleap"
+        vt.units, vt.calendar = units, "noleap"
         vt[:] = t
         for n, (x, at) in (("lat", lat), ("lon", lon)):
             v = o.createVariable(n, "f8", (n,))
@@ -110,11 +113,11 @@ def pct1(t, y0):
     return C0 * 1.01 ** (np.maximum(0.0, t - ((y0 - 1) * 365 + 5)) / 365.0)
 
 
-def axis(files):
+def axis(files, units=UNITS):
     t = []
     for f in files:
         with netCDF4.Dataset(f) as d:
-            assert d["time"].units == UNITS and d["time"].calendar == "noleap", f
+            assert d["time"].units == units and d["time"].calendar == "noleap", f
             t.append(d["time"][:].filled())
     t = np.concatenate(t)
     assert np.all(np.diff(t) == 0.25), "time axis not uniform 6-hourly"
@@ -148,6 +151,26 @@ def forcing():
             cut = d.sel(time=d.time <= d.time.values[0].__class__(2029, 10, 28)).load()
         cut.to_netcdf(f"{LF0301}/landfrac5d.2029.nc")
         print("wrote", LF0301, "to", cut.time.values[-1])
+
+
+def forcing_rev():
+    """CO2 up and down on the 0101 axis; checks the written file."""
+    units = "days since 1850-01-01 00:00:00"
+    run, case = C.member_segment("0101", "1950-01-06T00:00:00", 114)[0], C.MEMBERS["0101"]["case"]
+    t, ll = axis(sorted(glob.glob(f"{run}/{case}.eam.h0.*.nc")), units)
+
+    def ppm(x):
+        return REV[0] + (REV[1] - REV[0]) * np.clip(1 - np.abs((x - (100 * 365 + 5)) / 365 / REV[2] - 1), 0, 1)
+
+    out = f"{FORC}/hist0101-rev-from1950/global_mean_co2.nc"
+    write_co2(out, t, 1e-6 * ppm(t), *ll, f"CO2 {REV[0]} to {REV[1]} ppm and back, {REV[2]} yr each way from 1950-01-06", units)
+    with netCDF4.Dataset(out) as d:
+        x, c = d["time"][:].filled(), 1e6 * d["global_mean_co2"][:].filled()
+    assert np.array_equal(x, t) and abs(c.max() - REV[1]) < 1e-6 and abs(c.min() - REV[0]) < 1e-6
+    for y, e in ((1945, REV[0]), (1950, REV[0]), (1978.5, sum(REV[:2]) / 2), (2007, REV[1]), (2035.5, sum(REV[:2]) / 2), (2064, REV[0])):
+        v = np.interp((y - 1850) * 365 + 5, x, c)
+        print(f"{y} (6 January for whole years): {v:.2f} ppm, expected {e:.2f}")
+        assert abs(v - e) < 0.01
 
 
 # ------------------------------------------------------------------------------------------------ builders
@@ -221,6 +244,12 @@ def build(a):
                     c["checkpoint_path"]["ocean_stepper_override"]["noise_scale"] = z
                     PO.add_paper_outputs(c, k, "ens", outputs="paper")
                     put(f"suite-co2held1950-{tag}-{sysn}-m{k}", c, f"co2held1950 with ocean noise_scale {z}, seed {2500 + k}")
+        elif g == "rev":
+            for k in first(range(1, 7)):
+                c = make_ens.coupled_config(system, "0101", "1950-01-06T00:00:00", 0.2 if sm else 114, 2500 + k)
+                set_co2(c["loader"]["dataset"], "atmosphere", "pct1", f"{FORC}/hist0101-rev-from1950")
+                PO.add_paper_outputs(c, k, "ens", outputs="paper")
+                put(f"suite-co2rev-{sysn}-m{k}", c, f"coupled 0101 1950 start, 114 yr, CO2 {REV[0]} to {REV[1]} ppm and back, {REV[2]} yr each way, seed {2500 + k}")
         elif g in ("held", "step473", "histctl"):
             ppm, years, nm = {"held": (312.82, 114, "co2held1950"), "step473": (473.0, 114, "co2step473"),
                               "histctl": (None, 114, "histctl")}[g]
@@ -351,11 +380,14 @@ if __name__ == "__main__":
     ap.add_argument("system", nargs="?", default="rc3")
     ap.add_argument("--group", default=",".join(GROUPS))
     ap.add_argument("--forcing", action="store_true")
+    ap.add_argument("--forcing-rev", action="store_true", help="write and check the up-and-down CO2 file only")
     ap.add_argument("--smoke", action="store_true", help="first member of every arm, a few steps (use separate dirs)")
     ap.add_argument("--configs-dir", default=C.CONFIGS)
     ap.add_argument("--runs-dir", default=C.RUNS)
     args = ap.parse_args()
-    if args.forcing:
+    if args.forcing_rev:
+        forcing_rev()
+    elif args.forcing:
         forcing()
     else:
         build(args)

@@ -1,6 +1,6 @@
 # rc3 run suite (12-18, user: "go all out for these rc3 runs ... produce as much as possible")
 
-Generator: `eval/make_suite.py` (272 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
+Generator: `eval/make_suite.py` (294 configs, `suite-*`). System: rc3 = B4e3 atmosphere + Se50 ocean, as shipped.
 
 **Range caveat.** Training CO2 is 311-473 ppm. piControl (284 ppm) is slightly below it; x1.65 (469 ppm) is its top; x2 (569),
 x3 and x4 (1137 ppm) and 1 %/yr after about year 51 are extrapolation. The amip-x4 arms reach about 1420 ppm. These runs show
@@ -98,3 +98,7 @@ Estimated total about 710 GPU-h (180 node-h).
   now built from daily means instead of 6-hourly fields; quote the December AR numbers. E3SM daily hindcasts are gone, so no paired interval against E3SM here;
   the December paired one (day-15 correlation, rc3 minus E3SM) is [-0.01, 0.08]. Raw daily output (~330 GB) kept for precipitation scoring.
   Checks: observed RMM rebuilt to 2e-8, ERA5 AR masks of 1990 re-detected identically, ERA5 landfall frequencies match.
+- 12-18 17:15 CO2 up-and-down runs added (group rev, suite-co2rev-rc3-m1..6, 114 yr): 312.82 to 473 ppm in 57 yr and back in 57 yr, inside the training range;
+  control = co2held1950 (same seeds), step473 is the other bound. Question, written before any run: at the same CO2, is global T2m, ocean heat content and land T2m
+  on the way down the same as on the way up? E3SM has no such run, so this tests path dependence of rc3, not agreement with E3SM. Forcing file checked at six dates;
+  smoke eval/smoke/suite5 (job 63459674) passed.
