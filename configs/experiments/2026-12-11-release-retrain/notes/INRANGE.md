@@ -1,6 +1,6 @@
 # CO2, SST and sea ice changed one at a time inside the training range (rc3 atmosphere alone)
 
-Written 12-19 00:35, before the runs. Proposed independently by codex and agy (12-19 00:26); agy's version used 2055-64, where CO2 is above
+Written 12-19 00:28 and committed (690cd1dda) before the first run started at 00:30:59. Proposed independently by codex and agy (12-19 00:26); agy's version used 2055-64, where CO2 is above
 the training range, so the warm decade here is 2030-39. Exploratory: it can change wording in the paper and the repair plan, not the release.
 
 **inr** (eval/make_inrange.py, 24 runs of 10 years): `base` 1950-59 ocean, ice and CO2 of E3SM 0101; `all` the same from 2030-39 on the 1950s dates;

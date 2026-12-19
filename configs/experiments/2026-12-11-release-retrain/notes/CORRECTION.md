@@ -1,6 +1,6 @@
 # Does the coupled response of rc3 depend on the ocean heat correction?
 
-Written 12-19 00:50, before the runs. Proposed by agy (12-19 00:26). The ocean alone takes up forced heat only with the correction (eval/results/suite-ocn.md:
+Written 12-19 00:34 and committed (e6225932a) before any run started. Proposed by agy (12-19 00:26). The ocean alone takes up forced heat only with the correction (eval/results/suite-ocn.md:
 0.58 W m-2 with it, -0.10 without, E3SM 0.40, 1979-2014), and a 1000 m profile lowers its SST trend from 0.194 to 0.165 K per decade. The same question has not been
 asked of the coupled model. Robustness check for the paper and input to the repair plan; the release keeps the shipped setting whatever comes out.
 
