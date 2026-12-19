@@ -70,3 +70,4 @@ NOT run: held-out S2D on any of these (reserved for a promoted system). Reading 
 
 Two seeds per arm. The split between CO2 and SST is the same in all five, and the ranges of the fast land response overlap, so these runs do not separate the candidates from rc3.
 Scored with eval/co2.py into a scratch folder first: the step, forcing and +4 K parts came out identical to the stored files, then the files were replaced.
+- 12-19 02:46 axS5e4-orc3, 78 in-sample hindcasts, Niño3.4 leads 4-9 against HadISST: May 0.750, Nov 0.764 (rc3 0.729, 0.786). Paired against rc3: May +0.021 [-0.003, +0.054], Nov -0.023 [-0.089, +0.015]; against E3SM: May -0.069 [-0.217, +0.001], Nov +0.043 [-0.043, +0.127]. Not distinguishable from rc3. All candidate hindcasts are now scored and none beats rc3 on ENSO in both seasons. Scores in eval/s2d/skill/axS5e4-orc3.
