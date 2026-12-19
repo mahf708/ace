@@ -1,7 +1,7 @@
 """Build the pool tasks of the split coupled CO2 runs (eval/make_suite_split.py) and of the 1979-2014 prescribed-SST runs, walltime guard as
 tools/swap_tasks.py. Configs must be committed. Coupled tasks go to eval/pending-tasks/split-hold: halves b may only be queued once the
 halves a they continue are DONE (tools/split_watch.sh).
-    python -I tools/split_tasks.py [--hist | --long]"""
+    python -I tools/split_tasks.py [--hist | --long | --inrange]"""
 import glob
 import os
 import subprocess
@@ -17,7 +17,7 @@ def build(prio, name, cs, nodes, left, hours, out):
     t = f"{out}/{prio}-{name}.sh"
     if any(os.path.exists(f"{d}/{prio}-{name}.sh") for d in (out, f"{EXP}/eval/pending-tasks/suite-hold", f"{EXP}/pool/tasks")):
         return print("exists, kept:", name)
-    assert len(cs) <= 4 * nodes and all(os.path.exists(c) for c in cs), (name, len(cs))
+    assert (len(cs) <= 4 * nodes or prio == "33") and all(os.path.exists(c) for c in cs), (name, len(cs))
     subprocess.run([sys.executable, "-I", f"{EXP}/eval/make_task.py", prio, name, *cs, "--nodes", str(nodes), "--out-dir", out], check=True)
     s = open(t).read()
     assert s.count("\nset -u\n") == 1
@@ -32,6 +32,11 @@ if "--long" in sys.argv:  # quarters of 35 years of the 140-year runs, about 2.9
     for s in "abcd":
         for g in range(5):
             build("31", f"suite-long4-{s}{g + 1}", [f"{C}/{r}-seg{s}.yaml" for r in runs[4 * g:4 * g + 4]], 1, 3.2, 4, f"{EXP}/eval/pending-tasks/hist3-hold")
+    sys.exit()
+if "--inrange" in sys.argv:  # eval/make_inrange.py: 3 x 12 short runs, one node each (notes/INRANGE.md)
+    for k, arms, left in (("a", ("base", "all", "co2"), 2.7), ("b", ("sstice", "sst", "uni"), 2.7)):
+        build("33", f"inrange-{k}", [f"{C}/inr-{e}-arc3-s{s}.yaml" for e in arms for s in range(1, 5)], 1, left, 3, f"{EXP}/eval/pending-tasks")
+    build("33", "pattern4k", [f"{C}/pat-{e}-arc3-s{s}.yaml" for e in ("tr4", "ex4", "cap4") for s in range(1, 5)], 1, 1.5, 2, f"{EXP}/eval/pending-tasks")
     sys.exit()
 if "--hist" in sys.argv:  # thirds of 38 years of the runs from 1950, about 3.2 h; queued by tools/hist3_watch.sh
     H = lambda e, *ms: [f"suite-{e}-rc3-m{m}" for m in ms]  # noqa: E731
