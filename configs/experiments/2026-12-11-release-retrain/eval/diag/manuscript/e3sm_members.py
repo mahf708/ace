@@ -68,9 +68,10 @@ def main():
         mem = {m: M[m][0][k] for m in CASE}
         em = np.mean(list(mem.values()), 0)
         hm = np.mean([mem[m] for m in HELD], 0)
+        im = np.mean([mem[m] for m in ("0101", "0201")], 0)
         r = np.mean([x[0][k] for x in R], 0)
         loo = {m: rms(mem[m], np.mean([mem[q] for q in mem if q != m], 0)) for m in mem}
-        out["maps"][k] = {"rc3_mean_vs_E3SM_mean": rms(r, em), "rc3_mean_vs_heldout_mean": rms(r, hm), "rc3_mean_vs_0101": rms(r, mem["0101"]),
+        out["maps"][k] = {"rc3_mean_vs_E3SM_mean": rms(r, em), "rc3_mean_vs_heldout_mean": rms(r, hm), "rc3_mean_vs_in_sample_mean": rms(r, im), "rc3_mean_vs_0101": rms(r, mem["0101"]),
                           "rc3_mean_vs_each": {m: rms(r, mem[m]) for m in mem}, "E3SM_member_vs_others": loo,
                           "E3SM_member_vs_others_mean": float(np.mean(list(loo.values())))}
         out["check"][f"rms 0101 here minus cached target, {k}"] = rms(mem["0101"], tm[k])

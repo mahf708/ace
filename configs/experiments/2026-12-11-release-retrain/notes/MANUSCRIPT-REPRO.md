@@ -195,3 +195,12 @@ output in `eval/diag/out/manuscript/`. Every script first reproduces the earlier
   the rc3 mean is above every single E3SM run in 11 of 14 fields. Map RMS difference SST 0.21 K (one E3SM run against the other five: 0.12), precipitation 0.20 (0.10) mm/day.
 - `sst_members.py` -> `five_runs.json`: the four held-out runs and 0101. 2015-2063 T2m trend 0.329 (0.299-0.354), SST 0.233 (0.213-0.247) K/decade.
   January 1950 is left out of the 0101 check, because the cached run starts on 6 January.
+
+## 12-18 late: all six E3SM runs, labelled in-sample and out-of-sample
+In-sample = used to train both components (0101, 0201); out-of-sample = withheld (0051c, 0151c, 0251c, 0301c). The manuscript no longer uses T1/T2/T3.
+- `six_runs.py` -> `six_runs.json` replaces `five_runs.json` in the manuscript (Figures 3 and 6, Table S3): T2m, SST, sea ice and heat uptake for each run and by group.
+  It reproduces the heat uptake of `ohu_members.json`. Ice area agrees with the ocean-component ice to 0.08 million km2 (0101 exactly).
+- 0201 ends in March 2056, so 2015-2063 has five runs. Over 2015-2055 all six count: T2m trend rc3 0.386, six runs 0.352 (0201 alone 0.413), ratio 1.10 [1.01, 1.19].
+  The "too fast after 2014" result is therefore weaker than with five runs (1.15 [1.09, 1.22]).
+- 1979-2014, rc3 / in-sample / out-of-sample: T2m trend 0.169 / 0.251 / 0.237 K/decade; full-depth heat uptake 0.472 / 0.389 / 0.360 W/m2; September ice trend -0.32 / -0.94 / -0.93.
+- `e3sm_members.py` also gives the map difference to the in-sample mean (SST 0.20 K, out-of-sample 0.22 K).

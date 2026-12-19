@@ -5,6 +5,7 @@
   "ann_t2m": {
    "rc3_mean_vs_E3SM_mean": 0.20690611660508643,
    "rc3_mean_vs_heldout_mean": 0.2188218997726621,
+   "rc3_mean_vs_in_sample_mean": 0.202461266437423,
    "rc3_mean_vs_0101": 0.23690280773416783,
    "rc3_mean_vs_each": {
     "0051c": 0.2407070470238654,
@@ -27,6 +28,7 @@
   "ann_precip": {
    "rc3_mean_vs_E3SM_mean": 0.1974354775885507,
    "rc3_mean_vs_heldout_mean": 0.2008821210893035,
+   "rc3_mean_vs_in_sample_mean": 0.20136553471121027,
    "rc3_mean_vs_0101": 0.20537633605952627,
    "rc3_mean_vs_each": {
     "0051c": 0.19021907552510667,
@@ -49,6 +51,7 @@
   "ann_sst": {
    "rc3_mean_vs_E3SM_mean": 0.21076044228047955,
    "rc3_mean_vs_heldout_mean": 0.22195398176314485,
+   "rc3_mean_vs_in_sample_mean": 0.20203922691608553,
    "rc3_mean_vs_0101": 0.21883797730790605,
    "rc3_mean_vs_each": {
     "0051c": 0.23076583646710722,
