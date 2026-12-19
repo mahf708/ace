@@ -6,28 +6,28 @@ Regenerate the table: `python3 tools/posttrain_baseline.py` (reads result JSONs 
 
 ## 1. Starting values
 <!-- GENERATED BEGIN -->
-Written 2026-12-18 09:30 by tools/posttrain_baseline.py from 194 atmospheres. Blank = not run or not scored. Full precision: notes/posttrain-baseline.tsv.
+Written 2026-12-19 04:37 by tools/posttrain_baseline.py from 194 atmospheres. Blank = not run or not scored. Full precision: notes/posttrain-baseline.tsv.
 
 | atmosphere | what | damp ±1K | damp +4K | net TOA +4K | land T2m +4K (K/K) | L6 day 1 (K) | ERF x1.25 | ERF x1.5 | ERF x4 | land/ERF x1.25 | x1.2 d1-3 | x1.2 d8-14 | x4 d1-3 | held share |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | arc3 | rc3 | 2.05 | 1.56 | 1.51 | 0.87 | 0.075 | 1.32 | 2.74 | 13.98 | 0.353 | 0.110 | 0.405 | 0.113 | 0.63 |
 | axS1e4 | **rc4** | 2.11 | 1.95 | 1.90 | 0.84 | 0.099 | 1.28 | 2.60 | 17.11 | 0.406 | 0.161 | 0.560 | 0.365 | 0.63 |
-| axS2e4 | rc4 recipe s200 | 2.13 | 1.95 | 1.90 | 0.84 | 0.097 | 1.38 |  |  | 0.389 | 0.158 | 0.584 | 0.365 |  |
+| axS2e4 | rc4 recipe s200 | 2.13 | 1.95 | 1.90 | 0.84 | 0.097 | 1.38 | 2.74 | 17.19 | 0.389 | 0.158 | 0.584 | 0.365 | 0.63 |
 | axS3e4 | rc4 recipe s300 | 2.10 | 1.91 | 1.86 | 0.82 | 0.096 | 1.30 |  |  | 0.404 | 0.156 | 0.525 | 0.362 |  |
 | axS4e4 | rc4 recipe s400 | 1.95 | 1.91 | 1.86 | 0.83 | 0.098 | 1.35 |  |  | 0.366 | 0.160 | 0.522 | 0.364 |  |
-| axS5e4 | rc4 recipe s500 | 2.19 | 1.92 | 1.87 | 0.84 | 0.095 | 1.24 |  |  | 0.428 | 0.156 | 0.507 | 0.361 |  |
-| axN1e2 | shared ocean noise s100 e2 | 2.15 | 1.94 | 1.89 | 0.83 | 0.086 | 1.21 |  |  | 0.443 | 0.141 | 0.530 | 0.343 |  |
-| abD2e4 | a3e6 CFT vs De50 s200 | 2.22 | 2.16 | 2.11 | 0.83 | 0.074 | 1.43 |  |  | 0.336 | 0.134 | 0.483 | 0.488 | 0.61 |
+| axS5e4 | rc4 recipe s500 | 2.19 | 1.92 | 1.87 | 0.84 | 0.095 | 1.24 | 2.60 | 16.87 | 0.428 | 0.156 | 0.507 | 0.361 | 0.61 |
+| axN1e2 | shared ocean noise s100 e2 | 2.15 | 1.94 | 1.89 | 0.83 | 0.086 | 1.21 | 2.55 | 16.70 | 0.443 | 0.141 | 0.530 | 0.343 | 0.61 |
+| abD2e4 | a3e6 CFT vs De50 s200 | 2.22 | 2.16 | 2.11 | 0.83 | 0.074 | 1.43 | 2.77 | 15.94 | 0.336 | 0.134 | 0.483 | 0.488 | 0.61 |
 | abS4e2 | a3e6 CFT vs Se50 s400 e2 | 2.01 | 2.08 | 2.03 | 0.79 | 0.070 | 1.43 |  |  | 0.365 | 0.127 | 0.460 | 0.477 | 0.57 |
-| a2m3e6 | rc4 parent, un-tuned | 2.20 |  |  |  | 0.072 |  |  |  |  |  |  |  |  |
-| a2m5e6 | other 2-member seed, un-tuned | 1.09 |  |  |  | 0.067 |  |  |  |  |  |  |  |  |
+| a2m3e6 | rc4 parent, un-tuned | 2.20 | 1.95 | 1.90 | 0.79 | 0.072 | 1.44 | 2.81 | 18.06 | 0.355 | 0.120 | 0.423 | 0.320 |  |
+| a2m5e6 | other 2-member seed, un-tuned | 1.09 | 0.94 | 0.91 | 0.30 | 0.067 | unstable | 1.84 | 10.90 | unstable | 0.084 | 0.351 | -0.123 |  |
 | a3e6 | 3-member, un-tuned | 2.05 | 2.05 | 2.00 | 0.78 | 0.060 | 1.44 | 2.98 | 17.65 | 0.400 | 0.113 | 0.339 | 0.460 | 0.55 |
 | a1e6 | 3-member, un-tuned | 2.12 | 1.91 | 1.86 | 0.73 | 0.115 | 1.44 | 2.83 | 19.34 | 0.433 | 0.219 | 0.535 | 0.227 | 0.49 |
 | a2e6 | 3-member, un-tuned | 1.98 | 1.72 | 1.67 | 0.72 | 0.139 | 1.43 | 2.82 | 15.72 | 0.424 | 0.235 | 0.526 | -0.190 | 0.52 |
 | a4e6 | 3-member, un-tuned | 1.95 | 2.05 | 2.00 | 0.67 | 0.100 | 1.59 | 3.11 | 14.43 | 0.367 | 0.162 | 0.462 | 0.044 | 0.50 |
 | a5e6 | 3-member, un-tuned | 0.88 | 0.87 | 0.84 | 0.70 | 0.082 | 1.24 | 2.18 | 14.87 | 0.734 | 0.137 | 0.468 | -0.110 | 0.23 |
 | E3SM v3 | reference (see section 3) | none | 1.93 | 1.85 | 1.38 | none | 1.84 | 3.15 | ~6.3 (estimate) | 0.144 | none | none | none | none |
-| | **seed SD, rc4 recipe** (5 CFT seeds, one parent) | 0.087 (n=5) | 0.021 (n=5) | 0.022 (n=5) | 0.008 (n=5) | 0.0016 (n=5) | 0.059 (n=5) |  |  | 0.0229 (n=5) | 0.0024 (n=5) | 0.0314 (n=5) | 0.0019 (n=5) |  |
+| | **seed SD, rc4 recipe** (5 CFT seeds, one parent) | 0.087 (n=5) | 0.021 (n=5) | 0.022 (n=5) | 0.008 (n=5) | 0.0016 (n=5) | 0.059 (n=5) | 0.079 (n=3) | 0.169 (n=3) | 0.0229 (n=5) | 0.0024 (n=5) | 0.0314 (n=5) | 0.0019 (n=5) | 0.013 (n=3) |
 <!-- GENERATED END -->
 
 ERF in W m-2; land/ERF = fast land T2m change per unit ERF, K per W m-2; step columns (x1.2, x4) = land T2m change in K per 100 ppm;
@@ -152,3 +152,12 @@ Still proposals: which CO2 tests to tune on, and the remaining items.
   Last column = (4 x D4 - 2 x D2) / 2. rc3's damping falls as the warming grows; rc4's hardly does. So rc3's error appears mainly at large warming, and small-warming tests mostly miss it.
   +2 K is not blind like ±1 K, but it shows only half the gap and has no E3SM reference. The ±1 K runs use year 2 and the others years 2-5, so compare the first column loosely.
   Proposal (user to decide): tune at +4 K on other start years and seeds than the judging runs, and judge on the existing +4 K set plus the OLR/SW split and the present-day guards.
+- 12-19 04:40 Table regenerated: rc4's parent (a2m3e6), a2m5e6 and the full CO2 ladders of axS2e4, axS5e4, axN1e2 and abD2e4 are now in. A CO2 step with a run that became unstable now shows "unstable"
+  (one case: a2m5e6 at x1.25, seed 1 diverged in year 2; that atmosphere was already rejected).
+  1. rc4's CO2 errors come mostly from its parent: 4xCO2 forcing 18.1 (rc4 17.1), x1.25 1.44, land/ERF 0.355 (rc4 0.41). With the +4 K damping (1.95 in both), neither property was changed much by the fine-tune.
+  2. New since the first version, for the choice of targets (rc3 atmosphere, details in the notes named):
+     - INRANGE.md: the CO2 and SST errors already exist inside the training range, where they offset: land total right (2.23 / 2.20 K), 43% of it from CO2 alone, 0.33 K per W m-2 against about 0.14 in E3SM.
+       A fix of the CO2 part alone would therefore lower the historical land warming; the SST part has to be raised with it (guard in section 6).
+     - INRANGE.md: the damping depends strongly on the SST pattern (+4 K over the tropics 2.61, outside 0.59, uniform 1.56 W m-2 K-1). Uniform steps leave this unconstrained, and there is no E3SM reference for the patterns.
+     - VERTICAL.md: the CO2 response is complete within 3-6 days over the ocean, so short rollouts see it; the SST response needs more than 20 days, so it needs monthly means as targets.
+     - CORRECTION.md: the depth of the ocean heat correction does not matter for the sensitivity (3.88 / 3.87 K), so it is not a tool for this.

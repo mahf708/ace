@@ -3,9 +3,10 @@
 
     python3 tools/posttrain_baseline.py      (reads eval/results/{co2,gates}-a*.json only; no model output; seconds)
 Writes notes/posttrain-baseline.tsv (all atmospheres, full precision) and rewrites the block between the GENERATED markers of
-notes/POSTTRAIN-BASELINE.md (selected systems + spread). Missing tests are left blank, never filled in.
+notes/POSTTRAIN-BASELINE.md (selected systems + spread). Missing tests are left blank, never filled in; a CO2 step in which
+a run became unstable shows 'unstable'.
 """
-import glob, json, os, re, statistics as st
+import glob, json, math, os, re, statistics as st
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -46,9 +47,17 @@ def row(tag):
     for name, src, path in COLS:
         v = get(d[src], *path)
         out[name] = v[0] if isinstance(v, list) else v   # p4k: [mean, min, max]
+    for r in ("x0p5", "x1p25", "x1p5", "x2", "x4"):   # a run that became unstable is no forcing: mark it, never average it
+        t = [get(d["co2"], "erf", "rungs", r, k) for k in ("t2m", "t2m_land")]
+        if any(v is not None and (not math.isfinite(v) or abs(v) > 15) for v in t):
+            for k in out:
+                if k.startswith(f"erf_{r}_"):
+                    out[k] = None
+            out["unstable"] = " ".join(filter(None, [out.get("unstable"), r]))
     for r in ("x1p25", "x1p5"):
         a, b = out[f"erf_{r}_t2m_land"], out[f"erf_{r}_ntoa"]
         out[f"land_per_erf_{r}"] = a / b if a is not None and b else None
+    out["unstable"] = out.pop("unstable", None)   # last column
     return out
 
 
@@ -71,7 +80,7 @@ L = [f"Written {datetime.now():%Y-%m-%d %H:%M} by tools/posttrain_baseline.py fr
      "| atmosphere | what | " + " | ".join(h for h, _, _ in SHOW) + " |", "|" + "---|" * (len(SHOW) + 2)]
 empty = {k: None for k in keys}
 for t, d in SEL:
-    L.append(f"| {t} | {d} | " + " | ".join(fm(rows.get(t, empty)[k], n) for _, k, n in SHOW) + " |")
+    L.append(f"| {t} | {d} | " + " | ".join(("unstable" if any(f"_{u}" in k and "erf" in k for u in (rows.get(t, empty)["unstable"] or "").split()) else fm(rows.get(t, empty)[k], n)) for _, k, n in SHOW) + " |")
 ref = {"damp +4K": "1.93", "net TOA +4K": "1.85", "land T2m +4K (K/K)": "1.38", "ERF x1.25": "1.84", "ERF x1.5": "3.15", "ERF x4": "~6.3 (estimate)", "land/ERF x1.25": "0.144"}
 L.append("| E3SM v3 | reference (see section 3) | " + " | ".join(ref.get(h, "none") for h, _, _ in SHOW) + " |")
 fam = [rows[t] for t in ("axS1e4", "axS2e4", "axS3e4", "axS4e4", "axS5e4") if t in rows]
