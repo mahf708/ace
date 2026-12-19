@@ -124,7 +124,7 @@ CO2 proposal (x1.25 against 1.84 W m-2 and 0.144 K per W m-2): those references 
 
 - **CO2 target:** the same difference in E3SMv3 piClim-histall, 2005-2019 minus 1950-1962 (both without major eruptions and inside the training CO2 range):
   net TOA +1.47 ± 0.07 W m-2 and land T2m +0.274 ± 0.016 K (mean and standard error of 3 members; eval/results/posttrain-co2-reference.json). It calibrates the CO2 input as a
-  proxy for the net historical forcing change; it does not identify the response to CO2 alone. Report OLR and SW too; their E3SMv3 parts still have to be computed.
+  proxy for the net historical forcing change; it does not identify the response to CO2 alone. Judge the parts too, as net downward changes: longwave +1.79 ± 0.06, shortwave -0.31 ± 0.02 W m-2. Scorer: eval/posttrain_tune.py.
 - **The damping references are approximate:** one ten-year pair of a pre-release version under repeating present-day conditions. Allow for its sampling error.
 - **Monitors, reported but not scored against a target** (no matching E3SMv3 run): L6, the step tests, ±1 K and +2 K damping (a fix tuned at +4 K must not distort small warming), x1.5 and x2, x4
   (its reference is an approximate, CO2-only estimate, so a proxy for all forcing need not meet it), the land trend with CO2 held, the in-range factorial runs, the SST patterns.

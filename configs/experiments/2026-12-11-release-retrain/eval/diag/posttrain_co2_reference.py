@@ -29,6 +29,13 @@ for e in ("histall", "histGHG"):
     y = np.asarray(E[e]["years"])
     q = {k: [float(np.asarray(m)[(y >= HI[0]) & (y <= HI[1])].mean() - np.asarray(m)[(y >= LO[0]) & (y <= LO[1])].mean()) for m in E[e][f"{k}_members"]] for k in ("N", "land")}
     out[e] = {k: {"members": m, "mean": float(np.mean(m)), "se": float(np.std(m, ddof=1) / len(m) ** .5)} for k, m in q.items()}
+    for k, v, sgn in (("SW", "FSNT", 1), ("LW", "FLNT", -1)):  # net downward parts
+        m = []
+        for mem in P.EXPS[e]:
+            y, x = P.e3sm_glb(f"piClim-{e}_{mem}", v)
+            m.append(sgn * float(x[(y >= HI[0]) & (y <= HI[1])].mean() - x[(y >= LO[0]) & (y <= LO[1])].mean()))
+        out[e][k] = {"members": m, "mean": float(np.mean(m)), "se": float(np.std(m, ddof=1) / len(m) ** .5)}
+    assert abs(out[e]["SW"]["mean"] + out[e]["LW"]["mean"] - out[e]["N"]["mean"]) < 1e-6
     out[e]["land_per_N"] = out[e]["land"]["mean"] / out[e]["N"]["mean"]
 json.dump(out, open(f"{HERE}/../results/posttrain-co2-reference.json", "w"), indent=1)
 print(json.dumps(out, indent=1))
