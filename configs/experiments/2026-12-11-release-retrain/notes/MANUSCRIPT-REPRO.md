@@ -177,3 +177,7 @@ Results that change earlier statements:
 - Land temperature teleconnection is too weak: amplitude 0.90 [0.78, 1.01] DJF, 0.83 [0.66, 0.90] JJA (1979-2014);
   piControl 0.67 (all months, one 70-year reference). Tropical precipitation is right: 1.02 [0.99, 1.04] DJF, r 0.98.
 - LE member 0201 has no precipitation before 1996 in the W3 cache and is left out for precipitation.
+- `eval/diag/manuscript/enso_band_share.py` -> `eval/results/enso-band-share-rc3.json`: share of 2-7-year power at 2-3 years, reproducing the
+  published LE values (0.38, 0.52). piControl: rc3 0.675 [0.57, 0.78], E3SM 0.655 (two windows only). The excess is seen in the historical runs.
+- `eval/diag/pi_compare.py [--reduce]`: drift, means and variability for pi-rc3, pi-wu and E3SM with one code; tested on rc3 and E3SM, the pi-wu
+  runs are picked up once they carry DONE.
