@@ -29,6 +29,8 @@ Stages (compute node for climo; run under E3SM-Unified for climo and diags):
     python eval/diag/manuscript/fig02_mean_climate.py table             # any python with numpy+matplotlib
 Work dir: eval/diag/out/manuscript/e3sm_diags/{cache/eamh0,climo-members,climo,obs,cfg,results}
 Writes out/manuscript/fig02_mean_climate.{png,pdf}, fig02_mean_climate.json, fig02_mean_climate.tsv
+Another period: MS_WIN=1979-2014 uses only the 1940-start rc3 runs (roll4, roll8) and their own 0101 target, works in
+e3sm_diags_1979-2014 and adds _1979-2014 to the output names. The observed climatologies do not change with MS_WIN.
 """
 import csv
 import glob
@@ -69,14 +71,27 @@ if os.environ.get("MS_SMOKE"):   # development: one year, E3SM + one 1-member se
     SETS = {"rc3-po1": ["ens-rc3-1990-po-m1"]}
 
 
+Y0, Y1, TAG = 1990, 2014, ""
+EAM_CACHE = WORK / "cache" / "eamh0"
+if os.environ.get("MS_WIN"):
+    Y0, Y1 = (int(x) for x in os.environ["MS_WIN"].split("-"))
+    TAG = f"_{Y0}-{Y1}"
+    WORK = S.OUT / f"e3sm_diags{TAG}"
+    WORK.mkdir(exist_ok=True)
+    E3SM_SRC = ["roll-rc3-m1", "roll-rc3-m2"]
+    SETS = {f"rc3-roll{n}": [f"roll-rc3-m{k}" for k in range(1, n + 1)] for n in (4, 8)}
+
+
 def old_modules():
     sys.path.insert(0, str(OLD_DIAGS))
     import make_climo as mc  # noqa: E402
     import run_diags as rd  # noqa: E402
     if os.environ.get("MS_SMOKE"):
         mc.Y0 = mc.Y1 = 1990
+    elif TAG:
+        mc.Y0, mc.Y1 = Y0, Y1
     mc.EAMH0 = EAMH0
-    mc.CACHE = str(WORK / "cache" / "eamh0")
+    mc.CACHE = str(EAM_CACHE)
     mc.RUNS = str(S.RUNS)
     mc.OUT = str(WORK / "climo")
     rd.BASE = str(WORK)
@@ -122,7 +137,7 @@ def average(name, n):
         for v in out.data_vars:
             if "lat" in out[v].dims and np.issubdtype(out[v].dtype, np.floating):
                 out[v] = sum(d[v] for d in ds) / len(ds)
-        out.attrs["title"] = f"{name}: equal-weight mean of {n} members, 1990-2014 climatology"
+        out.attrs["title"] = f"{name}: equal-weight mean of {n} members, {Y0}-{Y1} climatology"
         out.to_netcdf(dst / f"{name}_{tail}")
         for d in ds:
             d.close()
@@ -242,10 +257,10 @@ def table():
         r = [v["ratio"] for k, v in res["sets"][n].items() if k in main]
         res["sets"][n]["_summary"] = {"n": len(r), "median_ratio": float(np.median(r)) if r else None,
                                       "min": float(min(r)) if r else None, "max": float(max(r)) if r else None}
-    S.dump(res, "fig02_mean_climate.json")
+    S.dump(res, f"fig02_mean_climate{TAG}.json")
     cols = ["ref", "var", "obs_mean", "E3SM_mean", "old_E3SM_rmse", "E3SM_rmse", "old_ratio"] + \
         [f"{n}_{x}" for n in SETS for x in ("rmse", "ratio")]
-    with open(S.OUT / "fig02_mean_climate.tsv", "w") as f:
+    with open(S.OUT / f"fig02_mean_climate{TAG}.tsv", "w") as f:
         f.write("\t".join(cols) + "\n")
         for r in rows:
             f.write("\t".join(str(r.get(c)) if isinstance(r.get(c), str) else
@@ -278,12 +293,12 @@ def figure(rows):
         ax.scatter(v, y + dy, color=S.SYSCOL[s], s=35, zorder=3, label=f"{S.LABEL[s]}, roll m1-4")
         ax.scatter(v2, y + dy, color=S.SYSCOL[s], s=30, marker="x", zorder=3, label=f"{S.LABEL[s]}, 1990-start m1-2")
     ax.set(yticks=y, yticklabels=[labels[r["var"]] for r in rows],
-           xlabel="Observational RMSE: emulator / E3SM 0101 (1990–2014)")
+           xlabel="Observational RMSE: emulator / E3SM 0101 (" + f"{Y0}–{Y1})")
     ax.invert_yaxis()
     ax.grid(axis="x", alpha=.18)
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01), frameon=False, fontsize=10, ncol=2)
     fig.tight_layout()
-    S.save(fig, "fig02_mean_climate")
+    S.save(fig, f"fig02_mean_climate{TAG}")
 
 
 if __name__ == "__main__":

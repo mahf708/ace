@@ -107,3 +107,17 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
 - Known effects stated in advance: warming deficit looks larger (0.63 of T3 against 0.79), trend spread looks better; El Chichon and Pinatubo
   fall inside the window and rc3 has no volcanic input. Land fast-response ratio was 1.5 over 1990-2024 and 1.9-2.1 over 1960-2024.
 - All numbers switch to rc3 (ramp on). Windows are not to be changed after seeing results.
+
+## Manuscript switched to rc3 and the common periods (12-18, 19:15-19:30)
+- rc3 here is byte-identical to the released bundle (md5 of atmosphere.tar and ocean.tar equal notes/provenance/B4e3+Se50.yaml of the first
+  campaign). le-rc3 (25) is therefore a second independent sample of the same weights, not a retrained model: T2m trend 1979-2014 0.169 vs 0.163.
+- Figure 2, 1979-2014 (tools/fig02_period.sbatch, MS_WIN in fig02_mean_climate.py; 8 rc3 members): RMSE ratios 0.990-1.079; SST 1.024,
+  PRECT 1.030, TREFHT 1.020, PSL 1.079. Map difference rc3 (25) minus 0101 (map_rmse.py): SST 0.219 K, precipitation 0.205 mm/d, T2m 0.237 K.
+- Figure 3 series (fig03_series.py). Sea ice: the LE archive counts all sea cells, rc3 only the ocean emulator's cells. Measured in five E3SM
+  members: +0.06 (Sep) and +0.55 (Mar) million km2 in area. So ice is now compared with T2 and 0101 on the common cells, not with the LE:
+  1979-2014 mean Sep 4.15 vs T2 3.53, Mar 15.22 vs 14.96; Sep trend -0.32 vs -0.93; 2015-2063 -0.73 vs -0.40. On the common cells March ice in
+  rc3 is slightly high; against the LE it had looked slightly low.
+- T2 trends (t2_periods.py) reproduce the published 0.237 / 0.151 / 0.328.
+- rc3 hindcasts (leads 4-9, rc3 minus E3SM): May -0.089 [-0.247, -0.010], Nov +0.065 [+0.010, +0.150]: both intervals exclude zero.
+- Still no-ramp in the text, labelled so: Nino3.4 RMSE, 12-month-mean second-year skill, subpolar Atlantic, direct drift comparison, ENSO
+  process diagnostics. Still to do: ECS/TCR/Cess section, Figure 5 on 1979-2014.

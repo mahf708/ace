@@ -1,0 +1,403 @@
+{
+ "E3SM_0101": {
+  "HadISST_CL-SST": {
+   "mean": 18.254522086635795,
+   "obs_mean": 18.742141591080408,
+   "rmse": 1.126925880102402,
+   "corr": 0.9931043140481698
+  },
+  "GPCP_v3.2-PRECT": {
+   "mean": 2.991572669961362,
+   "obs_mean": 2.810895324607724,
+   "rmse": 1.018552667038492,
+   "corr": 0.8858275853771647
+  },
+  "ERA5-TREFHT": {
+   "mean": 14.25674938084099,
+   "obs_mean": 14.243202914071782,
+   "rmse": 1.2697173799039225,
+   "corr": 0.9959880848149246
+  },
+  "ceres_ebaf_toa_v4.1-FLUT": {
+   "mean": 238.8957590914128,
+   "obs_mean": 240.233566159975,
+   "rmse": 6.267197168759995,
+   "corr": 0.9786090962324395
+  },
+  "ceres_ebaf_toa_v4.1-FSNTOA": {
+   "mean": 239.15606812613956,
+   "obs_mean": 241.06312164284512,
+   "rmse": 10.793770401399948,
+   "corr": 0.9913939187345389
+  },
+  "ceres_ebaf_toa_v4.1-RESTOM": {
+   "mean": 0.2603090153502298,
+   "obs_mean": 0.8295384498240129,
+   "rmse": 9.073915666056257,
+   "corr": 0.9869143832537758
+  },
+  "ceres_ebaf_surface_v4.1-FLDS": {
+   "mean": 345.2855289315978,
+   "obs_mean": 345.4658685941137,
+   "rmse": 9.126795438460665,
+   "corr": 0.9905531962332849
+  },
+  "ceres_ebaf_surface_v4.1-FSNS": {
+   "mean": 162.15648621378855,
+   "obs_mean": 163.71705562345096,
+   "rmse": 11.963424422479218,
+   "corr": 0.9814388535275165
+  },
+  "ceres_ebaf_surface_v4.1-FLUS": {
+   "mean": 399.487436678248,
+   "obs_mean": 398.923669091059,
+   "rmse": 7.96948803507696,
+   "corr": 0.9937318030571523
+  },
+  "ERA5-LHFLX": {
+   "mean": 86.61216980305302,
+   "obs_mean": 83.33338679143863,
+   "rmse": 14.90686625844072,
+   "corr": 0.9607700434302691
+  },
+  "ERA5-SHFLX": {
+   "mean": 20.234050458867213,
+   "obs_mean": 16.66191426549558,
+   "rmse": 8.009528348079327,
+   "corr": 0.9098497998510683
+  },
+  "ERA5-PSL": {
+   "mean": 1011.6067264305983,
+   "obs_mean": 1011.3957986524281,
+   "rmse": 2.6389218885804344,
+   "corr": 0.9743143111818814
+  },
+  "ERA5-TS": {
+   "mean": 288.40304731331423,
+   "obs_mean": 288.1594435362311,
+   "rmse": 1.5442252964671763,
+   "corr": 0.9946428223795428
+  },
+  "ERA5-PRECST": {
+   "mean": 0.19467856262988234,
+   "obs_mean": 0.23687760513862424,
+   "rmse": 0.20785766917091306,
+   "corr": 0.9269131078715257
+  }
+ },
+ "sets": {
+  "rc3-roll4": {
+   "HadISST_CL-SST": {
+    "mean": 18.256457703396826,
+    "obs_mean": 18.742141591080408,
+    "rmse": 1.15119992049229,
+    "corr": 0.99284717034274,
+    "ratio": 1.0215400505201657
+   },
+   "GPCP_v3.2-PRECT": {
+    "mean": 2.9957994877316376,
+    "obs_mean": 2.810895324607724,
+    "rmse": 1.0422275271886963,
+    "corr": 0.8851000704929106,
+    "ratio": 1.0232436288435045
+   },
+   "ERA5-TREFHT": {
+    "mean": 14.230924460349609,
+    "obs_mean": 14.243202914071782,
+    "rmse": 1.29202191470269,
+    "corr": 0.9958041523381406,
+    "ratio": 1.0175665350036045
+   },
+   "ceres_ebaf_toa_v4.1-FLUT": {
+    "mean": 239.09683965489657,
+    "obs_mean": 240.233566159975,
+    "rmse": 6.21023330940232,
+    "corr": 0.9788215158493224,
+    "ratio": 0.9909107918861048
+   },
+   "ceres_ebaf_toa_v4.1-FSNTOA": {
+    "mean": 239.43459087392375,
+    "obs_mean": 241.06312164284512,
+    "rmse": 10.808134663095164,
+    "corr": 0.9912453462932425,
+    "ratio": 1.0013307918513212
+   },
+   "ceres_ebaf_toa_v4.1-RESTOM": {
+    "mean": 0.33775113137715224,
+    "obs_mean": 0.8295384498240129,
+    "rmse": 9.3665907355553,
+    "corr": 0.9860229189963329,
+    "ratio": 1.0322545503253777
+   },
+   "ceres_ebaf_surface_v4.1-FLDS": {
+    "mean": 345.2046589943042,
+    "obs_mean": 345.4658685941137,
+    "rmse": 9.210801453022233,
+    "corr": 0.9903048171786346,
+    "ratio": 1.009204327535113
+   },
+   "ceres_ebaf_surface_v4.1-FSNS": {
+    "mean": 162.3843052436657,
+    "obs_mean": 163.71705562345096,
+    "rmse": 12.142182289656036,
+    "corr": 0.9807999845111769,
+    "ratio": 1.01494203171802
+   },
+   "ceres_ebaf_surface_v4.1-FLUS": {
+    "mean": 399.4090090774473,
+    "obs_mean": 398.923669091059,
+    "rmse": 8.069800329877333,
+    "corr": 0.9935804318767706,
+    "ratio": 1.0125870437798334
+   },
+   "ERA5-LHFLX": {
+    "mean": 86.6860643152546,
+    "obs_mean": 83.33338679143863,
+    "rmse": 15.204897804234728,
+    "corr": 0.9596905192900023,
+    "ratio": 1.019992903983106
+   },
+   "ERA5-SHFLX": {
+    "mean": 20.32066789212613,
+    "obs_mean": 16.66191426549558,
+    "rmse": 8.153497207456008,
+    "corr": 0.9077179207353937,
+    "ratio": 1.017974698773768
+   },
+   "ERA5-PSL": {
+    "mean": 1011.608348712087,
+    "obs_mean": 1011.3957986524281,
+    "rmse": 2.8502277030239913,
+    "corr": 0.9720893628499825,
+    "ratio": 1.0800727809936146
+   },
+   "ERA5-TS": {
+    "mean": 288.3790895929502,
+    "obs_mean": 288.1594435362311,
+    "rmse": 1.5884361821979138,
+    "corr": 0.9943265336813596,
+    "ratio": 1.0286298157606157
+   },
+   "ERA5-PRECST": {
+    "mean": 0.19455844658610244,
+    "obs_mean": 0.23687760513862424,
+    "rmse": 0.20612815653737052,
+    "corr": 0.9275736334122686,
+    "ratio": 0.991679341732056
+   },
+   "_summary": {
+    "n": 14,
+    "median_ratio": 1.0177706168886862,
+    "min": 0.9909107918861048,
+    "max": 1.0800727809936146
+   }
+  },
+  "rc3-roll8": {
+   "HadISST_CL-SST": {
+    "mean": 18.242725761813578,
+    "obs_mean": 18.742141591080408,
+    "rmse": 1.1534764097697399,
+    "corr": 0.9928142961946451,
+    "ratio": 1.0235601383694597
+   },
+   "GPCP_v3.2-PRECT": {
+    "mean": 2.9947911859273795,
+    "obs_mean": 2.810895324607724,
+    "rmse": 1.0494075394090074,
+    "corr": 0.883913930135295,
+    "ratio": 1.030292859043046
+   },
+   "ERA5-TREFHT": {
+    "mean": 14.219874950044938,
+    "obs_mean": 14.243202914071782,
+    "rmse": 1.2948380620049886,
+    "corr": 0.9957881809951185,
+    "ratio": 1.0197844673930248
+   },
+   "ceres_ebaf_toa_v4.1-FLUT": {
+    "mean": 239.07094649768118,
+    "obs_mean": 240.233566159975,
+    "rmse": 6.292405695097057,
+    "corr": 0.9782898697168234,
+    "ratio": 1.0040222966755727
+   },
+   "ceres_ebaf_toa_v4.1-FSNTOA": {
+    "mean": 239.41905170889842,
+    "obs_mean": 241.06312164284512,
+    "rmse": 10.817442273846336,
+    "corr": 0.9912303541009898,
+    "ratio": 1.002193105056535
+   },
+   "ceres_ebaf_toa_v4.1-RESTOM": {
+    "mean": 0.3481052275915098,
+    "obs_mean": 0.8295384498240129,
+    "rmse": 9.382528189742033,
+    "corr": 0.9859695012667818,
+    "ratio": 1.034010953489488
+   },
+   "ceres_ebaf_surface_v4.1-FLDS": {
+    "mean": 345.11961854713843,
+    "obs_mean": 345.4658685941137,
+    "rmse": 9.231553964836094,
+    "corr": 0.9902700052555066,
+    "ratio": 1.0114781280112812
+   },
+   "ceres_ebaf_surface_v4.1-FSNS": {
+    "mean": 162.37792363761565,
+    "obs_mean": 163.71705562345096,
+    "rmse": 12.144244917200925,
+    "corr": 0.9807987141470241,
+    "ratio": 1.0151144428498204
+   },
+   "ceres_ebaf_surface_v4.1-FLUS": {
+    "mean": 399.3388273992624,
+    "obs_mean": 398.923669091059,
+    "rmse": 8.070368541227046,
+    "corr": 0.993570682049709,
+    "ratio": 1.012658342130143
+   },
+   "ERA5-LHFLX": {
+    "mean": 86.65707811532306,
+    "obs_mean": 83.33338679143863,
+    "rmse": 15.192907204143658,
+    "corr": 0.959696757514427,
+    "ratio": 1.0191885363928166
+   },
+   "ERA5-SHFLX": {
+    "mean": 20.3188813258688,
+    "obs_mean": 16.66191426549558,
+    "rmse": 8.163547513490883,
+    "corr": 0.9074420895256352,
+    "ratio": 1.0192294925141865
+   },
+   "ERA5-PSL": {
+    "mean": 1011.6058067171589,
+    "obs_mean": 1011.3957986524281,
+    "rmse": 2.8469741169295153,
+    "corr": 0.9721146675624323,
+    "ratio": 1.0788398585230574
+   },
+   "ERA5-TS": {
+    "mean": 288.3658104122844,
+    "obs_mean": 288.1594435362311,
+    "rmse": 1.5882581630018004,
+    "corr": 0.9943113379212037,
+    "ratio": 1.02851453517525
+   },
+   "ERA5-PRECST": {
+    "mean": 0.19449138622510878,
+    "obs_mean": 0.23687760513862424,
+    "rmse": 0.20578312228576176,
+    "corr": 0.9279236640524056,
+    "ratio": 0.990019387336411
+   },
+   "_summary": {
+    "n": 14,
+    "median_ratio": 1.0192090144535015,
+    "min": 0.990019387336411,
+    "max": 1.0788398585230574
+   }
+  }
+ },
+ "old": {
+  "HadISST_CL-SST": {
+   "obs_mean": 18.742,
+   "E3SM_mean": 18.34,
+   "E3SM_rmse": 1.115,
+   "emu_rmse": 1.138,
+   "ratio": 1.021
+  },
+  "GPCP_v3.2-PRECT": {
+   "obs_mean": 2.811,
+   "E3SM_mean": 2.997,
+   "E3SM_rmse": 1.017,
+   "emu_rmse": 1.037,
+   "ratio": 1.02
+  },
+  "ERA5-TREFHT": {
+   "obs_mean": 14.243,
+   "E3SM_mean": 14.4,
+   "E3SM_rmse": 1.278,
+   "emu_rmse": 1.289,
+   "ratio": 1.008
+  },
+  "ceres_ebaf_toa_v4.1-FLUT": {
+   "obs_mean": 240.234,
+   "E3SM_mean": 238.966,
+   "E3SM_rmse": 6.175,
+   "emu_rmse": 6.248,
+   "ratio": 1.012
+  },
+  "ceres_ebaf_toa_v4.1-FSNTOA": {
+   "obs_mean": 241.063,
+   "E3SM_mean": 239.261,
+   "E3SM_rmse": 10.837,
+   "emu_rmse": 10.777,
+   "ratio": 0.995
+  },
+  "ceres_ebaf_toa_v4.1-RESTOM": {
+   "obs_mean": 0.83,
+   "E3SM_mean": 0.295,
+   "E3SM_rmse": 9.118,
+   "emu_rmse": 9.352,
+   "ratio": 1.026
+  },
+  "ceres_ebaf_surface_v4.1-FLDS": {
+   "obs_mean": 345.466,
+   "E3SM_mean": 346.192,
+   "E3SM_rmse": 9.099,
+   "emu_rmse": 9.191,
+   "ratio": 1.01
+  },
+  "ceres_ebaf_surface_v4.1-FSNS": {
+   "obs_mean": 163.717,
+   "E3SM_mean": 162.073,
+   "E3SM_rmse": 11.985,
+   "emu_rmse": 12.087,
+   "ratio": 1.009
+  },
+  "ceres_ebaf_surface_v4.1-FLUS": {
+   "obs_mean": 398.924,
+   "E3SM_mean": 400.199,
+   "E3SM_rmse": 7.97,
+   "emu_rmse": 8.019,
+   "ratio": 1.006
+  },
+  "ERA5-LHFLX": {
+   "obs_mean": 83.333,
+   "E3SM_mean": 86.765,
+   "E3SM_rmse": 14.908,
+   "emu_rmse": 15.119,
+   "ratio": 1.014
+  },
+  "ERA5-SHFLX": {
+   "obs_mean": 16.662,
+   "E3SM_mean": 20.17,
+   "E3SM_rmse": 7.994,
+   "emu_rmse": 8.126,
+   "ratio": 1.017
+  },
+  "ERA5-PSL": {
+   "obs_mean": 1011.396,
+   "E3SM_mean": 1011.616,
+   "E3SM_rmse": 2.655,
+   "emu_rmse": 2.817,
+   "ratio": 1.061
+  },
+  "ERA5-TS": {
+   "obs_mean": 288.159,
+   "E3SM_mean": 288.544,
+   "E3SM_rmse": 1.566,
+   "emu_rmse": 1.586,
+   "ratio": 1.013
+  },
+  "ERA5-PRECST": {
+   "obs_mean": 0.237,
+   "E3SM_mean": 0.192,
+   "E3SM_rmse": 0.211,
+   "emu_rmse": 0.209,
+   "ratio": 0.991
+  }
+ },
+ "notes": "Fig. 2 analogue (manuscript make_overview_figures.py mean_climate(), evidence runs/e3smv3-gap/diags_vs_obs.tsv):\nobservational RMSE ratio emulator / E3SM 0101 of the 1990-2014 annual-mean climatology, e3sm_diags lat_lon ANN global\nmetrics, same 14 (reference, variable) rows, for rc3 and a3e6-orc3, with the E3SM 0101 side recomputed by the same code.\n\nOld pipeline (O = old campaign, read-only): O/scripts/e3smv3_gap/diags_release.py (+ a2_diags_summary.py) on top of\nO/scripts/e3sm_diags/{make_climo,run_diags}.py. This script IMPORTS those two modules read-only (no bytecode written)\nand only redirects their module-level paths, so the climatology construction (count-weighted monthly climos,\nday-weighted ANN, PRECT/PRECST/TREFHT=Tat2m/FSNTOA=SOLIN-FSUTOA/RESTOM/PSL reduction/ICEFRAC/OCNFRAC derivations,\nSOLIN/LANDFRAC/PHIS from the 0101 eam.h0 files), the obs directory (1985-2014 climatologies preferred) and the\nfiltered package cfg are the old ones. Differences from the old run, by necessity:\n  * members: the old 4-member mean of ens-Scft-B4-e3-1990-S-m{1..4}-po (1990-start). In N only m1-m2 of the 1990-start\n    -po runs keep raw monthly files (collect.py janitor), so three emulator sets per system are built:\n      <SYS>-po2    ens-<SYS>-1990-po-m1,m2 (same design as old, 2 members)\n      <SYS>-roll4  roll-<SYS>-m1..4, 1990-2014 of the 1940-start uninterrupted runs (4 members, like old)\n      <SYS>-roll8  roll-<SYS>-m1..8\n    The ensemble-mean RMSE shrinks with member count (noise averaging), so compare like counts.\n  * E3SM-0101: the target of ens-rc3-1990-po-m1 (checked identical to ens-a3e6-orc3-1990-po-m1's target), built and\n    scored with the same code in the same e3sm_diags version as the emulator sets (old: E3SM-0101 from an old run's\n    target, scored in the old pipeline's run).\n  * eam.h0 source: /pscratch/sd/m/mahf708/e3sm-members/v3.LR.historical_0101.aigo/run (the old path under\n    /pscratch/sd/m/mahf708/v3.LR.historical_0101.aigo/run no longer holds the eam.h0 files; same case).\n  * e3sm_diags: E3SM-Unified \"latest\" at run time (1.14.0, e3sm_diags 3.3.0 on 2026-12-14; load_latest pointed at\n    1.14.0 since 11-22, so the old 12-05 run most likely used the same). Only the lat_lon set, ANN season."
+}
