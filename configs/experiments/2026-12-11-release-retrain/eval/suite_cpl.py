@@ -237,6 +237,11 @@ def main():
         for i, j in ((50, 70), (60, 80), (120, 140)):
             L.append(f"| E3SM {k} | 1 | {i + 1}-{j} | {E[k]['t2m'][i:j].mean():+.2f} |  | {E[k]['ntoa'][i:j].mean():+.2f} |  | "
                      f"{f'{E[k]['t2m'][i:j].mean():.2f}' if k == 'pct1' and i == 60 else ''} |  |")
+    # annual anomalies (linear control fit) for figures: member means, and each member's T2m and net TOA
+    res["series"] = {"e3sm": {k: {v: x.tolist() for v, x in E[k].items()} for k in E},
+                     "rc3": {e: {"mean": {v: mean(an, v).tolist() for v in ("t2m", "ntoa", "sst")},
+                                 "members": {str(m): {v: x[v].tolist() for v in ("t2m", "ntoa")} for m, x in an.items()}}
+                             for e, an in AN.items() if an}}
     with open(a.out + ".json", "w") as fh:
         json.dump(res, fh, indent=1)
     with open(a.out + ".md", "w") as fh:
