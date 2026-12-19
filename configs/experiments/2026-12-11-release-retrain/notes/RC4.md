@@ -41,3 +41,10 @@ Nothing here speaks for rc4 over rc3. The subsurface measures follow below.
 **12-19 00:56: thermocline and recharge measures of the same runs** (eval/results/enso-ocean-axS1e4-orc3.md). Nine of 36 differ by more than twice their standard error, and three do so in both starts: the recharge-oscillator damping is weaker
 (growth rate +0.077 ± 0.027 and +0.090 ± 0.029 per year), the month-to-month noise is weaker (-0.20 ± 0.08 and -0.24 ± 0.07 K per year; E3SM 3.94 and 4.12, rc3 3.41, rc4 3.21 and 3.17), and the thermocline tilt responds more to the wind
 (+0.40 ± 0.16 and +0.56 ± 0.23 m per 1e-2 N m-2). Weaker damping and weaker noise offset each other, so the Niño3.4 SD is the same. The noise of rc4 is further from E3SM than that of rc3. This does not change the choice of rc3.
+
+## Preindustrial control (scored 12-19 04:45, `eval/diag/pi_steady.py axS1e4-orc3` -> `eval/results/pi-steady-axS1e4-orc3.json`)
+Six runs (4 x 40 yr, 2 x 70 yr) with the same starts as rc3; the first two years dropped, 95% intervals adjusted for lag-1 autocorrelation.
+- SST trend, 70-yr runs: +0.12 ± 0.08 and +0.08 ± 0.09 K/century (rc3 +0.03 ± 0.07 and +0.02 ± 0.06; E3SM over the same years -0.01). All six rc4 runs are positive (+0.06 to +0.30); rc3 has two negative.
+- Global T2m, 70-yr runs: +0.07 ± 0.07 and +0.08 ± 0.07 K/century (rc3 +0.04 ± 0.09 and +0.03 ± 0.07).
+- Mean state and sea-ice fraction trends are close to rc3. Year-to-year s.d. of SST about the trend 0.046 K (rc3 0.051, E3SM 0.080).
+Reading: a small warming drift, somewhat larger than in rc3. The difference between rc3 and rc4 was not tested. It does not change the choice of rc3.
