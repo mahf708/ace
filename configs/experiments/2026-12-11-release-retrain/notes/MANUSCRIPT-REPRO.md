@@ -238,7 +238,7 @@ comparison stays out of the manuscript. Entries `wupub-m1..4` in `eval/results/p
 - From the published states global SST trends are -0.20 to -0.03 K per century over 40 years (all but one interval include zero) and Nino3.4 SD is 0.88-1.16 K, mean 1.0, so the lower amplitude than in rc3 does not need our states.
 - If the comparison is wanted after all, the fair basis is the four runs from the published states, not ours. That is a new choice made after seeing the data and is left to the user.
 
-## Rule for the transient climate response, written 12-19 06:19 before the runs reached year 80
+## Rule for the transient climate response, written 12-19 06:19 before any output after year 70 was scored
 
 Runs: four 1%-per-year runs and their four controls, 140 years in 35-year pieces (31-suite-long4-*), pieces a-c give years 1-105. Reviewed by codex and agy.
 
