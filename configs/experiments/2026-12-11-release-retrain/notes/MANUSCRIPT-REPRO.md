@@ -277,3 +277,15 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
 - The former Section 5.4 and its figure are now in Text S10 and Figure S4; the rivers figure is Figure 8. Section 5.3 keeps the main points in three paragraphs.
 - Reviewed by codex and agy. Fixed from their reviews: the intercept is per doubling (the first short version left that out), Table 1 still said eight runs, two stale references
   (rivers maps in the SI, the 4 x CO2 forcing in the ClimateBench paragraph), repeated results in Text S10. Audit 734 of 734, latexdiff rebuilt, changed pages checked by eye. Uncommitted.
+
+## 12-19 midday: citations, and claims checked against the papers (user request)
+- References 19 -> 168, every key cited and present; each entry checked against a bibliographic index. Not every cited paper was read in full: the ones we could not open
+  are listed in /pscratch/sd/m/mahf708/tmp-six-runs/citations/PAPERS-TO-FETCH.md (reading notes are in notes/ next to it).
+- Corrected: which earlier emulator introduced what (sea ice, noise conditioning, random rollout length); 15 CMIP5 models, not 11 (Andrews et al. 2012, Table 1); "upper limit" of skill is now
+  "score expected of a perfect emulator"; ClimateBench targets are necessary, not sufficient.
+- New checks: (1) resampling members as well as start years, the Nino3.4 differences from E3SMv3 at leads 4-9 (HadISST) are -0.089 [-0.241, +0.002] in May and +0.065 [-0.007, +0.173] in November:
+  both intervals now just include zero (years only: they did not) (eval/s2d/member_boot.py, eval/results/s2d-member-bootstrap-rc3.md). (2) 0.05 W m-2 of deep-ocean drift in the controls, blended
+  air/sea temperature trends, coastal cells of the flux remapping, the IEFLX term (eval/diag/physcheck/). (3) The heat uptake excess of the ocean-only runs is the heat carried by fresh water.
+- Observed MJO ratios (2.58, 2.71) are NOAA interpolated OLR (Liebmann and Smith 1996) and ERA5; now cited.
+- Reviewed by codex and agy; audit 754 of 754, latexdiff rebuilt, all pages scanned for unresolved references. Uncommitted.
+- For the authors to confirm: JRA55-do as the source of the ocean forcing, a source for exact restarts of E3SM, the E3SM Diagnostics version.

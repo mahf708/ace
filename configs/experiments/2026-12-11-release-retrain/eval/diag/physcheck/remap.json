@@ -1,0 +1,12 @@
+{
+ "global_native": 0.33934117453659013,
+ "A_native": 0.3898790959889835,
+ "global_remap": 0.34118924466989464,
+ "B_remap_product": 0.3913717968644853,
+ "C_remap_flux_x_remap_frac": 0.4625786197820979,
+ "D_emulator_partition": 0.4625786193360367,
+ "ofrac_native": 0.7065908233200204,
+ "ofrac_remap": 0.7065723170625364,
+ "ofrac_5d": 0.7065723170404028,
+ "max_TREFHT_difference_LE_vs_rerun": 39.27833211540809
+}
