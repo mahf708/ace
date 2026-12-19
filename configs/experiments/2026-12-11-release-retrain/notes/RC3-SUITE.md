@@ -148,7 +148,11 @@ Estimated total about 710 GPU-h (180 node-h).
 
 **Cess +4 K** (eval/cess.py, eval/results/cess.md). Feedback is -dN/dT2m(global air), not per K of SST. rc3 1.88 +/- 0.01 on 1990-94 SST,
 2.01 +/- 0.02 on preindustrial SST, E3SMv3 1.65 (development version v3b02, present-day F2010, years 2-11; source in eval/ref/e3sm-cess/README.md).
-rc3 warms land air by 3.50 K against 5.54 K in E3SM. The 1979-2014 runs (31-suite-cess79) have not run yet.
+rc3 warms land air by 3.50 K against 5.54 K in E3SM. 
+12-18 22:45, headline: 36-year runs on 0101 SST 1979-2014 (4 seeds, years 2-36): feedback 1.92 +/- 0.00 W m-2 K-1 (net TOA -6.17 +/- 0.02, global air
++3.21 K). It weakens slowly, 1.98 in 1980-89, 1.93 in 1990-99, 1.88 in 2000-14. Land air warms 3.48 +/- 0.01 K (same method on 1990-94: 3.49).
+So rc3 damps about 16% more per K of air warming than E3SMv3, but warms the air 29% less for the same SST change; per K of SST it damps less (1.54 / 1.85).
+E3SMv3 is one 10-year run of a pre-release version with repeating present-day forcing, so the comparison is approximate.
 
 **ClimateBench v2** (arXiv 2610.04558; eval/diag/cb2, outputs eval/diag/out/cb2, job 63464695). Order: tools/cb2_members.sbatch,
 tools/cb2_prep.sbatch, tools/cb2_score.sbatch. Check: observed 1950-2024 trends 0.157-0.163 K per decade, as in the earlier evaluation.
