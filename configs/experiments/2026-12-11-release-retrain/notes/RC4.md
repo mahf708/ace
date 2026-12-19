@@ -36,4 +36,8 @@ rule 4 fails: report it to the user and reconsider the promotion. Report the hel
 **12-19 00:52: 40-year paper-output runs (52-diag-po-rc4, 16 runs) reduced.** Evidence only. ENSO feedbacks against rc3 (eval/results/enso-feedback-axS1e4-orc3.md, 8 members per start): Niño3.4 SD -0.03 ± 0.04 K (1950 start) and
 -0.06 ± 0.06 K (1990 start); latent-heat and net-heat damping, wind-stress coupling and stress width do not differ. Three of 22 quantities differ by more than twice their standard error (spectral peak 1950, wind noise and 12-month
 autocorrelation 1990); about one is expected by chance, and none holds for both starts. Climate: T2m trend +0.011 ± 0.005 (1950) and -0.020 ± 0.014 K per decade (1990), mean SST +0.055 ± 0.009 and +0.025 ± 0.014 K.
-Nothing here speaks for rc4 over rc3. Raw monthly output kept (the subsurface ENSO extraction has not been run).
+Nothing here speaks for rc4 over rc3. The subsurface measures follow below.
+
+**12-19 00:56: thermocline and recharge measures of the same runs** (eval/results/enso-ocean-axS1e4-orc3.md). Nine of 36 differ by more than twice their standard error, and three do so in both starts: the recharge-oscillator damping is weaker
+(growth rate +0.077 ± 0.027 and +0.090 ± 0.029 per year), the month-to-month noise is weaker (-0.20 ± 0.08 and -0.24 ± 0.07 K per year; E3SM 3.94 and 4.12, rc3 3.41, rc4 3.21 and 3.17), and the thermocline tilt responds more to the wind
+(+0.40 ± 0.16 and +0.56 ± 0.23 m per 1e-2 N m-2). Weaker damping and weaker noise offset each other, so the Niño3.4 SD is the same. The noise of rc4 is further from E3SM than that of rc3. This does not change the choice of rc3.
