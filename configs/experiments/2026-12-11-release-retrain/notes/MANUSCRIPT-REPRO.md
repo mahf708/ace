@@ -98,3 +98,12 @@ ice-loss deficit. Its smaller tier-2 trend bias (score 1.11 vs 1.60) is window-s
   - Not part of the promotion rule, and x4 is far outside the training CO2 range, but it must be stated with rc4.
 - 12-18 09:30 C20 in the manuscript's own terms (ratio to E3SM piClim-histGHG, all GHG): ERF at 426 ppm 0.83 rc4 vs 0.87 rc3; 355-to-426 increment 1.01 vs 1.09; fast land response at 426 ppm 2.35x vs 2.24x. C24: the E3SM 6.30 is an estimate (2 x Gregory F2x), not a fixed-SST ERF.
 - 12-18 09:30 +4K damping (not a numbered claim): rc4 1.95 [1.92, 1.97], rc3 1.56 [1.53, 1.58], E3SM 1.93. Any text that calls the +4K damping too weak does not hold for rc4.
+
+## Comparison periods for the manuscript (user decision, 12-18 evening; fixed BEFORE recomputing)
+- Historical: 1979-2014 for every result where possible, with or without observations. Future: 2015-2063.
+- Exceptions and caveats (or parentheticals) only where something needs stressing, always stated: hindcast start years, extremes (runs cover
+  1980-2010), observational records shorter than the window (models cut to the same years), the training cutoff 2039.
+- SI table: main metrics repeated over 1950-2014. Main text keeps one sentence on trend spread (0.55 of T3 over 1950-2014, 0.92 over 1979-2014).
+- Known effects stated in advance: warming deficit looks larger (0.63 of T3 against 0.79), trend spread looks better; El Chichon and Pinatubo
+  fall inside the window and rc3 has no volcanic input. Land fast-response ratio was 1.5 over 1990-2024 and 1.9-2.1 over 1960-2024.
+- All numbers switch to rc3 (ramp on). Windows are not to be changed after seeing results.
