@@ -85,11 +85,11 @@ def ms(v):
 
 def main():
     known = "--known-answer" in sys.argv
-    inr, pat = ("base", "all", "co2", "sstice", "sst", "uni"), ("p0", "p4", "tr4", "ex4", "cap4")
-    jobs = [(f"inr-{a}-arc3-s{s}", 10) for a in inr for s in range(1, 5)] + [(f"{'suite-amip' if a[0] == 'p' else 'pat'}-{a}-arc3-s{s}", 5) for a in pat for s in range(1, 5)]
+    inr, pat = ("base", "all", "co2", "sstice", "sst", "uni"), ("p0", "m4", "p4", "tr4", "ex4", "cap4", "hot4", "cap4m4")
+    jobs = [(f"inr-{a}-arc3-s{s}", 10) for a in inr for s in range(1, 5)] + [(f"{'suite-amip' if a in ('p0', 'm4', 'p4') else 'pat'}-{a}-arc3-s{s}", 5) for a in pat for s in range(1, 5)]
     with Pool(16) as p:
         Q = dict(zip([j[0] for j in jobs], p.map(run, jobs)))
-    name = lambda a, s: f"suite-amip-{a}-arc3-s{s}" if a in ("p0", "p4") else f"{'pat' if a in pat else 'inr'}-{a}-arc3-s{s}"  # noqa: E731
+    name = lambda a, s: f"suite-amip-{a}-arc3-s{s}" if a in ("p0", "m4", "p4") else f"{'pat' if a in pat else 'inr'}-{a}-arc3-s{s}"  # noqa: E731
 
     def diff(terms, v, k):  # terms: {arm: sign}
         ss = [s for s in range(1, 5) if all(Q[name(a, s)] for a in terms)]
@@ -99,6 +99,7 @@ def main():
     with open(f"{H}/ref/inrange/info.json") as fh:
         info = json.load(fh)
     P = json.load(open(f"{H}/ref/inrange/pattern_dsst.json"))
+    P |= {"hot4": 4 - P["cap4"], "cap4m4": P["cap4"]}  # cap4m4 is compared with m4
     res, L = {"info": info, "inr": {}, "pat": {}}, ["# CO2, SST and sea ice changed separately (rc3 atmosphere alone)", "", "Scorer eval/inrange.py, rules notes/INRANGE.md.", "",
         "| change | seeds | net TOA (W m-2) | global T2m (K) | land T2m (K) | sea T2m 50S-50N (K) | into the surface (W m-2) |", "|---|---|---|---|---|---|---|"]
     T = {a: {a: 1, "base": -1} for a in inr[1:]}
@@ -115,8 +116,8 @@ def main():
     E = res["e3sm0101"] = e3sm()
     L += [f"| E3SM 0101, 2031-39 minus 1951-59 (± from year-to-year variability) | 1 | {f(E['net_glob'])} | {f(E['Tat2m_glob'])} | {f(E['Tat2m_land'])} | {f(E['Tat2m_sea'])} | |", "",
           "| +4 K pattern | seeds | mean SST change (K) | surface damping (W m-2 K-1) | net TOA per K of SST | global T2m per K of SST | net TOA per K of air |", "|---|---|---|---|---|---|---|"]
-    for a in pat[1:]:
-        s, n, t = (diff({a: 1, "p0": -1}, v, "glob") for v in ("sfc", "net", "Tat2m"))
+    for a in pat[2:]:
+        s, n, t = (diff({a: 1, "m4" if a == "cap4m4" else "p0": -1}, v, "glob") for v in ("sfc", "net", "Tat2m"))
         if s is None:
             continue
         dk = P[a]
@@ -142,7 +143,7 @@ if __name__ == "__main__":
         out = {"p4": 4.0}
         with netCDF4.Dataset(f"{I.SRC}/{I.OCN}.1990-01.remapped.nc") as d:
             w = np.cos(np.deg2rad(np.asarray(d["lat"][:], float)))[None, :, None]
-        for arm in I.PAT:
+        for arm in I.PAT[:3]:
             n = t = 0.0
             for y in range(1991, 1995):
                 for m in (1, 4, 7, 10):

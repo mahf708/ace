@@ -27,3 +27,25 @@ changed before any run). Surface damping per K of global-mean SST change, years 
 Scorer eval/inrange.py, written before any run finished; on suite-amip-p4 minus p0 it gives the published damping (1.562) and net TOA (1.510) of results/suite-sst.json.
 Reference for rule 1, E3SM 0101, 2031-39 minus 1951-59: land T2m +2.20 +/- 0.06 K, sea (50S-50N) +1.17 +/- 0.03 K, net TOA +1.07 +/- 0.29 W m-2.
 Mean open-sea SST change of the patterns: `tr4` 2.21 K, `ex4` 1.79 K (sum 4.00), `cap4` 3.63 K.
+
+## Results (12-19 02:41, eval/results/inrange.{md,json}); reading checked by codex and agy (02:45)
+
+1. Along the path (0101, 2031-39 minus 1951-59; rc3 first): land T2m 2.23 / 2.20 K, sea 1.17 / 1.17 K, global 1.66 / 1.66 K, net TOA 0.96 / 1.07 +/- 0.29. Holds.
+   (One realization, inside the training years, and it contains the other forcings that the runs lack except through CO2.)
+2. Parts add up: TOA interaction 0.07 +/- 0.02, 7% of the total, below the 10% of the rule. "Approximately additive".
+3. CO2 alone (314 to 460 ppm) gives 0.95 K, 43% of the land warming: right total, wrong split. Per unit forcing 0.330 K per W m-2; matched fixed-SST runs at
+   x1.25 and x1.5: rc3 0.353 and 0.356, E3SM 0.144 and 0.138. CO2 alone also warms the air over the sea by 0.34 K; SST alone warms it by only 0.77 K per K.
+   So two errors offset inside the training range: too much direct CO2 warming, too little warming from SST.
+4. Sea: `sst` and `uni` agree (0.84 K each). Land does not (1.21 / 0.97 K), so part of the land deficit in uniform +4 K runs comes from the pattern.
+5. Strengthened: the land error per unit forcing is present at CO2 values inside the training range.
+6. `cap4` 0.59, `ex4` 0.59, `tr4` 2.61, `p4` 1.56 W m-2 K-1. The proposed explanation (loss of damping from tropical SST warmer than in training) is rejected.
+   The cap removes the increment from water above 27.55 C, i.e. 0.37 K of the mean or about 9% of the ocean, not "the hottest 1%". The sign is that of the known
+   pattern effect, but no E3SM run with these patterns exists, so the size can't be judged.
+
+## Follow-up (proposed by codex and agy, written 12-19 before the runs)
+
+`hot4`: only the part that `cap4` leaves out, added to p0. `cap4m4`: the change of `cap4`, added to suite-amip-m4 (all water at least 4 K colder), against m4. 8 runs of 5 years.
+7. Surface heat loss from `hot4` (W m-2, not per K) against p4 minus cap4 = 4.12. Within 20%: the strong damping belongs to the warm water alone and the parts add up.
+   Otherwise it needs the surrounding ocean to warm as well.
+8. `cap4m4` per K against `cap4` (0.59) and against p0 minus m4 (1.96). Below 1.0: the weak damping is how the network answers this pattern also where SST
+   is inside the training range. Above 1.6: the weak damping belongs to SST near and above the top of the training range. In between: undecided.

@@ -25,7 +25,7 @@ OCN, ICE = f"{K}.mpaso.hist.am.fmeDerivedFields5D", f"{K}.mpassi.hist.am.fmeSeai
 OUT, SHIFT = f"{C.EVAL}/ref/inrange", 80
 INR = {"base": ("50", "50", "lo"), "all": ("30", "30", "hi"), "co2": ("50", "50", "hi"), "sstice": ("30", "30", "lo"),
        "sst": ("30", "50", "lo"), "uni": ("50", "50", "lo")}  # ocean, ice, CO2; uni = 50 plus the mean open-sea warming
-PAT = ("tr4", "ex4", "cap4")
+PAT = ("tr4", "ex4", "cap4", "hot4", "cap4m4")  # hot4: only what cap4 leaves out; cap4m4: cap4's change added to suite-amip-m4
 
 
 def copy(src, dst, names, shift_days=0.0, fn=None):
@@ -84,7 +84,8 @@ def job(a):
     with netCDF4.Dataset(f"{SRC}/{OCN}.1990-01.remapped.nc") as d:
         L = np.abs(np.asarray(d["lat"][:], float))[None, :, None]
     tr = np.where(L <= 25, 1.0, np.where(L >= 35, 0.0, 0.5 * (1 + np.cos(np.pi * (L - 25) / 10))))
-    fn = {"tr4": lambda x: x + 4 * tr, "ex4": lambda x: x + 4 * (1 - tr), "cap4": lambda x: capped(x, p)}[kind]
+    fn = {"tr4": lambda x: x + 4 * tr, "ex4": lambda x: x + 4 * (1 - tr), "cap4": lambda x: capped(x, p),
+          "hot4": lambda x: 2 * x + 4 - capped(x, p), "cap4m4": lambda x: capped(x, p) - 4}[kind]
     return copy(f"{SRC}/{OCN}.{y}-{m:02d}.remapped.nc", f"{OUT}/{kind}/{OCN}.{y}-{m:02d}.remapped.nc", ("sst", "mask_2d"), 0.0, fn)
 
 
@@ -157,7 +158,7 @@ def configs():
             M._sst_entry(c)["data_path"] = f"{OUT}/{arm}"
             for m in mg:
                 narrow(m, "199[0-5]")
-            C.write_config(f"pat-{arm}-arc3-s{s}", c, f"make_inrange.py: suite-amip-p0 with +4 K SST, pattern {arm}, seed {seed}")
+            C.write_config(f"pat-{arm}-arc3-s{s}", c, f"make_inrange.py: suite-amip-p0 with changed SST, pattern {arm}, seed {seed}")
             n += 1
     print(n, "configs")
 
