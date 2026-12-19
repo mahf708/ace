@@ -113,13 +113,13 @@ def e3sm(n=150, sub=detr):
 
 
 # ------------------------------------------------------------------------------------------- emulator
-HALVES = None  # --first-halves: "a"
+HALVES = None  # --first-halves: "a"; --pieces: e.g. "abc"
 
 
 def pieces(run):
     """Directories of the pieces a run is cut into, from its configs (eval/make_suite_split.py)."""
     name = os.path.basename(run)
-    q = HALVES or "".join(h for h in "abcd" if os.path.exists(f"{HERE}/configs/{name}-seg{h}.yaml"))
+    q = "".join(h for h in "abcd" if (HALVES is None or h in HALVES) and os.path.exists(f"{HERE}/configs/{name}-seg{h}.yaml"))
     return [f"{run}/segment_{h}" for h in q]
 
 
@@ -210,11 +210,15 @@ def main():
     ap.add_argument("--runs-dir", default=f"{HERE}/runs")
     ap.add_argument("--out", default=f"{HERE}/results/suite-cpl")
     ap.add_argument("--first-halves", action="store_true", help="years 1-35 only, to test the figure; not a result")
+    ap.add_argument("--pieces", help="score the runs cut into pieces from these only, e.g. abc = years 1-105; needs its own --out")
     a = ap.parse_args()
+    global HALVES
     if a.first_halves:
-        global HALVES
         HALVES = "a"
         assert "results" not in a.out, "--first-halves needs its own --out"
+    elif a.pieces:
+        assert "abcd".startswith(a.pieces) and os.path.basename(a.out) != "suite-cpl", "--pieces: a, ab, abc; with its own --out"
+        HALVES = a.pieces
     E, Y = e3sm(), e3sm(sub=paired)
     g = gregory(Y["x4"]["t2m"], Y["x4"]["ntoa"], 4.0)
     tcr = float(Y["pct1"]["t2m"][60:80].mean())
