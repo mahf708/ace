@@ -237,3 +237,15 @@ comparison stays out of the manuscript. Entries `wupub-m1..4` in `eval/results/p
 - Our states alone do not explain it: m5 and m6 share one and only m6 drifts. And 3 of 6 against 0 of 4 is weak evidence (Fisher exact p = 0.2). Nothing is claimed about the cause.
 - From the published states global SST trends are -0.20 to -0.03 K per century over 40 years (all but one interval include zero) and Nino3.4 SD is 0.88-1.16 K, mean 1.0, so the lower amplitude than in rc3 does not need our states.
 - If the comparison is wanted after all, the fair basis is the four runs from the published states, not ours. That is a new choice made after seeing the data and is left to the user.
+
+## Rule for the transient climate response, written 12-19 06:19 before the runs reached year 80
+
+Runs: four 1%-per-year runs and their four controls, 140 years in 35-year pieces (31-suite-long4-*), pieces a-c give years 1-105. Reviewed by codex and agy.
+
+1. The paper replaces the years 51-70 sentence with the mean over years 61-80 (the standard definition), whatever the value. The years 51-70 comparison (2.34 against 1.97 K) moves to the supporting information.
+2. Restart check at years 70/71 (eval/diag/cutcheck.py, T2m): mean z over the runs within 2/sqrt(n), and no run beyond |z| = 3.5. If it fails, the old sentence stays.
+3. All four members are used. A member may be missing only for a compute reason, with at least three left; an unstable run is reported, not dropped.
+4. Same treatment for both models: linear fit to the control subtracted. E3SMv3 from our data is 2.37 K (one run); the published 2.33 K is explained in the supporting information.
+5. Mean, member range and number of runs are given for both models. Windows are stated, since the abrupt runs keep years 51-70.
+6. Years after 80 go to the supporting information, unless they show a breakdown, which the main text must then say.
+7. Abstract and key points stay unless the value contradicts them. Close agreement would not be presented as evidence for the right mechanism (the intercept and damping errors compensate).
