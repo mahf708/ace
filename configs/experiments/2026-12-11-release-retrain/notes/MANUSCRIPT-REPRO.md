@@ -220,3 +220,12 @@ In-sample = used to train both components (0101, 0201); out-of-sample = withheld
 - Sources: suite-cpl.json, x4-parts.json, cess.json, suite-pi.json, piClim runs. The old Figure 8 files (fig08_offpath) are no longer used by the text but still in the repository.
 - codex and agy reviewed the draft and then the final text. After the second review: no claim about errors inside the training range, "16% higher" instead of "broadly similar", the shortwave/longwave
   cancellation no longer given as a reason for the sensitivity, the missing E3SMv3 2x reference stated, the base years of the +4 K pair stated.
+
+## 12-19: preindustrial runs of the Wu et al. emulator, results and a check
+
+`eval/results/pi-compare.json` (six runs each, same years and lengths). Global SST: 70-year trends -0.02±0.05 and +0.07±0.07 K per century (rc3 0.02±0.07, 0.03±0.06; E3SM -0.03±0.15).
+Ocean heat +0.006 to +0.059 W m-2 (rc3 0.031 to 0.067, E3SM -0.019±0.037). Niño3.4 SD 0.99 K (0.79-1.16), rc3 1.27 (1.12-1.47), E3SM 1.20.
+Sea ice: in m1, m4, m6 September Arctic ice grows by 4.2, 5.0, 3.9 million km2 per century while March Antarctic ice shrinks; m2, m3, m5 stay steady. m5 and m6 share a starting state and differ
+only in the seed. Their paper reports no sea-ice time series. The drifting runs also have the lower Niño3.4 SD (0.79-1.00 against 1.07-1.16). Nothing goes into the manuscript before this is checked.
+Check (written before the runs): pi-wupub-m1..4, 40 years from the three published starting states (the first one twice, seeds 611-614), everything else as shipped. If at least one shows the same change
+(September Arctic trend above +3 million km2 per century, interval excluding zero), our starting states are not needed for it. If none does (chance 1 in 16 at a rate of one half), they are suspect.

@@ -25,6 +25,8 @@ CA, OUT = f"{N}/eval/diag/cache/pi-compare", f"{N}/eval/results/pi-compare.json"
 LF = {"rc3": "/pscratch/sd/m/mahf708/e3sm-hist-inputs/landfrac5d/landfrac5d.1990.nc",
       "wu": "/pscratch/sd/m/mahf708/wu2026-samudrace-pi/pkg/forcing_data/atmosphere-forcing-1yr.nc"}
 JOBS = [("rc3", m, "predictions") for m in range(1, 7)] + [("rc3", 5, "target")] + [("wu", m, "predictions") for m in range(1, 7)]
+LF["wupub"] = LF["wu"]
+JOBS += [("wupub", m, "predictions") for m in range(1, 5)]  # same model from the published starting states
 DZ = np.diff([0, 20, 30, 40, 50, 80, 110, 140, 170, 230, 410, 530, 1020, 1080, 1720, 1980, 2820, 3380, 4620, 6380.])
 RHOCP, AE = 1026 * 3996., 5.101e14
 
