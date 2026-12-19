@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Atmospheric rivers (ARs) and their predictors, EXPLORATORY. Plan, written first: notes/AR-PREDICTORS.md.
   python -I eval/diag/ar_predictors.py prep     # masks and RMM for rc3's free runs with the ice limiter (CPU node)
+  python -I eval/diag/ar_predictors.py redetect # hindcast masks with the thresholds of the free runs
   python -I eval/diag/ar_predictors.py score    # parts A-D -> eval/results/ar-predictors.{json,md}, eval/ref/s2s/ar_maps.npz
 """
 import json
@@ -128,6 +129,36 @@ def prep():
         np.savez(f"{REF}/ar_free_{n}.npz", ymd=ymd, gw=np.concatenate([x["gw"] for x in ps]), f250=np.concatenate([x["f250"] for x in ps]),
                  ivs=sum(x["ivs"] for x in ps), rmm=rm[n][0], rmm_ymd=rm[n][1])
     print("known answer, RMM variance of the four runs: PASS", flush=True)
+
+
+def redetect():
+    """hindcast masks with the same thresholds as the free runs (daily means); suite_s2s_ar.py used thresholds from 6-hourly transport"""
+    files = [f"{HERE}/runs/suite-s2sb-rc3-{y}{m}/atmosphere/daily.nc" for y in range(1980, 2019) for m in ("05", "11")]
+    thr = np.load(f"{REF}/thr_rc3_daily.npz")["thr"]
+    with Pool(39) as p:
+        old = p.map_async(A.forecast, [(f, np.load(f"{WORK}/thr_fr_pooled.npz")["thr"]) for f in files], chunksize=1)
+        fc = p.map(A.forecast, [(f, thr) for f in files], chunksize=1)
+        old = old.get()
+    with np.load(f"{REF}/rc3_ar.npz") as z:
+        assert z["starts"].tolist() == [f.split("/")[-3][-6:] for f in files] and z["nmem"].tolist() == [len(q[0]) for q in fc]
+        assert (z["ymd"] == np.array([q[1] for q in fc])).all()
+        # 12-19: 77 of 78 repeats are identical; 2005-05 drifts from rounding (equal at first, then chaotic growth), which is allowed for one run
+        ndiff = 0
+        for i, q in enumerate(old):
+            d = np.unpackbits(z["gw"][i, :len(q[0])] ^ q[0], axis=-1).sum((0, 2))
+            n = np.unpackbits(q[0], axis=-1).sum((0, 2))
+            if d.any():
+                ndiff += 1
+                print(f"{files[i].split('/')[-3]}: differing AR cells / AR cells, days 1-5 {d[:5].sum() / n[:5].sum():.5f}, 1-10 {d[:10].sum() / n[:10].sum():.5f}, 46-60 {d[45:].sum() / n[45:].sum():.3f}", flush=True)
+                if d[:5].any() or d[:10].sum() > 2e-3 * n[:10].sum():
+                    raise SystemExit("known answer FAILED: a repeated hindcast differs from the start")
+        print(f"known answer, repeated runs with the old thresholds: {len(files) - ndiff} of {len(files)} identical to the stored masks", flush=True)
+        if ndiff > 1:
+            raise SystemExit("known answer FAILED: more than one repeated hindcast differs")
+    gw = np.array([np.concatenate([q[0], np.zeros((10 - len(q[0]), *q[0].shape[1:]), np.uint8)]) for q in fc])
+    np.savez_compressed(f"{REF}/rc3_ar_daily.npz", starts=[f.split("/")[-3][-6:] for f in files], gw=gw, nmem=[len(q[0]) for q in fc],
+                        ymd=np.array([q[1] for q in fc]), area=np.mean([q[2] for q in fc], 0))
+    print("hindcast masks written", flush=True)
 
 
 # ------------------------------------------------------------------------------------------------ inputs for scoring
@@ -293,7 +324,7 @@ def corr(a, b):
 
 
 def partD(O, reg):
-    with np.load(f"{REF}/rc3_ar.npz") as z:
+    with np.load(f"{REF}/rc3_ar_daily.npz") as z:
         H = {k: z[k] for k in z.files}
     rng = np.random.default_rng(20261219)
     yrs = np.array([int(s[:4]) for s in H["starts"]])
@@ -354,7 +385,11 @@ def partD(O, reg):
     for q in ("bss_fair", "bss_raw"):
         mean[q] = np.mean([res[k][q] for k in K], 0).tolist()
     mean["bss_fair_ci90"] = np.percentile(np.mean([acc[k]["fair"] for k in K], 0), [5, 95], 0).tolist()
-    return {"regions": res, "mean": mean}
+    area = {"rc3": H["area"].tolist()}
+    la = np.repeat(np.arange(-89.5, 90), 360)
+    w = np.cos(np.deg2rad(la)) * (np.abs(la) >= 20) * (np.abs(la) <= 60)
+    area["ERA5"] = np.mean([[A.unpack(O["gw"][dayno(y[:1])[0] - O["day"][0] + t]) @ w / w.sum() for t in range(60)] for y in H["ymd"]], 0).tolist()
+    return {"regions": res, "mean": mean, "area_by_lead": area}
 
 
 # ------------------------------------------------------------------------------------------------ score
@@ -485,4 +520,4 @@ def report(o):
 
 
 if __name__ == "__main__":
-    {"prep": prep, "score": score}[sys.argv[1]]()
+    {"prep": prep, "redetect": redetect, "score": score}[sys.argv[1]]()

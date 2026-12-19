@@ -31,3 +31,13 @@ benchmark.
 
 **Rules.** Report every region and week, not the best ones. A predictor counts as useful only if the 90% interval of its skill excludes zero.
 Five regions x six weeks x several predictors is 100+ tests: isolated hits are not findings. The headline is the mean over the five regions.
+
+## Results (12-19)
+
+Scores: eval/results/ar-predictors.md; check of the statistical benchmark: eval/results/ar-benchmark-check.json. The manuscript has them in Section 6, Figure 9, Text S11 and Table S6, labelled exploratory.
+
+- **Threshold flaw, fixed.** The first hindcast masks used thresholds from 6-hourly transport, the free runs thresholds from daily means. The daily files had been deleted, so the 78 hindcasts were repeated with the same seeds and configuration (32-suite-s2sb) and detected again with the thresholds of the free runs. No correlation of the mean over coasts changed by more than 0.01.
+- **The repeats are the same runs.** 77 of 78 are identical to the stored masks with the old thresholds. 2005-05 agrees at first and then drifts apart, as rounding differences do (days 1-5 equal; its members are unrelated by day 30). The check in `redetect` states this and allows it for one run only.
+- **December's MJO composites at lags of 7-14 days** clipped days past the end of the record and so counted the last day repeatedly (0.3636 stored; 0.4076 without clipping). With the clipping the stored values are reproduced exactly; we use the unclipped ones.
+- **Hindcasts:** correlation of weekly landfall with ERA5 0.82 / 0.40 / 0.17 in weeks 1-3, near zero later; weeks 3-4 together 0.23 [0.13, 0.34]. Clearly better than a regression on past ARs, the MJO and Nino3.4 only in week 1; the regression is better in weeks 4 and 5 on these dates, but its skill falls to 0.10 when all starts within 30 days count.
+- **Predictors** reduce the squared error by about 3% in week 1 and at most 1% later, in rc3, E3SMv3 and ERA5 alike.
