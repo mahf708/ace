@@ -1,7 +1,7 @@
 """Build the pool tasks of the split coupled CO2 runs (eval/make_suite_split.py) and of the 1979-2014 prescribed-SST runs, walltime guard as
 tools/swap_tasks.py. Configs must be committed. Coupled tasks go to eval/pending-tasks/split-hold: halves b may only be queued once the
 halves a they continue are DONE (tools/split_watch.sh).
-    python -I tools/split_tasks.py"""
+    python -I tools/split_tasks.py [--hist]"""
 import glob
 import os
 import subprocess
@@ -26,6 +26,14 @@ def build(prio, name, cs, nodes, left, hours, out):
     subprocess.run(["bash", "-n", t], check=True)
 
 
+if "--hist" in sys.argv:  # thirds of 38 years of the runs from 1950, about 3.2 h; queued by tools/hist3_watch.sh
+    H = lambda e, *ms: [f"suite-{e}-rc3-m{m}" for m in ms]  # noqa: E731
+    G = {1: H("co2held1950", *range(1, 7)) + H("histctl", 1, 2), 2: H("histctl", 3, 4, 5, 6) + H("co2step473", 1, 2, 3, 4),
+         3: H("co2step473", 5, 6) + H("co2rev", *range(1, 7)), 4: H("co2held1950-n0", 1, 2, 3) + H("co2held1950-n05", 1, 2, 3)}
+    for s in "abc":
+        for g, runs in G.items():
+            build("31", f"suite-hist3-{s}{g}", [f"{C}/{r}-seg{s}.yaml" for r in runs], 2, 3.4, 4, f"{EXP}/eval/pending-tasks/hist3-hold")
+    sys.exit()
 # 35 coupled years take 2.8 h (pi-rc3-m5: 70 years in 5.6 h); the first 4 nodes hold everything ECS and TCR need
 core = [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x4", "pct1")] + ["suite-ctl-rc3-m7", "suite-ctl-rc3-m8"]
 core += [f"suite-x2-rc3-m{m}" for m in (5, 6, 7, 8)] + ["suite-x1p65-rc3-m5", "suite-x1p65-rc3-m6"]

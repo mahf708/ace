@@ -6,6 +6,7 @@ split. Half b continues from a's restart files with the forcing-only coupled inf
 both components and the conservation state, so a + b is meant to be the unsplit run; tools/split_check.py tests that against
 pi-rc3-m5. Output: eval/runs/<run>/segment_a, segment_b (eval/diag/collect.py merges segment_*; eval/suite_cpl.py reads both).
     python -I eval/make_suite_split.py            the 22 runs
+    python -I eval/make_suite_split.py --hist     the 30 runs of 114 years from 1950, in thirds a, b, c of 38 years (c continues from b)
     python -I eval/make_suite_split.py --test     1 year + 3 years of ctl (as pi-rc3-m5), x4, pct1, x0p5: splittest-*
 """
 import copy
@@ -15,14 +16,19 @@ import sys
 import yaml
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-TEST = "--test" in sys.argv
+TEST, HIST = "--test" in sys.argv, "--hist" in sys.argv
 RUNS = [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x4", "pct1", "x2")] + ["suite-ctl-rc3-m7", "suite-ctl-rc3-m8"]
 RUNS += [f"suite-{e}-rc3-m{m}" for m in (5, 6, 7, 8) for e in ("x1p65", "x0p5")]
 PAIRS = [(r, r) for r in RUNS]
 NA, NB = 35 * 73 - 1, 35 * 73 + 1
+NS = [NA, NB]
+if HIST:
+    PAIRS = [(r, r) for e, n in (("co2held1950", 6), ("histctl", 6), ("co2step473", 6), ("co2rev", 6), ("co2held1950-n0", 3), ("co2held1950-n05", 3))
+             for r in [f"suite-{e}-rc3-m{m}" for m in range(1, n + 1)]]
+    NS = [38 * 73 - 1, 38 * 73, 38 * 73 + 1]
 if TEST:
     PAIRS = [("pi-rc3-m5", "splittest-ctl")] + [(f"suite-{e}-rc3-m5", f"splittest-{e}") for e in ("x4", "pct1", "x0p5")]
-    NA, NB = 72, 3 * 73
+    NS = [72, 3 * 73]
 
 
 def put(name, cfg, desc):
@@ -36,19 +42,20 @@ def put(name, cfg, desc):
 
 for src, run in PAIRS:
     c = yaml.safe_load(open(f"{HERE}/configs/{src}.yaml"))
-    assert TEST or c["n_coupled_steps"] == NA + NB, src
+    assert TEST or c["n_coupled_steps"] == sum(NS), src
     d = f"{HERE}/runs/{run}"
     a = {"experiment_dir": f"{d}/segment_a", **{k: v for k, v in copy.deepcopy(c).items() if k != "experiment_dir"}}
-    a["n_coupled_steps"] = NA
-    put(f"{run}-sega", a, f"first part of {src}, {NA} coupled steps")
+    a["n_coupled_steps"] = NS[0]
+    put(f"{run}-sega", a, f"first part of {src}, {NS[0]} coupled steps")
     ds = c["loader"]["dataset"]
     land = [x for x in ds["ocean"]["merge"] if "landfrac" in x["file_pattern"]]
     assert len(land) == 1, src
-    b = {"experiment_dir": f"{d}/segment_b", "n_coupled_steps": NB}
-    b.update({k: copy.deepcopy(c[k]) for k in ("coupled_steps_in_memory", "seed", "checkpoint_path", "logging")})
-    b["initial_condition"] = {k: {"path": f"{d}/segment_a/{k}/restart.nc"} for k in ("ocean", "atmosphere")}
-    b["forcing_loader"] = {"num_data_workers": 4, "atmosphere": {"dataset": copy.deepcopy(ds["atmosphere"])},
-                           "ocean": {"dataset": copy.deepcopy(land[0])}}
-    b["data_writer"] = copy.deepcopy(c["data_writer"])
-    b["aggregator"] = {"log_global_mean_time_series": True}
-    put(f"{run}-segb", b, f"continuation of {run}-sega, {NB} coupled steps")
+    for prev, seg, n in zip("ab", "bc", NS[1:]):
+        b = {"experiment_dir": f"{d}/segment_{seg}", "n_coupled_steps": n}
+        b.update({k: copy.deepcopy(c[k]) for k in ("coupled_steps_in_memory", "seed", "checkpoint_path", "logging")})
+        b["initial_condition"] = {k: {"path": f"{d}/segment_{prev}/{k}/restart.nc"} for k in ("ocean", "atmosphere")}
+        b["forcing_loader"] = {"num_data_workers": 4, "atmosphere": {"dataset": copy.deepcopy(ds["atmosphere"])},
+                               "ocean": {"dataset": copy.deepcopy(land[0])}}
+        b["data_writer"] = copy.deepcopy(c["data_writer"])
+        b["aggregator"] = {"log_global_mean_time_series": True}
+        put(f"{run}-seg{seg}", b, f"continuation of {run}-seg{prev}, {n} coupled steps")
