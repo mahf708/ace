@@ -296,3 +296,65 @@ def test_noise_scale_override_requires_noise_conditioned_module():
 def test_negative_noise_scale_override_rejected():
     with pytest.raises(ValueError, match="noise_scale"):
         StepperOverrideConfig(noise_scale=-0.5)
+
+
+def _reset_noise(stepper: Stepper) -> None:
+    for m in stepper.modules.modules():
+        if isinstance(m, NoiseConditionedModel):
+            m.reset_noise_state()
+
+
+def test_zero_noise_temporal_correlation_override_is_bit_identical():
+    img_shape = (8, 16)
+    n_steps = 4
+    stepper = _get_noise_conditioned_stepper(img_shape=img_shape)
+    ic, forcing = _get_ic_and_forcing(n_steps, img_shape)
+
+    def seeded_rollout() -> torch.Tensor:
+        return _rollout(
+            stepper,
+            _seed_initial_condition(ic, RandomState.from_seed(0)),
+            forcing,
+            [n_steps],
+        )
+
+    baseline = seeded_rollout()
+    apply_stepper_override(
+        stepper, StepperOverrideConfig(noise_temporal_correlation=0.0)
+    )
+    torch.testing.assert_close(seeded_rollout(), baseline, rtol=0, atol=0)
+    apply_stepper_override(
+        stepper, StepperOverrideConfig(noise_temporal_correlation=0.9)
+    )
+    correlated = seeded_rollout()
+    # the first step uses eps_0 unchanged; later steps differ
+    torch.testing.assert_close(correlated[:, 0], baseline[:, 0], rtol=0, atol=0)
+    assert not torch.allclose(correlated[:, 1:], baseline[:, 1:])
+
+
+def test_noise_temporal_correlation_carries_across_forward_steps_in_memory():
+    """The AR(1) state is carried across predict windows (and so across
+    segments of an inference run), so a chunked rollout equals a single one."""
+    img_shape = (8, 16)
+    n_steps = 6
+    stepper = _get_noise_conditioned_stepper(img_shape=img_shape)
+    apply_stepper_override(
+        stepper, StepperOverrideConfig(noise_temporal_correlation=0.9)
+    )
+    ic, forcing = _get_ic_and_forcing(n_steps, img_shape)
+    single = _rollout(
+        stepper, _seed_initial_condition(ic, RandomState.from_seed(0)), forcing, [6]
+    )
+    _reset_noise(stepper)
+    chunked = _rollout(
+        stepper,
+        _seed_initial_condition(ic, RandomState.from_seed(0)),
+        forcing,
+        [1, 2, 3],
+    )
+    torch.testing.assert_close(single, chunked, rtol=0, atol=0)
+
+
+def test_noise_temporal_correlation_override_validated():
+    with pytest.raises(ValueError, match="noise_temporal_correlation"):
+        StepperOverrideConfig(noise_temporal_correlation=1.5)

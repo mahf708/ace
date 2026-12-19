@@ -14,7 +14,11 @@ import xarray as xr
 from torch import nn
 
 from fme.ace.data_loading.batch_data import BatchData, PairedData, PrognosticState
-from fme.ace.registry.stochastic_sfno import set_noise_scale
+from fme.ace.registry.stochastic_sfno import (
+    set_noise_scale,
+    set_noise_temporal_correlation,
+    validate_noise_temporal_correlation,
+)
 from fme.ace.requirements import DataRequirements, PrognosticStateDataRequirements
 from fme.ace.stepper.channel_weights import (
     DynamicChannelWeights,
@@ -2487,6 +2491,15 @@ class StepperOverrideConfig:
             checkpoint must contain at least one noise-conditioned module.
             Values other than 1.0 are out of distribution for the learned
             noise conditioning; intended for sensitivity tests.
+        noise_temporal_correlation: Lag-one correlation rho in [0, 1] of the
+            noise of any noise-conditioned module between successive forward
+            steps: the noise becomes the AR(1) process
+            z_t = rho * z_{t-1} + sqrt(1 - rho**2) * eps_t (unit marginal
+            variance, e-folding time -dt / ln(rho)), carried in memory across
+            the steps, windows and coupled steps of a run but not across a
+            restart (a resumed run starts a new path). 0 reproduces the
+            default independent noise exactly. Out of distribution for the
+            learned noise conditioning; intended for sensitivity tests.
     """
 
     ocean: Literal["keep"] | OceanConfig | None = "keep"
@@ -2496,8 +2509,11 @@ class StepperOverrideConfig:
     corrector_forcing_names: Literal["keep"] | list[str] = "keep"
     corrector: Literal["keep"] | CorrectorSelector = "keep"
     noise_scale: Literal["keep"] | float = "keep"
+    noise_temporal_correlation: Literal["keep"] | float = "keep"
 
     def __post_init__(self):
+        if self.noise_temporal_correlation != "keep":
+            validate_noise_temporal_correlation(self.noise_temporal_correlation)
         if self.noise_scale != "keep" and self.noise_scale < 0:
             raise ValueError(
                 f"StepperOverrideConfig.noise_scale must be >= 0, "
@@ -2590,6 +2606,22 @@ def apply_stepper_override(
         logging.info(
             "Set noise_scale=%s on %d noise-conditioned module(s).",
             override_config.noise_scale,
+            n_updated,
+        )
+    if (
+        override_config is not None
+        and override_config.noise_temporal_correlation != "keep"
+    ):
+        rho = override_config.noise_temporal_correlation
+        n_updated = set_noise_temporal_correlation(stepper.modules, rho)
+        if n_updated == 0:
+            raise ValueError(
+                "StepperOverrideConfig.noise_temporal_correlation was set, but "
+                "the loaded stepper has no noise-conditioned modules."
+            )
+        logging.info(
+            "Set noise_temporal_correlation=%s on %d noise-conditioned module(s).",
+            rho,
             n_updated,
         )
 
