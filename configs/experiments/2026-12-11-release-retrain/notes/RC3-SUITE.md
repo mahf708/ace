@@ -102,3 +102,10 @@ Estimated total about 710 GPU-h (180 node-h).
   control = co2held1950 (same seeds), step473 is the other bound. Question, written before any run: at the same CO2, is global T2m, ocean heat content and land T2m
   on the way down the same as on the way up? E3SM has no such run, so this tests path dependence of rc3, not agreement with E3SM. Forcing file checked at six dates;
   smoke eval/smoke/suite5 (job 63459674) passed.
+- 12-18 18:00 Swapped-ocean forecasts (eval/s2d/make_swap.py; 2 x 78 starts, 10 members, 12 months), written before any run. Tests the "climate memory"
+  hypothesis. sub = temperature and salinity below 50 m from a start 19-20 years away (same month, trend removed); top = the same for 0-50 m and SST.
+  Control = the existing rc3 forecasts. Readout: (1) Nino3.4 correlation with observations, leads 1-3 and 4-9, May and Nov apart; (2) regression of the swapped
+  ensemble-mean Nino3.4 anomaly on the control forecast of its own start and of the partner start. If rc3 carries ENSO in the subsurface, the partner's weight in sub
+  grows with lead and passes the own weight by leads 4-9, and skill drops there. If skill in sub stays within the bootstrap range of the control, rc3 does not use
+  its subsurface memory at those leads. Limits: currents and sea surface height stay the start's own, so the swapped state is out of balance in both arms;
+  E3SM has no such forecasts, so this describes rc3 only.
