@@ -4,6 +4,21 @@ checkpoint `/pscratch/sd/m/mahf708/final-hist-v2026.10.0-ace-repo/configs/experi
 
 | test | quantity | this | old ACE (same ckpt) | E3SM |
 |---|---|---|---|---|
+| aimip | W40 land T2m trend hist (K/dec) | +0.398 |  | +0.412 |
+| aimip | W40 global T2m trend hist | +0.277 |  | +0.290 |
+| aimip | W40 land trend kept with CO2 held (held/hist) | +0.612 |  |  |
+| aimip | W40 CO2-input share of land trend | +0.388 |  |  |
+| aimip | W40 land T2m [hist-held] (K/dec, +- SE) | +0.154 +- 0.012 |  |  |
+| aimip | W40 glob T2m [hist-held] (K/dec, +- SE) | +0.097 +- 0.006 |  |  |
+| aimip | radiative share (RR1 const / hist) [uses old RR1 radiative constant; not measured for this checkpoint] | +0.219 |  |  |
+| aimip | shortcut S_X (K/dec), share [WR(ii) >= 0.20: False] [uses old RR1 radiative constant; not measured for this checkpoint] | +0.067 (0.17) |  |  |
+| aimip | shortcut S_X' = [hist-held] - 0.087 x ERF355/1.33 (K/dec), share [RR1 scaled by this ckpt's ERF355; not measured] | +0.075 (0.19) |  |  |
+| aimip | strat marker T_0: hist cooling / E3SM; held cooling (RIGHT PATHWAY) | 1.04; -0.044 |  | +0.351 |
+| aimip | R_fast W35 land (90% CI) | 3.02 [1.80, 7.85] |  | den +0.048 K/dec |
+| aimip | tropical A2 = tr(T_2)/tr(T_6), ratio to E3SM | 1.78 (ratio 1.01 [0.97, 1.03]) |  | +1.760 |
+| aimip | QBO: U_0 10S-10N monthly SD (m/s) | +0.913 |  | +4.439 |
+| aimip | W20 (co2-clock) glob trend hist / held | +0.280 / +0.201 |  | +0.340 |
+| aimip | W20 (co2-clock) landfrac trend hist / held | +0.381 / +0.244 |  | +0.452 |
 | step | co2x1.2 land day1 (K/100 ppm, n=8) | +0.061 +- 0.003 |  |  |
 | step | co2x1.2 land d1_3 (K/100 ppm, n=8) | +0.141 +- 0.006 |  |  |
 | step | co2x1.2 land d8_14 (K/100 ppm, n=8) | +0.530 +- 0.082 |  |  |

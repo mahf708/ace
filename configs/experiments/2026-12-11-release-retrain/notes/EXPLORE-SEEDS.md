@@ -56,3 +56,17 @@ NOT run: held-out S2D on any of these (reserved for a promoted system). Reading 
   - Reading: among a2m3e6's children the coupled fine-tune changes damping by at most 0.03 and lowers the 4x forcing by 0.9-1.4 W m-2. Every candidate stays far above E3SM at 4x and below it at x1.25, so no coupled fine-tune seed fixes the CO2 response; post-training has to. Siblings share one parent, so this is one atmosphere lineage, not three independent samples.
 - 12-18 14:58 axN1e2 in-sample S2D scored (eval/results/s2d-axN1e2-orc3.md, 78 starts, vs rc3). Nino3.4 ACC leads 4-9: May 0.737 vs 0.729 (+0.008 [-0.019, +0.025]); Nov 0.730 vs 0.786 (-0.056 [-0.109, -0.030]). Year 2: May +0.079, Nov -0.108. PDO leads 4-9 higher in both (May 0.702 vs 0.614, Nov 0.682 vs 0.638). G1 passes on May only. No gain over rc3 on ENSO, with a clear November loss like rc4's.
 - 12-19 00:20 axS2e4-orc3 (control seed), 78 in-sample hindcasts, Niño3.4 leads 4-9 against HadISST: May 0.745, Nov 0.775 (rc3 0.729, 0.786). Paired against rc3: May +0.016 [-0.015, +0.044], Nov -0.011 [-0.057, +0.009]; against E3SM: May -0.074 [-0.224, -0.011], Nov +0.054 [-0.007, +0.121]. Not distinguishable from rc3, as for the other seeds of this recipe. Southern Hemisphere sea-ice extent from May is better than rc3 (+0.176 [+0.037, +0.295], leads 4-9), one of many comparisons. Scores in eval/s2d/skill/axS2e4-orc3.
+
+## 12-19 01:26: observed-SST runs with and without rising CO2 (80-x-aimip, 12 runs, 1990-2029)
+
+| atmosphere | land T2m trend (K per decade) | global | share of the land trend kept with CO2 held | fast land response, ratio to E3SM (90%) |
+|---|---|---|---|---|
+| E3SM 0101 | 0.412 | 0.290 | | |
+| rc3 (arc3) | 0.407 | 0.281 | 0.63 | 3.31 [2.00, 8.65] |
+| axS1e4 (rc4) | 0.384 | 0.275 | 0.63 | 2.43 [1.45, 6.38] |
+| axS2e4 | 0.396 | 0.278 | 0.63 | 2.70 [1.62, 7.08] |
+| axN1e2 | 0.398 | 0.277 | 0.61 | 3.02 [1.80, 7.85] |
+| axS5e4 | 0.408 | 0.281 | 0.61 | 3.03 [1.80, 7.87] |
+
+Two seeds per arm. The split between CO2 and SST is the same in all five, and the ranges of the fast land response overlap, so these runs do not separate the candidates from rc3.
+Scored with eval/co2.py into a scratch folder first: the step, forcing and +4 K parts came out identical to the stored files, then the files were replaced.
