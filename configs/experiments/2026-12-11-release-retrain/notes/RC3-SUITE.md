@@ -195,3 +195,9 @@ November it is 0.14, 0.29, 0.14 against 0.69 at leads 4-9. Skill at leads 4-9 fa
 SST costs more (May -0.21 [-0.43, -0.03], November -0.26 [-0.43, -0.12]; partner weight 0.44 and 0.36).
 Limit: sea surface height and currents stay the start's own in both arms, and sea surface height follows the subsurface heat, so `sub` does not remove all
 subsurface information and its effect is a lower bound. "Climate memory" stays a hypothesis; not used in the manuscript's claims.
+
+### 12-18 23:10 MJO in the 20-year daily runs (eval/suite_mjo.py, eval/results/suite-mjo.md; 4 runs, 1990-2009)
+rc3's MJO moves and is shaped like E3SM's but is weaker. Nov-Apr RMM variance 0.72 [0.68, 0.75] against 1.03 [1.02, 1.04] in three E3SM runs (0.69) and 1.17 observed; December's
+runs without the limiter gave 0.79 [0.73, 0.86] (0.77). That is just outside December's 30% tolerance, but the two sets of runs overlap and no test of the limiter's effect was made. East/west power ratios
+0.98 (OLR) and 0.94 (U850) of E3SM's. Speed 8.1 [6.8, 10.7] m/s against 7.4 [6.9, 8.2]. Known answer: RMM variance of the seven stored December series reproduced; the full calculation
+could not be repeated because December's daily files are gone. In SI Text S7.
