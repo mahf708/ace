@@ -78,6 +78,19 @@ class NoiseConditionedModel(torch.nn.Module):
             sensitivity tests.
         shard_spatial_parameters: Under spatial parallelism, store only this
             rank's tile of the positional embeddings.
+        noise_temporal_correlation: Lag-one correlation rho of the noise
+            between successive calls (forward steps). 0 (default) draws
+            independent noise on every call. For 0 < rho <= 1 the noise is an
+            AR(1) process, z_t = rho * z_{t-1} + sqrt(1 - rho**2) * eps_t,
+            where eps_t is the noise drawn exactly as with rho = 0, so each
+            z_t keeps its unit marginal variance; the first call (or any call
+            whose batch shape or device differs from the previous one) starts
+            from z_0 = eps_0. The previous noise is held in memory only (not
+            in the state dict), so a new process, e.g. a restarted run, starts
+            the process afresh. Every call advances the process, so a
+            multi-call step advances it once per call. Out of distribution for
+            the trained noise conditioning; for inference-time tests, set via
+            ``StepperOverrideConfig.noise_temporal_correlation``.
     """
 
     def __init__(
@@ -93,10 +106,14 @@ class NoiseConditionedModel(torch.nn.Module):
         mmax: int = 0,
         noise_scale: float = 1.0,
         shard_spatial_parameters: bool = False,
+        noise_temporal_correlation: float = 0.0,
     ):
         super().__init__()
         self.conditional_model = conditional_model
         self.noise_scale = noise_scale
+        self.noise_temporal_correlation = noise_temporal_correlation
+        # previous step's (unscaled) noise, carried for the AR(1) recursion
+        self._previous_noise: torch.Tensor | None = None
         self.embed_dim = embed_dim_noise
         self.img_shape = img_shape
         self._inverse_sht = inverse_sht
@@ -166,6 +183,7 @@ class NoiseConditionedModel(torch.nn.Module):
                 device=x.device,
                 dtype=x.dtype,
             )
+        noise = self._correlate_in_time(noise)
         if self.noise_scale != 1.0:
             noise = noise * self.noise_scale
 
@@ -201,6 +219,41 @@ class NoiseConditionedModel(torch.nn.Module):
             ),
         )
 
+    @property
+    def noise_temporal_correlation(self) -> float:
+        return self._noise_temporal_correlation
+
+    @noise_temporal_correlation.setter
+    def noise_temporal_correlation(self, rho: float) -> None:
+        validate_noise_temporal_correlation(rho)
+        self._noise_temporal_correlation = float(rho)
+        self._previous_noise = None
+
+    def reset_noise_state(self) -> None:
+        """Forget the previous noise: the next call starts a new AR(1) path."""
+        self._previous_noise = None
+
+    def _correlate_in_time(self, eps: torch.Tensor) -> torch.Tensor:
+        rho = self._noise_temporal_correlation
+        if rho == 0.0:
+            return eps
+        previous = self._previous_noise
+        if (
+            previous is None
+            or previous.shape != eps.shape
+            or previous.device != eps.device
+        ):
+            noise = eps
+        else:
+            noise = rho * previous + math.sqrt(1.0 - rho * rho) * eps
+        self._previous_noise = noise.detach()
+        return noise
+
+
+def validate_noise_temporal_correlation(rho: float) -> None:
+    if not 0.0 <= rho <= 1.0:
+        raise ValueError(f"noise_temporal_correlation must be in [0, 1], got {rho}")
+
 
 # Backward-compatible alias
 NoiseConditionedSFNO = NoiseConditionedModel
@@ -224,6 +277,26 @@ def set_noise_scale(module: torch.nn.Module, noise_scale: float) -> int:
     for submodule in module.modules():
         if isinstance(submodule, NoiseConditionedModel):
             submodule.noise_scale = noise_scale
+            n_updated += 1
+    return n_updated
+
+
+def set_noise_temporal_correlation(module: torch.nn.Module, rho: float) -> int:
+    """Set the noise's lag-one temporal correlation of every
+    NoiseConditionedModel within ``module``, and reset its AR(1) state.
+
+    Args:
+        module: Module tree to search, e.g. a loaded stepper's modules.
+        rho: Lag-one correlation of the noise between successive calls.
+
+    Returns:
+        The number of NoiseConditionedModel instances updated.
+    """
+    validate_noise_temporal_correlation(rho)
+    n_updated = 0
+    for submodule in module.modules():
+        if isinstance(submodule, NoiseConditionedModel):
+            submodule.noise_temporal_correlation = rho
             n_updated += 1
     return n_updated
 

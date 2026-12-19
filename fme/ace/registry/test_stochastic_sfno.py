@@ -9,6 +9,7 @@ from fme.ace.registry.stochastic_sfno import (
     NoiseConditionedSFNOBuilder,
     isotropic_noise,
     set_noise_scale,
+    set_noise_temporal_correlation,
 )
 from fme.core.dataset_info import DatasetInfo
 from fme.core.device import get_device
@@ -193,3 +194,125 @@ def test_noise_conditioned_sfno_uncheckpointed_filter_blocks():
     model(torch.randn(2, 3, 16, 32)).sum().backward()
     with pytest.raises(ValueError, match="uncheckpointed_filter_blocks"):
         NoiseConditionedSFNOBuilder(num_layers=2, uncheckpointed_filter_blocks=1)
+
+
+def _noise_sequence(
+    n_steps: int,
+    rho: float | None,
+    seed: int = 0,
+    noise_type: str = "gaussian",
+    n_batch: int = 2,
+    img_shape: tuple[int, int] = (8, 16),
+    noise_scale: float = 1.0,
+) -> torch.Tensor:
+    """The noise the wrapped module sees on each of n_steps successive calls,
+    stacked on a leading time axis."""
+    mock_sfno = unittest.mock.MagicMock()
+    if noise_type == "isotropic":
+        isht = InverseRealSHT(*img_shape, grid="legendre-gauss")
+        iso = {"inverse_sht": isht, "lmax": isht.lmax, "mmax": isht.mmax}
+    else:
+        iso = {}
+    kwargs = {} if rho is None else {"noise_temporal_correlation": rho}
+    model = NoiseConditionedSFNO(
+        conditional_model=mock_sfno,
+        img_shape=img_shape,
+        embed_dim_noise=4,
+        noise_scale=noise_scale,
+        **iso,
+        **kwargs,
+    )
+    torch.manual_seed(seed)
+    noises = []
+    for _ in range(n_steps):
+        model(torch.zeros(n_batch, 3, *img_shape))
+        noises.append(mock_sfno.call_args[0][1].noise.clone())
+    return torch.stack(noises)
+
+
+@pytest.mark.parametrize("noise_type", ["gaussian", "isotropic"])
+def test_zero_noise_temporal_correlation_is_bit_identical(noise_type: str):
+    default = _noise_sequence(4, None, noise_type=noise_type)
+    zero = _noise_sequence(4, 0.0, noise_type=noise_type)
+    torch.testing.assert_close(zero, default, rtol=0, atol=0)
+    # independent draws: consecutive steps differ
+    assert not torch.allclose(default[0], default[1])
+
+
+@pytest.mark.parametrize("noise_type", ["gaussian", "isotropic"])
+@pytest.mark.parametrize("noise_scale", [1.0, 0.5])
+def test_noise_temporal_correlation_is_ar1_of_default_draws(
+    noise_type: str, noise_scale: float
+):
+    """With the same RNG, z_0 = eps_0 and z_t = rho z_{t-1} + sqrt(1-rho^2) eps_t,
+    where eps_t are the noises drawn with rho = 0; noise_scale applies after."""
+    rho = 0.9
+    eps = _noise_sequence(5, 0.0, noise_type=noise_type) * noise_scale
+    z = _noise_sequence(5, rho, noise_type=noise_type, noise_scale=noise_scale)
+    expected = [eps[0]]
+    for t in range(1, 5):
+        expected.append(rho * expected[-1] + (1 - rho**2) ** 0.5 * eps[t])
+    torch.testing.assert_close(z, torch.stack(expected), rtol=1e-6, atol=1e-6)
+
+
+@pytest.mark.parametrize("noise_type", ["gaussian", "isotropic"])
+@pytest.mark.parametrize("rho", [0.5, 0.975])
+def test_noise_temporal_correlation_statistics(noise_type: str, rho: float):
+    """Lag-one correlation ~ rho, marginal std ~ 1 at every step."""
+    n_steps = 40
+    z = _noise_sequence(
+        n_steps, rho, noise_type=noise_type, n_batch=64, img_shape=(16, 32)
+    ).double()
+    # [time, batch, channel, lat, lon]; each (batch, channel) is a path
+    std = z.flatten(1).std(dim=1)
+    torch.testing.assert_close(std, torch.ones_like(std), atol=0.03, rtol=0)
+    a, b = z[:-1].flatten(), z[1:].flatten()
+    lag1 = float(torch.corrcoef(torch.stack([a, b]))[0, 1])
+    assert lag1 == pytest.approx(rho, abs=0.01)
+    lag5 = float(torch.corrcoef(torch.stack([z[:-5].flatten(), z[5:].flatten()]))[0, 1])
+    assert lag5 == pytest.approx(rho**5, abs=0.02)
+
+
+def test_noise_temporal_correlation_ensemble_members_independent():
+    """Members (batch entries) follow independent paths."""
+    z = _noise_sequence(30, 0.975, n_batch=2, img_shape=(16, 32)).double()
+    a, b = z[:, 0].flatten(), z[:, 1].flatten()
+    assert abs(float(torch.corrcoef(torch.stack([a, b]))[0, 1])) < 0.05
+
+
+def test_noise_temporal_correlation_restarts_on_new_batch_shape_and_reset():
+    mock_sfno = unittest.mock.MagicMock()
+    img_shape = (8, 16)
+    model = NoiseConditionedSFNO(
+        conditional_model=mock_sfno,
+        img_shape=img_shape,
+        embed_dim_noise=4,
+        noise_temporal_correlation=1.0,  # frozen noise makes the state visible
+    )
+    model(torch.zeros(2, 3, *img_shape))
+    first = mock_sfno.call_args[0][1].noise.clone()
+    model(torch.zeros(2, 3, *img_shape))
+    torch.testing.assert_close(mock_sfno.call_args[0][1].noise, first)
+    model(torch.zeros(3, 3, *img_shape))
+    assert mock_sfno.call_args[0][1].noise.shape[0] == 3
+    model.reset_noise_state()
+    model(torch.zeros(3, 3, *img_shape))
+    second = mock_sfno.call_args[0][1].noise.clone()
+    assert not torch.allclose(second[:2], first)
+    # the state is not part of the state dict
+    assert not any("previous" in k for k in model.state_dict())
+
+
+def test_set_noise_temporal_correlation_updates_nested_models():
+    img_shape = (8, 16)
+    inner = NoiseConditionedSFNO(
+        conditional_model=unittest.mock.MagicMock(), img_shape=img_shape
+    )
+    assert inner.noise_temporal_correlation == 0.0
+    container = torch.nn.ModuleList([torch.nn.Sequential(inner), torch.nn.Linear(1, 1)])
+    assert set_noise_temporal_correlation(container, 0.9) == 1
+    assert inner.noise_temporal_correlation == 0.9
+    assert set_noise_temporal_correlation(torch.nn.Linear(1, 1), 0.9) == 0
+    for bad in (-0.1, 1.5):
+        with pytest.raises(ValueError, match="noise_temporal_correlation"):
+            set_noise_temporal_correlation(container, bad)
