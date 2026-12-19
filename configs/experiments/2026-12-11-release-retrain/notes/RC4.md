@@ -48,3 +48,10 @@ Six runs (4 x 40 yr, 2 x 70 yr) with the same starts as rc3; the first two years
 - Global T2m, 70-yr runs: +0.07 ± 0.07 and +0.08 ± 0.07 K/century (rc3 +0.04 ± 0.09 and +0.03 ± 0.07).
 - Mean state and sea-ice fraction trends are close to rc3. Year-to-year s.d. of SST about the trend 0.046 K (rc3 0.051, E3SM 0.080).
 Reading: a small warming drift, somewhat larger than in rc3. The difference between rc3 and rc4 was not tested. It does not change the choice of rc3.
+
+## CO2 history at preindustrial SST (scored 12-19 06:07, `pichist_series.py axS1e4 rc4`, `pichist_stats.py axS1e4`)
+CO2 only, against E3SM piClim-histall (all forcings), 1979-2014, 95% intervals over runs and 5-year blocks. rc4 has two runs in this window (1945 start), rc3 four (1940 and 1945 starts).
+- Mean land warming: rc4 0.46 [0.43, 0.49] K, rc3 0.49 [0.45, 0.52], E3SM 0.18 [0.16, 0.21]: 2.5 and 2.6 times E3SM.
+- Mean forcing: rc4 1.56 [1.51, 1.59] W m-2, rc3 1.65 [1.61, 1.71], E3SM 1.22 [1.12, 1.28]. Forcing trend: rc4 0.28 [0.21, 0.36] per decade, rc3 0.36 [0.31, 0.40], E3SM 0.37 [0.29, 0.45].
+- Land trend over E3SM's: rc4 1.47 [0.96, 2.22], rc3 1.36 [1.00, 1.91].
+Reading: rc4 has the same too strong fast land warming as rc3. Nothing here speaks for rc4.

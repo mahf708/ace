@@ -1,12 +1,14 @@
 """Trends and means of the fixed-SST historical series (pichist_series.csv) with sampling intervals, for manuscript Figure 5.
 rc3 (CO2 only) against E3SMv3 piClim-histall (all forcings) and piClim-histGHG. Point estimates: mean over runs of OLS trends / means.
 Intervals (95%): 10,000 draws, each resampling runs with replacement and 5-year blocks of every run's residuals from its linear fit.
-Volcanic years excluded in a sensitivity: 1982-1984 and 1991-1994. Writes pichist_stats.json next to the csv."""
-import collections, csv, json, os
+Volcanic years excluded in a sensitivity: 1982-1984 and 1991-1994. Writes pichist_stats.json next to the csv.
+Optional argument: atmosphere token, reads and writes the files with that suffix."""
+import collections, csv, json, os, sys
 import numpy as np
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../out/manuscript")
+SFX = f"-{sys.argv[1]}" if len(sys.argv) > 1 else ""
 r = collections.defaultdict(dict)
-for x in csv.DictReader(open(f"{D}/pichist_series.csv")):
+for x in csv.DictReader(open(f"{D}/pichist_series{SFX}.csv")):
     r[x["forcing"], x["run"]][int(x["year"])] = [float(x[k]) for k in ("erf_wm2", "land_t2m_K", "global_t2m_K")]
 rng = np.random.default_rng(20261218); NB, BL = 10000, 5
 
@@ -43,4 +45,4 @@ for a, b, drop in ((1979, 2014, ()), (1950, 2014, ()), (1995, 2014, ()), (1979, 
     for q in ("trend", "mean"):
         for k in ("erf", "land", "glob"):
             print(f"  {q:5s} {k:5s}", " | ".join(f"{f} " + "%.3f [%.3f, %.3f]" % tuple(o[f][q][k]) for f in ("CO2", "histall", "histGHG", "CO2/histall")))
-json.dump(out, open(f"{D}/pichist_stats.json", "w"), indent=1)
+json.dump(out, open(f"{D}/pichist_stats{SFX}.json", "w"), indent=1)
