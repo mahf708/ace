@@ -82,3 +82,11 @@ Estimated total about 710 GPU-h (180 node-h).
 - E3SM abrupt-4xCO2 and 1pctCO2 monthly series (15 variables, plus global atm for both and global ocean for 1pct) are in eval/ref/e3sm-co2
   (tools/fetch_e3sm_co2.sh, md5 checked). The published ECS, F2x, feedback and TCR are reproduced when the control is subtracted year by year;
   a linear fit of the control gives F2x 3.01 instead of 3.15. Compare emulator and E3SM with the same choice (eval/suite_cpl.py prints both).
+- 12-18 16:15 SST steps now include +4 K (4 seeds; eval/results/suite-sst.md): damping per K 1.96 (-4), 1.97 (-2), 1.91 (-1), 1.90 +- 0.08 (+1),
+  1.81 (+2), 1.56 +- 0.01 (+4); E3SM +4 K is 1.93. Between neighbouring steps: 1.91-2.03 from -4 to +1 K, 1.71 +- 0.06 from +1 to +2 K,
+  1.32 +- 0.02 from +2 to +4 K. The damping weakens steadily as the ocean warms past the training range; it does not on the cold side.
+- 12-18 16:35 El Nino/La Nina SST pattern (eval/results/suite-enso.md, 16 runs + p0). Prescribed Nino3.4 damping per K: 6.8 (-2 K), 9.3 (-1),
+  17.8 (+1), 21.7 (+2); the asymmetry is mostly shortwave (1.4 at -2 K, 12.2 at +2 K). E3SM was never run with this SST, so there is no direct
+  reference. In the coupled piControls E3SM has the same asymmetry: shortwave warm minus cold 11.0 +- 1.6 (E3SM), 13.4 +- 1.4 and 10.6 +- 1.7 (rc3 m5, m6);
+  latent -4.1 +- 1.3 against -5.0 and -6.2; Nino3.4 rain 1.58 +- 0.18 against 2.21 and 1.85. Total Nino3.4 damping (one slope): 3.6 +- 0.4 against
+  6.5 +- 1.1 and 5.3 +- 1.5, so rc3 may damp Nino3.4 a little too much (2.6 and 1.1 standard errors). Prescribed and coupled numbers are not the same quantity.
