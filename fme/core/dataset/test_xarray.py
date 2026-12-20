@@ -1991,3 +1991,26 @@ def test_sparse_window_reads_only_window_ends(
             assert torch.isnan(data[n][1:-1]).all()
         else:
             torch.testing.assert_close(data[n], dense[n], equal_nan=True)
+
+
+
+@pytest.mark.parametrize("indices", [[0, 1, 2, 4], [0, -1, 3, 99]])
+def test_sparse_window_reads_listed_positions(mock_monthly_netcdfs, indices):
+    mock_data: MockData = mock_monthly_netcdfs
+    n_timesteps = 6
+    names = mock_data.var_names.all_names
+    config = XarrayDataConfig(data_path=mock_data.tmpdir)
+    dense = xarray_dataset_constructor(config, names, n_timesteps)[10][0]
+    time_dependent = [n for n in names if n in mock_data.var_names.time_dependent_names]
+    full, sparse = time_dependent[:1], time_dependent[1:]
+    sparse_config = XarrayDataConfig(
+        data_path=mock_data.tmpdir,
+        sparse_window_full_names=full,
+        sparse_window_indices=indices,
+    )
+    data = xarray_dataset_constructor(sparse_config, names, n_timesteps)[10][0]
+    kept = sorted({p % n_timesteps for p in indices if -n_timesteps <= p < n_timesteps})
+    dropped = [p for p in range(n_timesteps) if p not in kept]
+    for n in sparse:
+        torch.testing.assert_close(data[n][kept], dense[n][kept])
+        assert torch.isnan(data[n][dropped]).all()

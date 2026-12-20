@@ -567,6 +567,11 @@ class XarrayDataConfig(DatasetConfigABC):
             last time of each sample window and is NaN in between, cutting the
             reads of an n-step window by about n / 2. Use only for the training
             loader: steps in between must not use those variables.
+        sparse_window_indices: With sparse_window_full_names, the window
+            positions at which the other variables are read (default: first
+            and last). With randomly sampled rollout lengths the optimized step
+            can end anywhere in the loaded window, so list every possible end,
+            e.g. [0, 1, 2, 4, 12, 21] for rollouts of 1, 2, 4, 12 or 21 steps.
         combine: Mapping from a new variable name to a mapping of source
             variable name to coefficient, defining the new variable as a
             linear combination of loaded variables, e.g.
@@ -627,6 +632,7 @@ class XarrayDataConfig(DatasetConfigABC):
     isel: Mapping[str, Slice | int] = dataclasses.field(default_factory=dict)
     labels: list[str] | None = None
     sparse_window_full_names: list[str] | None = None
+    sparse_window_indices: list[int] | None = None
 
     def _default_file_pattern_check(self):
         if self.engine == "zarr" and self.file_pattern == "*.nc":
@@ -789,6 +795,7 @@ class XarrayDataset(DatasetABC):
         self.engine = config.engine
         self._read_threads = config.read_threads
         self._sparse_window_full_names = config.sparse_window_full_names
+        self._sparse_window_indices = config.sparse_window_indices
         self.dtype = config.torch_dtype
         self.spatial_dimensions = config.spatial_dimensions
         self.fill_nans = config.fill_nans
@@ -1299,21 +1306,29 @@ class XarrayDataset(DatasetABC):
                 time_slice, self._time_dependent_names
             )
         else:
-            # Read the sparse-window variables at the first and last time only
-            # (NaN in between); the others over the whole window.
+            # Read the sparse-window variables at the listed window positions
+            # only (default first and last); NaN elsewhere.
             full = [n for n in self._time_dependent_names if n not in sparse]
             sparse_names = [n for n in self._time_dependent_names if n in sparse]
             arrays, total_steps = self._read_time_dependent(time_slice, full)
-            first, _ = self._read_time_dependent(
-                slice(time_slice.start, time_slice.start + 1), sparse_names
+            positions = self._sparse_window_indices or [0, n_times - 1]
+            positions = sorted(
+                {p % n_times for p in positions if -n_times <= p < n_times}
             )
-            last, _ = self._read_time_dependent(
-                slice(time_slice.stop - 1, time_slice.stop), sparse_names
-            )
+            reads = {
+                p: self._read_time_dependent(
+                    slice(time_slice.start + p, time_slice.start + p + 1),
+                    sparse_names,
+                )[0]
+                for p in positions
+            }
             for n in sparse_names:
-                a, b = torch.cat(first[n]), torch.cat(last[n])
-                t = torch.full((n_times, *a.shape[1:]), float("nan"), dtype=a.dtype)
-                t[0], t[-1] = a[0], b[0]
+                first = torch.cat(reads[positions[0]][n])
+                t = torch.full(
+                    (n_times, *first.shape[1:]), float("nan"), dtype=first.dtype
+                )
+                for p in positions:
+                    t[p] = torch.cat(reads[p][n])[0]
                 arrays[n] = [t]
         return self._finish_sample(time_slice, arrays, total_steps)
 
