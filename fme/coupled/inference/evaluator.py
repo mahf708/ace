@@ -541,6 +541,9 @@ def run_evaluator_from_config(config: InferenceEvaluatorConfig):
     aggregator_config: InferenceEvaluatorAggregatorConfig = config.aggregator
     batch = next(iter(data.loader))
     initial_time = batch.ocean_data.time.isel(time=0)
+    # only the time was needed: do not keep a whole coupled window of forcing
+    # and target data on the device for the rest of the run
+    del batch
     variable_metadata = get_derived_variable_metadata() | data.variable_metadata
     dataset_info = data.dataset_info.update_variable_metadata(variable_metadata)
     n_timesteps_ocean = config.n_coupled_steps + stepper.ocean.n_ic_timesteps
