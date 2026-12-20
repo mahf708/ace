@@ -306,4 +306,6 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
 - Hurrell et al. 2008 is not needed: the SST climatology of Figure 2 (HadISST_CL) is HadISST 1.1 according to its metadata, already cited as Rayner et al. 2003.
 - Reviewed by codex and agy, wording narrowed in five places; audit 763 of 763, latexdiff rebuilt. Uncommitted.
 - Control years 500-569: the published control ends in year 500. Ours is the rerun v3.LR.piControl.aigo.pm-trintbilin, started from year 401 and run to 571; now stated in Text S6.
-- Still open for the authors: source of the JRA forcing of the hindcast ocean states, the E3SM Diagnostics version.
+- Hindcast ocean states: forcing is JRA55-do v1.5, 1958-2023 repeated (case 20251024_s2d_spinup, CaseDocs/datm_in, streams from inputdata ocn/jra55/v1.5_noleap;
+  model year 353 = 1980). Now stated in Section 3.3 with Tsujino et al. 2018.
+- Still open for the authors: the E3SM Diagnostics version, marked as a TODO in the main text.
