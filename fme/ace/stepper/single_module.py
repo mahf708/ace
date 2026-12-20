@@ -151,6 +151,26 @@ def load_weights_and_history(path: str | None) -> StepperWeightsAndHistory:
     return return_weights, training_history
 
 
+
+def raise_if_any_target_all_nan(
+    target_step: TensorMapping, step: int, data_mask: TensorMapping | None = None
+) -> None:
+    """An optimized step must have targets: the loss masks NaN targets to zero,
+    so an all-NaN target field would silently contribute no gradient (e.g. a
+    sparse-window dataset that did not read this step; see
+    XarrayDataConfig.sparse_window_indices)."""
+    for name, value in target_step.items():
+        if data_mask is not None and name in data_mask and not bool(
+            data_mask[name].any()
+        ):
+            continue  # a variable missing from every sample (allow_missing_variables)
+        if value.is_floating_point() and bool(torch.isnan(value).all()):
+            raise ValueError(
+                f"Target '{name}' is all NaN at optimized step {step}: if the "
+                "training data use sparse_window_full_names, list this step "
+                "in sparse_window_indices."
+            )
+
 @dataclasses.dataclass
 class SingleModuleStepperConfig:
     """
@@ -2333,6 +2353,8 @@ class TrainStepper(
         total_counts: dict[str, int],
         deltas: TensorMapping,
     ) -> torch.Tensor:
+        if optimize:
+            raise_if_any_target_all_nan(target_step, step, data_mask)
         step_loss = self._loss_obj(
             gen_step,
             target_step,

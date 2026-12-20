@@ -4700,3 +4700,16 @@ def test_train_on_batch_logs_global_mean_loss(global_mean_type):
         value = float(metrics["global_mean_loss"])
         assert np.isfinite(value)
         assert 0.0 < value < float(metrics["loss"])
+
+
+def test_raise_if_any_target_all_nan():
+    from fme.ace.stepper.single_module import raise_if_any_target_all_nan
+
+    ok = {"a": torch.randn(2, 3), "b": torch.tensor([[float("nan"), 1.0]])}
+    raise_if_any_target_all_nan(ok, step=0)  # partly NaN (e.g. masks) is fine
+    bad = {"a": torch.randn(2, 3), "b": torch.full((2, 2), float("nan"))}
+    with pytest.raises(ValueError, match="sparse_window_indices"):
+        raise_if_any_target_all_nan(bad, step=3)
+    # a variable absent from every sample is expected to be NaN
+    mask = {"b": torch.tensor([False, False])}
+    raise_if_any_target_all_nan(bad, step=3, data_mask=mask)
