@@ -30,6 +30,30 @@ from fme.core.benchmark.timer import Timer, NullTimer
 
 from .initialization import trunc_normal_
 
+
+def _inference_lat_tiles() -> int:
+    """Latitude strips for the pointwise parts of a block at inference; 0 = off.
+
+    Set with the environment variable FME_INFERENCE_LAT_TILES. Only used without
+    gradients and without spatial parallelism; results match the untiled path to
+    floating-point rounding (all tiled operations are per grid point).
+    """
+    import os
+
+    return int(os.environ.get("FME_INFERENCE_LAT_TILES", "0"))
+
+
+def _slice_context(context: "Context", rows: slice) -> "Context":
+    """The context restricted to latitude rows (dim -2) of its 2D fields."""
+    return Context(
+        embedding_scalar=context.embedding_scalar,
+        embedding_pos=(
+            None if context.embedding_pos is None else context.embedding_pos[..., rows, :]
+        ),
+        labels=context.labels,
+        noise=None if context.noise is None else context.noise[..., rows, :],
+    )
+
 # wrap fft, to unify interface to spectral transforms
 # import global convolution and non-linear spectral layers
 # helpers
@@ -347,6 +371,8 @@ class FourierNeuralOperatorBlock(nn.Module):
         super(FourierNeuralOperatorBlock, self).__init__()
         # checkpoint the parts before and after the filter, but not the filter
         self._checkpoint_around_filter = checkpoint_around_filter
+        # per-grid-point norms allow latitude tiling at inference
+        self._pointwise_norms = not global_layer_norm
 
         self.input_shape_loc = img_shape
         self.output_shape_loc = img_shape
@@ -441,6 +467,43 @@ class FourierNeuralOperatorBlock(nn.Module):
                 lora_rank=lora_rank,
                 lora_alpha=lora_alpha,
             )
+
+    def can_tile_inference(self) -> bool:
+        return (
+            _inference_lat_tiles() > 1
+            and not torch.is_grad_enabled()
+            and self._pointwise_norms
+            and not self._checkpoint_around_filter
+            and not Distributed.get_instance().has_spatial_parallelism
+        )
+
+    def forward_inference_tiled(self, x, context_embedding):
+        """Inference-only block forward with low peak memory.
+
+        OVERWRITES ``x`` with norm0(x), which the filter's skip needs anyway, so
+        the caller must not use ``x`` afterwards. The pointwise parts (norms,
+        skip, activation, MLP) run on latitude strips, writing their results in
+        place, so they never hold a full-field temporary.
+        """
+        n = x.shape[-2]
+        tiles = min(_inference_lat_tiles(), n)
+        bounds = [round(i * n / tiles) for i in range(tiles + 1)]
+        strips = [slice(a, b) for a, b in zip(bounds[:-1], bounds[1:])]
+        for rows in strips:
+            x[..., rows, :] = self.norm0(
+                x[..., rows, :], _slice_context(context_embedding, rows)
+            )
+        y, residual = self.filter(x)
+        if residual is not x:  # round-trip residual: keep x's buffer for it
+            x.copy_(residual)
+            residual = x
+        for rows in strips:
+            y[..., rows, :] = self._forward_after_filter(
+                y[..., rows, :],
+                residual[..., rows, :],
+                _slice_context(context_embedding, rows),
+            )
+        return y
 
     def forward(self, x, context_embedding, timer: Timer = NullTimer()):
         if self._checkpoint_around_filter:
@@ -848,6 +911,12 @@ class SphericalFourierNeuralOperatorNet(torch.nn.Module):
             self._gm_reset_pending = True
 
     def _forward_features(self, x: torch.Tensor, context: Context):
+        if all(blk.can_tile_inference() for blk in self.blocks):
+            # x is a fresh tensor here (encoder output + pos_embed), so the
+            # blocks may overwrite it; each block's output replaces it.
+            for blk in self.blocks:
+                x = blk.forward_inference_tiled(x, context)
+            return x
         for i, blk in enumerate(self.blocks):
             if self.checkpointing >= 3 and i >= self._uncheckpointed_filter_blocks:
                 x = checkpoint(blk, x, context, use_reentrant=False)

@@ -1,5 +1,6 @@
 import dataclasses
 import math
+import os
 from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
@@ -47,6 +48,15 @@ def isotropic_noise(
     alm = alm[..., l_slice, m_slice]
 
     return isht(alm)
+
+
+def _inference_batch_chunk() -> int:
+    """Samples per network call at inference (no grad); 0 = whole batch.
+
+    Set with the environment variable FME_INFERENCE_BATCH_CHUNK (e.g. 1 to run
+    ensemble members one at a time on a single GPU).
+    """
+    return int(os.environ.get("FME_INFERENCE_BATCH_CHUNK", "0"))
 
 
 class NoiseConditionedModel(torch.nn.Module):
@@ -219,7 +229,11 @@ class NoiseConditionedModel(torch.nn.Module):
 
         if self.pos_embed is not None:
             pos_local = self.pos_embed[..., h_slice, w_slice]
-            embedding_pos = pos_local.repeat(noise.shape[0], 1, 1, 1)
+            if torch.is_grad_enabled():
+                embedding_pos = pos_local.repeat(noise.shape[0], 1, 1, 1)
+            else:
+                # no copy at inference: every consumer reads it (1x1 convs, adds)
+                embedding_pos = pos_local.expand(noise.shape[0], -1, -1, -1)
             if self.label_pos_embed is not None and labels is not None:
                 label_local = self.label_pos_embed[..., h_slice, w_slice]
                 label_embedding_pos = torch.einsum(
@@ -229,6 +243,29 @@ class NoiseConditionedModel(torch.nn.Module):
         else:
             embedding_pos = None
 
+        chunk = _inference_batch_chunk()
+        if chunk > 0 and not torch.is_grad_enabled() and x.shape[0] > chunk:
+            # Inference only: run the network on `chunk` samples at a time. The
+            # noise (and its AR(1) state) was drawn above for the whole batch, so
+            # random number consumption and each sample's noise are unchanged;
+            # peak activation memory scales with `chunk` instead of the batch.
+            outputs = []
+            for i in range(0, x.shape[0], chunk):
+                sl = slice(i, i + chunk)
+                outputs.append(
+                    self.conditional_model(
+                        x[sl],
+                        Context(
+                            embedding_scalar=None,
+                            embedding_pos=(
+                                None if embedding_pos is None else embedding_pos[sl]
+                            ),
+                            labels=None if labels is None else labels[sl],
+                            noise=noise[sl],
+                        ),
+                    )
+                )
+            return torch.cat(outputs, dim=0)
         return self.conditional_model(
             x,
             Context(

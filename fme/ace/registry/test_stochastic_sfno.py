@@ -5,6 +5,7 @@ import torch
 from torch_harmonics import InverseRealSHT
 
 from fme.ace.registry.stochastic_sfno import (
+    NoiseConditionedModel,
     NoiseConditionedSFNO,
     NoiseConditionedSFNOBuilder,
     isotropic_noise,
@@ -352,3 +353,82 @@ def test_set_noise_temporal_correlation_updates_nested_models():
     for bad in (-0.1, 1.5):
         with pytest.raises(ValueError, match="noise_temporal_correlation"):
             set_noise_temporal_correlation(container, bad)
+
+
+@pytest.mark.parametrize("chunk", [1, 2])
+def test_inference_batch_chunk_matches_whole_batch(monkeypatch, chunk: int):
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8, noise_embed_dim=4, num_layers=2, pos_embed=True
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape)).to(get_device())
+    x = torch.randn(3, 3, *img_shape, device=get_device())
+    outputs = []
+    for env in ("0", str(chunk)):
+        monkeypatch.setenv("FME_INFERENCE_BATCH_CHUNK", env)
+        torch.manual_seed(0)  # same noise draw
+        with torch.no_grad():
+            outputs.append(model(x))
+    torch.testing.assert_close(outputs[1], outputs[0])
+
+
+def test_inference_batch_chunk_ignored_with_grad(monkeypatch):
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(embed_dim=8, noise_embed_dim=4, num_layers=1)
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape))
+    monkeypatch.setenv("FME_INFERENCE_BATCH_CHUNK", "1")
+    wrapper = next(m for m in model.modules() if isinstance(m, NoiseConditionedModel))
+    inner = wrapper.conditional_model
+    with unittest.mock.patch.object(inner, "forward", wraps=inner.forward) as fwd:
+        model(torch.randn(2, 3, *img_shape))
+    assert fwd.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "tiles, sht_chunk, batch_chunk", [("3", "0", "0"), ("0", "3", "0"), ("4", "3", "1")]
+)
+def test_low_memory_inference_matches_default(
+    monkeypatch, tiles: str, sht_chunk: str, batch_chunk: str
+):
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8,
+        noise_embed_dim=4,
+        num_layers=2,
+        pos_embed=True,
+        filter_output=True,
+        hard_thresholding_fraction=0.5,
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape)).to(get_device())
+    x = torch.randn(2, 3, *img_shape, device=get_device())
+    outputs = []
+    for env in (
+        {"FME_INFERENCE_LAT_TILES": "0", "FME_INFERENCE_SHT_CHUNK": "0", "FME_INFERENCE_BATCH_CHUNK": "0"},
+        {"FME_INFERENCE_LAT_TILES": tiles, "FME_INFERENCE_SHT_CHUNK": sht_chunk, "FME_INFERENCE_BATCH_CHUNK": batch_chunk},
+    ):
+        for k, v in env.items():
+            monkeypatch.setenv(k, v)
+        torch.manual_seed(0)  # same noise draw
+        with torch.no_grad():
+            outputs.append(model(x.clone()))
+    torch.testing.assert_close(outputs[1], outputs[0])
+
+
+def test_low_memory_inference_uses_tiled_blocks(monkeypatch):
+    from fme.core.models.conditional_sfno import sfnonet
+
+    monkeypatch.setenv("FME_INFERENCE_LAT_TILES", "3")
+    builder = NoiseConditionedSFNOBuilder(embed_dim=8, noise_embed_dim=4, num_layers=2)
+    model = builder.build(3, 2, DatasetInfo(img_shape=(16, 32)))
+    block_cls = sfnonet.FourierNeuralOperatorBlock
+    with unittest.mock.patch.object(
+        block_cls,
+        "forward_inference_tiled",
+        autospec=True,
+        side_effect=block_cls.forward_inference_tiled,
+    ) as tiled:
+        with torch.no_grad():
+            model(torch.randn(1, 3, 16, 32))
+        assert tiled.call_count == 2
+        model(torch.randn(1, 3, 16, 32))  # with grad: untiled path
+        assert tiled.call_count == 2

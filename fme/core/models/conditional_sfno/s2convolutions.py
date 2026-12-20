@@ -118,6 +118,38 @@ def _contract_lora(
     return out
 
 
+def _inference_sht_channel_chunk() -> int:
+    """Channels per SHT call at inference (no grad, no spatial parallelism); 0 = all.
+
+    Set with the environment variable FME_INFERENCE_SHT_CHUNK. The transforms act
+    on each channel independently, so chunking only bounds the size of their
+    temporaries (FFT buffers); results are unchanged up to floating-point rounding.
+    """
+    import os
+
+    return int(os.environ.get("FME_INFERENCE_SHT_CHUNK", "0"))
+
+
+def _chunked_transform(transform, x: torch.Tensor) -> torch.Tensor:
+    chunk = _inference_sht_channel_chunk()
+    C = x.shape[-3]
+    if (
+        chunk <= 0
+        or chunk >= C
+        or torch.is_grad_enabled()
+        or Distributed.get_instance().has_spatial_parallelism
+    ):
+        return transform(x)
+    out = None
+    for c in range(0, C, chunk):
+        y = transform(x[..., c : c + chunk, :, :])
+        if out is None:
+            out = y.new_empty(*y.shape[:-3], C, *y.shape[-2:])
+        out[..., c : c + chunk, :, :] = y
+        del y
+    return out
+
+
 @torch.jit.script
 def _contract_dhconv(
     xc: torch.Tensor, weight: torch.Tensor
@@ -489,7 +521,7 @@ class SpectralConvS2(nn.Module):
                 with timer.child("pre_proj"):
                     x = self.pre_proj(x)
             with timer.child("forward_transform"):
-                x = self.forward_transform(x.float())
+                x = _chunked_transform(self.forward_transform, x.float())
             if self._round_trip_residual:
                 with timer.child("round_trip_residual"):
                     x = x.contiguous()
@@ -539,14 +571,17 @@ class SpectralConvS2(nn.Module):
 
         with torch.amp.autocast("cuda", enabled=False):
             with timer.child("inverse_transform"):
-                x = self.inverse_transform(x)
+                x = _chunked_transform(self.inverse_transform, x)
             if self.post_proj is not None:
                 with timer.child("post_proj"):
                     x = self.post_proj(x)
 
         if hasattr(self, "bias"):
             with timer.child("add_bias"):
-                x = x + self.bias
+                if torch.is_grad_enabled():
+                    x = x + self.bias
+                else:
+                    x += self.bias  # x is this layer's own fresh output
 
         x = x.type(dtype)
 
