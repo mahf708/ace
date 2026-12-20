@@ -257,7 +257,7 @@ def test_sharded_optimizer_with_lr_multipliers_matches_unsharded():
     """Per-module learning-rate multipliers (one parameter group per
     multiplier) train and save as without sharding."""
     dist = Distributed.get_instance()
-    case = CASES["scheduler_clip_accumulate"]
+    case = CASES["scheduler_clip"]
     multipliers = [1.0, 0.5, 2.0]
     models = {}
     optimizations = {}
