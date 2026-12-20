@@ -71,3 +71,54 @@ def test_ensemble_group_ranks_share_training_samples():
         assert all(d == members[0] for d in members)
     if len(by_group) > 1:
         assert by_group[0][0] != by_group[1][0]
+
+
+@pytest.mark.parallel
+def test_batch_broadcast_from_ensemble_leader():
+    import xarray as xr
+
+    from fme.ace.data_loading.batch_data import BatchData
+    from fme.ace.data_loading.gridded_data import _broadcast_batch_from_ensemble_leader
+    from fme.core.device import get_device
+
+    dist = Distributed.get_instance()
+    n = dist.ensemble_parallel_size
+    leader = (dist.rank // n) * n
+    batch = BatchData(
+        data={
+            "a": torch.full((2, 3, 4, 8), float(dist.rank), device=get_device()),
+            "b": torch.full((2, 3, 4, 8), -float(dist.rank), device=get_device()),
+        },
+        time=xr.DataArray(
+            [[dist.rank] * 3, [dist.rank] * 3], dims=["sample", "time"]
+        ),
+    )
+    out = _broadcast_batch_from_ensemble_leader(batch)
+    assert torch.all(out.data["a"] == float(leader))
+    assert torch.all(out.data["b"] == -float(leader))
+    assert int(out.time.values[0, 0]) == leader
+
+
+def test_placeholder_dataset_reads_once():
+    from fme.ace.data_loading.getters import _PlaceholderDataset
+
+    class Counting(torch.utils.data.Dataset):
+        n_reads = 0
+
+        def __len__(self):
+            return 5
+
+        def __getitem__(self, idx):
+            Counting.n_reads += 1
+            return idx
+
+        def set_epoch(self, epoch):
+            self.epoch = epoch
+
+    inner = Counting()
+    wrapped = _PlaceholderDataset(inner)
+    assert len(wrapped) == 5
+    assert [wrapped[i] for i in range(5)] == [0] * 5
+    assert Counting.n_reads == 1
+    wrapped.set_epoch(3)
+    assert inner.epoch == 3

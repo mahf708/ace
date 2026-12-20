@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Sequence
 
+import torch
 import torch.utils.data
 
 from fme.ace.data_loading.batch_data import BatchData
@@ -135,6 +136,13 @@ def get_gridded_data(
     dist = Distributed.get_instance()
     batch_size = dist.local_batch_size(int(config.batch_size))
 
+    single_reader = (
+        train and dist.ensemble_parallel_size > 1 and _ensemble_single_reader()
+    )
+    if single_reader and dist.ensemble_member_rank != 0:
+        # this rank's batches are replaced by its group leader's (GriddedData)
+        dataset = _PlaceholderDataset(dataset)
+
     if config.available_labels is not None:
         label_encoding = LabelEncoding(sorted(list(config.available_labels)))
     else:
@@ -165,7 +173,40 @@ def get_gridded_data(
         loader=dataloader,
         properties=properties,
         modifier=modifier,
+        ensemble_broadcast=single_reader,
     )
+
+
+def _ensemble_single_reader() -> bool:
+    """FME_ENSEMBLE_SINGLE_READER=1: under ensemble parallelism, only the first
+    rank of each ensemble group reads the training data; it broadcasts each
+    batch to the others, which read nothing (their loaders return a cached
+    placeholder sample). Halves the training reads with 2 members per group.
+    """
+    import os
+
+    return os.environ.get("FME_ENSEMBLE_SINGLE_READER", "0") == "1"
+
+
+class _PlaceholderDataset(torch.utils.data.Dataset):
+    """Returns the wrapped dataset's first item for every index, read once."""
+
+    def __init__(self, dataset):
+        self._dataset = dataset
+        self._item = None
+
+    def __len__(self):
+        return len(self._dataset)
+
+    def __getitem__(self, idx):
+        if self._item is None:
+            self._item = self._dataset[0]
+        return self._item
+
+    def __getattr__(self, name):
+        if name.startswith("__") or name in ("_dataset", "_item"):
+            raise AttributeError(name)
+        return getattr(self._dataset, name)
 
 
 _WORKER_DIST_CX = None  # needed so it doesn't get garbage collected and finalized

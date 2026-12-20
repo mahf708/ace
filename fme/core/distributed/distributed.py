@@ -379,6 +379,24 @@ class Distributed:
         parts[self.ensemble_member_rank] = tensor
         return torch.cat(parts, dim=1)
 
+    def broadcast_from_ensemble_leader(self, tensor: torch.Tensor) -> None:
+        """In place: give every rank of this ensemble group the group leader's
+        (member 0's) tensor. No-op without ensemble parallelism."""
+        group = self._ensemble_group()
+        if group is None:
+            return
+        leader = (self.rank // self.ensemble_parallel_size) * self.ensemble_parallel_size
+        torch.distributed.broadcast(tensor, src=leader, group=group)
+
+    def broadcast_object_from_ensemble_leader(self, obj):
+        group = self._ensemble_group()
+        if group is None:
+            return obj
+        leader = (self.rank // self.ensemble_parallel_size) * self.ensemble_parallel_size
+        box = [obj]
+        torch.distributed.broadcast_object_list(box, src=leader, group=group)
+        return box[0]
+
     def _sampler_replicas(self, paired: bool) -> tuple[int, int]:
         size = self.ensemble_parallel_size if paired else 1
         return (

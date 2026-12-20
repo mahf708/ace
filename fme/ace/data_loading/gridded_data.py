@@ -1,3 +1,4 @@
+import dataclasses
 import datetime
 from collections.abc import Mapping
 from typing import Literal
@@ -37,6 +38,7 @@ class GriddedData(GriddedDataABC[BatchData]):
         loader: DataLoaderABC,
         properties: DatasetProperties,
         modifier: BatchModifierABC = NullModifier(),
+        ensemble_broadcast: bool = False,
     ):
         """
         Args:
@@ -45,6 +47,9 @@ class GriddedData(GriddedDataABC[BatchData]):
             properties: Batch-constant properties for the dataset, such as variable
                 metadata and coordinate information. Data can be on any device.
             modifier: Modifier for the data loader.
+            ensemble_broadcast: Under ensemble parallelism with a single reader
+                per ensemble group, replace each batch by the group leader's
+                (the other ranks' loaders return placeholders).
 
         Note:
             While input data can be on any device, all data exposed from this class
@@ -58,6 +63,7 @@ class GriddedData(GriddedDataABC[BatchData]):
         self._timestep = self._properties.timestep
         self._vertical_coordinate = self._properties.vertical_coordinate
         self._modifier = modifier
+        self._ensemble_broadcast = ensemble_broadcast
         self._batch_size: int | None = None
 
     @property
@@ -76,7 +82,10 @@ class GriddedData(GriddedDataABC[BatchData]):
     ) -> DataLoader[BatchData]:
         def modify_and_on_device(batch: BatchData) -> BatchData:
             batch = self._modifier(batch)
-            return batch.to_device().scatter_spatial(self._global_img_shape)
+            batch = batch.to_device().scatter_spatial(self._global_img_shape)
+            if self._ensemble_broadcast:
+                batch = _broadcast_batch_from_ensemble_leader(batch)
+            return batch
 
         return SizedMap(modify_and_on_device, base_loader)
 
@@ -281,3 +290,16 @@ class InferenceGriddedData(InferenceDataABC[PrognosticState, BatchData]):
     @property
     def initial_time(self) -> xr.DataArray:
         return self.initial_condition.as_batch_data().time.isel(time=0)
+
+
+def _broadcast_batch_from_ensemble_leader(batch: BatchData) -> BatchData:
+    dist = Distributed.get_instance()
+    for name in sorted(batch.data):  # same order on every rank
+        tensor = batch.data[name]
+        if not tensor.is_contiguous():
+            raise ValueError(f"{name} must be contiguous to be broadcast")
+        dist.broadcast_from_ensemble_leader(tensor)
+    time, labels, epoch = dist.broadcast_object_from_ensemble_leader(
+        (batch.time, batch.labels, batch.epoch)
+    )
+    return dataclasses.replace(batch, time=time, labels=labels, epoch=epoch)
