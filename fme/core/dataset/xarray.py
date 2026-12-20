@@ -233,6 +233,15 @@ def _get_file_local_index(index: int, start_indices: np.ndarray) -> tuple[int, i
     return int(file_index), time_index
 
 
+
+def _sparse_window_names(names, full_names: list[str] | None) -> frozenset:
+    """Variables read only at the first and last time of a sample window
+    (see XarrayDataConfig.sparse_window_full_names)."""
+    if full_names is None:
+        return frozenset()
+    full = set(full_names)
+    return frozenset(n for n in names if n not in full)
+
 class StaticDerivedData:
     names = ("x", "y", "z")
     metadata = {
@@ -552,6 +561,12 @@ class XarrayDataConfig(DatasetConfigABC):
             coefficients are taken to already be in Pa.
         overwrite: Optional OverwriteConfig to overwrite loaded field values.
         fill_nans: Optional FillNaNsConfig to fill NaNs with a constant value.
+        sparse_window_full_names: Training option for long windows with
+            optimize_last_step_only. If set, every time-dependent variable not
+            in this list (normally the forcings) is read only at the first and
+            last time of each sample window and is NaN in between, cutting the
+            reads of an n-step window by about n / 2. Use only for the training
+            loader: steps in between must not use those variables.
         combine: Mapping from a new variable name to a mapping of source
             variable name to coefficient, defining the new variable as a
             linear combination of loaded variables, e.g.
@@ -611,6 +626,7 @@ class XarrayDataConfig(DatasetConfigABC):
     combine: Mapping[str, Mapping[str, float]] = dataclasses.field(default_factory=dict)
     isel: Mapping[str, Slice | int] = dataclasses.field(default_factory=dict)
     labels: list[str] | None = None
+    sparse_window_full_names: list[str] | None = None
 
     def _default_file_pattern_check(self):
         if self.engine == "zarr" and self.file_pattern == "*.nc":
@@ -772,6 +788,7 @@ class XarrayDataset(DatasetABC):
         self.file_pattern = config.file_pattern
         self.engine = config.engine
         self._read_threads = config.read_threads
+        self._sparse_window_full_names = config.sparse_window_full_names
         self.dtype = config.torch_dtype
         self.spatial_dimensions = config.spatial_dimensions
         self.fill_nans = config.fill_nans
@@ -1273,6 +1290,36 @@ class XarrayDataset(DatasetABC):
 
     def get_sample_by_time_slice(self, time_slice: slice) -> DatasetItem:
         self._ensure_epoch_synchronized()
+        sparse = _sparse_window_names(
+            self._time_dependent_names, self._sparse_window_full_names
+        )
+        n_times = time_slice.stop - time_slice.start
+        if not sparse or n_times <= 2:
+            arrays, total_steps = self._read_time_dependent(
+                time_slice, self._time_dependent_names
+            )
+        else:
+            # Read the sparse-window variables at the first and last time only
+            # (NaN in between); the others over the whole window.
+            full = [n for n in self._time_dependent_names if n not in sparse]
+            sparse_names = [n for n in self._time_dependent_names if n in sparse]
+            arrays, total_steps = self._read_time_dependent(time_slice, full)
+            first, _ = self._read_time_dependent(
+                slice(time_slice.start, time_slice.start + 1), sparse_names
+            )
+            last, _ = self._read_time_dependent(
+                slice(time_slice.stop - 1, time_slice.stop), sparse_names
+            )
+            for n in sparse_names:
+                a, b = torch.cat(first[n]), torch.cat(last[n])
+                t = torch.full((n_times, *a.shape[1:]), float("nan"), dtype=a.dtype)
+                t[0], t[-1] = a[0], b[0]
+                arrays[n] = [t]
+        return self._finish_sample(time_slice, arrays, total_steps)
+
+    def _read_time_dependent(
+        self, time_slice: slice, names: list[str]
+    ) -> tuple[dict[str, list[torch.Tensor]], int]:
         input_file_idx, input_local_idx = _get_file_local_index(
             time_slice.start, self.start_indices
         )
@@ -1301,7 +1348,7 @@ class XarrayDataset(DatasetABC):
                 # for the on-disk names and rename the result itself
                 on_disk_names = [
                     self._rename_inverse.get(name, name)
-                    for name in self._time_dependent_names
+                    for name in names
                 ]
                 loaded = load_series_data_zarr_async(
                     idx=start,
@@ -1316,7 +1363,7 @@ class XarrayDataset(DatasetABC):
                 tensor_dict = {
                     name: loaded[on_disk_name]
                     for name, on_disk_name in zip(
-                        self._time_dependent_names, on_disk_names
+                        names, on_disk_names
                     )
                 }
             else:
@@ -1326,7 +1373,7 @@ class XarrayDataset(DatasetABC):
                     idx=start,
                     n_steps=n_steps,
                     ds=ds,
-                    names=self._time_dependent_names,
+                    names=names,
                     final_dims=self.dims,
                     final_shape=shape,
                     fill_nans=self.fill_nans,
@@ -1334,8 +1381,13 @@ class XarrayDataset(DatasetABC):
                 )
                 ds.close()
                 del ds
-            for n in self._time_dependent_names:
+            for n in names:
                 arrays.setdefault(n, []).append(tensor_dict[n])
+        return arrays, total_steps
+
+    def _finish_sample(
+        self, time_slice: slice, arrays: dict[str, list[torch.Tensor]], total_steps: int
+    ) -> DatasetItem:
 
         tensors: TensorDict = {}
         for n, tensor_list in arrays.items():

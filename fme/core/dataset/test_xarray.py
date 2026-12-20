@@ -1968,3 +1968,26 @@ def test_allow_missing_variables_false_raises_on_missing(mock_monthly_netcdfs):
             IntSchedule.from_constant(2),
             allow_missing_variables=False,
         )
+
+
+@pytest.mark.parametrize("n_timesteps, idx", [(5, 0), (5, 300), (12, 0)])
+def test_sparse_window_reads_only_window_ends(
+    mock_monthly_netcdfs, n_timesteps: int, idx: int
+):
+    mock_data: MockData = mock_monthly_netcdfs
+    config = XarrayDataConfig(data_path=mock_data.tmpdir)
+    names = mock_data.var_names.all_names
+    dense = xarray_dataset_constructor(config, names, n_timesteps)[idx][0]
+    time_dependent = [n for n in names if n in mock_data.var_names.time_dependent_names]
+    full, sparse = time_dependent[:1], time_dependent[1:]
+    sparse_config = XarrayDataConfig(
+        data_path=mock_data.tmpdir, sparse_window_full_names=full
+    )
+    data = xarray_dataset_constructor(sparse_config, names, n_timesteps)[idx][0]
+    assert data.keys() == dense.keys()
+    for n in data:
+        if n in sparse:
+            torch.testing.assert_close(data[n][[0, -1]], dense[n][[0, -1]])
+            assert torch.isnan(data[n][1:-1]).all()
+        else:
+            torch.testing.assert_close(data[n], dense[n], equal_nan=True)
