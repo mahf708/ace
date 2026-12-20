@@ -19,6 +19,9 @@ from fme.core.tensors import assert_dict_allclose
 from fme.core.typing_ import TensorDict, TensorMapping
 
 
+
+_SHT_CACHE: dict = {}
+
 class GriddedOperations(abc.ABC):
     def __eq__(self, other) -> bool:
         if not isinstance(other, GriddedOperations):
@@ -413,11 +416,16 @@ class LatLonOperations(GriddedOperations):
     def get_real_sht(self) -> nn.Module:
         nlat = self._cpu_area_global.shape[-2]
         nlon = self._cpu_area_global.shape[-1]
-        return (
-            Distributed.get_instance()
-            .get_sht(nlat, nlon, grid=self._grid)
-            .to(get_device())
-        )
+        # One instance per grid: at 0.25 deg the full-degree Legendre table is
+        # 1.4 GiB, and every aggregator/loss asking for it would otherwise
+        # build its own copy. The transform holds no state between calls.
+        dist = Distributed.get_instance()
+        key = ("sht", nlat, nlon, self._grid, dist.spatial_size, str(get_device()))
+        if key not in _SHT_CACHE:
+            _SHT_CACHE[key] = dist.get_sht(nlat, nlon, grid=self._grid).to(
+                get_device()
+            )
+        return _SHT_CACHE[key]
 
     def get_real_isht(self) -> nn.Module:
         nlat = self._cpu_area_global.shape[-2]
