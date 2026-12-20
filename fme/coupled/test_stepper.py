@@ -3550,3 +3550,59 @@ def test_decorrelate_noise_across_data_parallel_ranks():
     # opt-in: ranks differ, but each rank is reproducible
     assert not any(torch.equal(x, y) for x, y in zip(noise(True, 0), noise(True, 1)))
     assert all_equal(noise(True, 1), noise(True, 1))
+
+
+def test_predict_paired_low_memory_matches(monkeypatch):
+    class Ocean(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = torch.nn.Parameter(torch.tensor(1.0))
+
+        def forward(self, x):
+            o_prog = x[:, :1] * self.w
+            return torch.concat([o_prog, x[:, :1], o_prog + x[:, -1:]], dim=1) + 1
+
+    class Atmos(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = torch.nn.Parameter(torch.tensor(1.0))
+
+        def forward(self, x):
+            a_prog = x[:, :1] * self.w
+            return torch.concat([a_prog, x[:, 1:2], a_prog + x[:, -1:]], dim=1) + 2
+
+    coupler, coupled_data, _, _ = get_stepper_and_batch(
+        ocean_in_names=["o_prog", "o_sfc_temp", "o_mask", "a_diag"],
+        ocean_out_names=["o_prog", "o_sfc_temp", "o_diag"],
+        atmosphere_in_names=["a_prog", "a_sfc_temp", "ocean_frac", "o_prog"],
+        atmosphere_out_names=["a_prog", "a_sfc_temp", "a_diag"],
+        n_forward_times_ocean=2,
+        n_forward_times_atmosphere=4,
+        n_samples=3,
+        sst_name_in_ocean_data="o_sfc_temp",
+        sfc_temp_name_in_atmosphere_data="a_sfc_temp",
+        ocean_fraction_name="ocean_frac",
+        ocean_builder=ModuleSelector(type="prebuilt", config={"module": Ocean()}),
+        atmosphere_builder=ModuleSelector(type="prebuilt", config={"module": Atmos()}),
+    )
+    data = coupled_data.data
+    ic = CoupledPrognosticState(
+        atmosphere_data=data.atmosphere_data.get_start(
+            coupler.atmosphere.prognostic_names, n_ic_timesteps=1
+        ),
+        ocean_data=data.ocean_data.get_start(
+            coupler.ocean.prognostic_names, n_ic_timesteps=1
+        ),
+    )
+    results = []
+    for flag in ("0", "1"):
+        monkeypatch.setenv("FME_COUPLED_LOW_MEMORY", flag)
+        with torch.no_grad():
+            paired, _ = coupler.predict_paired(initial_condition=ic, forcing=data)
+        results.append(paired)
+    for realm in ("atmosphere_data", "ocean_data"):
+        a = getattr(results[0], realm).prediction
+        b = getattr(results[1], realm).prediction
+        assert a.keys() == b.keys()
+        for k in a:
+            torch.testing.assert_close(b[k], a[k])

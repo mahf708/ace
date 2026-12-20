@@ -14,6 +14,17 @@ import torch
 from torch import nn
 
 import fme
+
+
+def _coupled_low_memory() -> bool:
+    """FME_COUPLED_LOW_MEMORY=1: at inference (no grad), keep only the atmosphere
+    fields the ocean forcing means need over a coupled step, and move the
+    atmosphere's modules to CPU while the ocean steps. For running a coupled
+    model on one GPU; results are unchanged.
+    """
+    import os
+
+    return os.environ.get("FME_COUPLED_LOW_MEMORY", "0") == "1"
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
 from fme.ace.registry.stochastic_sfno import set_noise_group_size
 from fme.ace.requirements import DataRequirements
@@ -1564,6 +1575,12 @@ class CoupledStepper:
             )
             atmos_steps = []
             atmos_stepper_state: StepperState | None = None
+            low_memory = _coupled_low_memory() and not torch.is_grad_enabled()
+            if low_memory:
+                # keep only what the ocean forcing window means need
+                needed = set(self._atmosphere_to_ocean_forcing_names).union(
+                    *(terms.keys() for terms in self._config.ocean_forcings_from_atmosphere.values())
+                )
 
             # predict and yield atmosphere steps
             for i_inner in range(self.n_inner_steps):
@@ -1580,7 +1597,12 @@ class CoupledStepper:
                     stepper_state=atmos_stepper_state,
                 )
                 atmos_step = optimizer.detach_if_using_gradient_accumulation(atmos_step)
-                atmos_steps.append(atmos_step)
+                last_atmos_step = atmos_step
+                if low_memory:
+                    atmos_steps.append({k: atmos_step[k] for k in needed})
+                else:
+                    atmos_steps.append(atmos_step)
+            del atmos_generator
 
             atmos_gen = stack_list_of_tensor_dicts(
                 atmos_steps, self.atmosphere.TIME_DIM
@@ -1603,6 +1625,15 @@ class CoupledStepper:
                 time=ocean_window.time,
                 labels=ocean_window.labels,
             )
+            del atmos_steps
+            offload = None
+            if low_memory:
+                atmos_modules = self.atmosphere.modules
+                params = list(atmos_modules.parameters())
+                if params and params[0].device.type == "cuda":
+                    offload = params[0].device
+                    atmos_modules.to("cpu")  # free the GPU for the ocean step
+                    torch.cuda.empty_cache()
             # predict and yield a single ocean step, on the global grid
             with dist.spatially_replicated():
                 ocean_result = next(
@@ -1616,6 +1647,8 @@ class CoupledStepper:
                     )
                 )
             ocean_step = ocean_result.output
+            if offload is not None:
+                atmos_modules.to(offload)
             yield ComponentStepPrediction(
                 realm="ocean",
                 data=ocean_step,
@@ -1626,7 +1659,7 @@ class CoupledStepper:
             # prepare ic states for next coupled step
             atmos_ic_data = {
                 k: v.unsqueeze(self.atmosphere.TIME_DIM)
-                for k, v in atmos_steps[-1].items()
+                for k, v in last_atmos_step.items()
             }
             atmos_ic_state = PrognosticState(
                 BatchData(
