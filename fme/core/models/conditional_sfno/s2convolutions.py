@@ -143,6 +143,33 @@ def _train_sht_channel_chunk() -> int:
     return int(os.environ.get("FME_TRAIN_SHT_CHUNK", "0"))
 
 
+def _inference_filter_lmax() -> int:
+    """FME_INFERENCE_FILTER_LMAX=L: at inference, truncate the spectral filters
+    (not the model's other transforms) at degree L; 0 = off."""
+    import os
+
+    return int(os.environ.get("FME_INFERENCE_FILTER_LMAX", "0"))
+
+
+_TRUNCATED_TRANSFORMS: dict = {}
+
+
+def _truncated_transform(transform, lmax: int, inverse: bool):
+    """A cached copy of ``transform`` (same grid) keeping degrees/orders < lmax."""
+    try:
+        device = next(transform.buffers()).device
+    except StopIteration:
+        device = torch.device("cpu")
+    key = (inverse, transform.nlat, transform.nlon, transform.grid, lmax, str(device))
+    if key not in _TRUNCATED_TRANSFORMS:
+        dist = Distributed.get_instance()
+        make = dist.get_isht if inverse else dist.get_sht
+        _TRUNCATED_TRANSFORMS[key] = make(
+            transform.nlat, transform.nlon, lmax=lmax, mmax=lmax, grid=transform.grid
+        ).to(device)
+    return _TRUNCATED_TRANSFORMS[key]
+
+
 def _chunked_transform(transform, x: torch.Tensor) -> torch.Tensor:
     C = x.shape[-3]
     if torch.is_grad_enabled():
@@ -538,7 +565,51 @@ class SpectralConvS2(nn.Module):
         if weight.shape == ungrouped_shape:
             state_dict[key] = weight.view(1, *ungrouped_shape)
 
+    def _truncated_inference_lmax(self) -> int:
+        lmax = _inference_filter_lmax()
+        if (
+            lmax <= 0
+            or lmax >= self.modes_lat
+            or torch.is_grad_enabled()
+            or self.pre_proj is not None
+            or self.lora_A is not None
+            or self._preserve_global_mean
+            or self._round_trip_residual
+            or not self._tf32_channel_mixing
+            or Distributed.get_instance().has_spatial_parallelism
+        ):
+            return 0
+        return lmax
+
+    def _forward_truncated(self, x, lmax: int):
+        """Inference with the filter's transforms truncated at degree/order lmax.
+
+        Equivalent to zeroing the per-degree weights for l >= lmax (orders
+        m >= lmax have l >= m, so they vanish too), but the transforms and the
+        channel contraction run on lmax x lmax modes only.
+        """
+        dtype = x.dtype
+        residual = x
+        fwd = _truncated_transform(self.forward_transform, lmax, inverse=False)
+        inv = _truncated_transform(self.inverse_transform, lmax, inverse=True)
+        with torch.amp.autocast("cuda", enabled=False):
+            xs = _chunked_transform(fwd, x.float())
+        B, C, H, W = xs.shape
+        xs = xs.reshape(B, self.num_groups, C // self.num_groups, H, W)
+        xp = _contract_dhconv_tf32(xs, self.weight[:, :lmax])
+        del xs
+        x = xp.reshape(B, self.spectral_channels, H, W).contiguous()
+        del xp
+        with torch.amp.autocast("cuda", enabled=False):
+            x = _chunked_transform(inv, x)
+        if hasattr(self, "bias"):
+            x += self.bias
+        return x.type(dtype), residual
+
     def forward(self, x, timer: Timer = NullTimer()):  # pragma: no cover
+        lmax = self._truncated_inference_lmax()
+        if lmax:
+            return self._forward_truncated(x, lmax)
         dtype = x.dtype
         residual = x
         x = x.float()

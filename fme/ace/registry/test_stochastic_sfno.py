@@ -467,3 +467,26 @@ def test_low_memory_training_matches_default_gradients(
     assert results[1][1].keys() == results[0][1].keys()
     for n in results[0][1]:
         torch.testing.assert_close(results[1][1][n], results[0][1][n], msg=n)
+
+
+def test_inference_filter_lmax_equals_zeroed_high_degree_weights(monkeypatch):
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8, noise_embed_dim=4, num_layers=2, tf32_channel_mixing=True,
+        hard_thresholding_fraction=0.5,
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape)).to(get_device())
+    x = torch.randn(2, 3, *img_shape, device=get_device())
+    lmax = 5
+    monkeypatch.setenv("FME_INFERENCE_FILTER_LMAX", str(lmax))
+    torch.manual_seed(0)
+    with torch.no_grad():
+        truncated = model(x)
+    monkeypatch.setenv("FME_INFERENCE_FILTER_LMAX", "0")
+    with torch.no_grad():
+        for name, p in model.named_parameters():
+            if name.endswith("filter.filter.weight"):
+                p[:, lmax:] = 0.0
+        torch.manual_seed(0)
+        zeroed = model(x)
+    torch.testing.assert_close(truncated, zeroed)
