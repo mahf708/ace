@@ -3552,7 +3552,8 @@ def test_decorrelate_noise_across_data_parallel_ranks():
     assert all_equal(noise(True, 1), noise(True, 1))
 
 
-def test_predict_paired_low_memory_matches(monkeypatch):
+@pytest.mark.parametrize("derived", [False, True])
+def test_predict_paired_low_memory_matches(monkeypatch, derived: bool):
     class Ocean(torch.nn.Module):
         def __init__(self):
             super().__init__()
@@ -3598,7 +3599,9 @@ def test_predict_paired_low_memory_matches(monkeypatch):
     for flag in ("0", "1"):
         monkeypatch.setenv("FME_COUPLED_LOW_MEMORY", flag)
         with torch.no_grad():
-            paired, _ = coupler.predict_paired(initial_condition=ic, forcing=data)
+            paired, _ = coupler.predict_paired(
+                initial_condition=ic, forcing=data, compute_derived_variables=derived
+            )
         results.append(paired)
     for realm in ("atmosphere_data", "ocean_data"):
         a = getattr(results[0], realm).prediction

@@ -1725,6 +1725,23 @@ class CoupledStepper:
             )
         )
         gen_data = self._process_prediction_generator_list(output_list, forcing)
+        if _coupled_low_memory() and not torch.is_grad_enabled():
+            # the stacked window holds everything now; free the per-step outputs
+            output_list.clear()
+            if compute_derived_variables:
+                with timer.context("compute_derived_variables"):
+                    gen_data = gen_data.prepend(initial_condition)  # frees the stack
+                    gen_data = gen_data.compute_derived_variables(
+                        ocean_derive_func=self._ocean_derive_func(),
+                        atmosphere_derive_func=self.atmosphere.derive_func,
+                        forcing_data=forcing,
+                    )
+                    gen_data = gen_data.remove_initial_condition(
+                        n_ic_timesteps_ocean=self.ocean.n_ic_timesteps,
+                        n_ic_timesteps_atmosphere=self.atmosphere.n_ic_timesteps,
+                    )
+                torch.cuda.empty_cache()
+            return gen_data
         if compute_derived_variables:
             with timer.context("compute_derived_variables"):
                 gen_data = (
