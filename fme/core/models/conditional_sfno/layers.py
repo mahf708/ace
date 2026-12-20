@@ -524,3 +524,30 @@ class SpectralAttentionS2(nn.Module):
             x = x.to(dtype)
 
         return x
+
+
+def _maybe_enable_speed_options() -> None:
+    """Opt-in speed options, read once at import (environment):
+
+    FME_TF32=1: run all fp32 matmuls and convolutions on TF32 tensor cores
+        (by default the 1x1 convolutions and channel mixing outside the
+        spectral filter run in IEEE fp32).
+    FME_COMPILE_NORMS=1: torch.compile the conditional layer norm, whose
+        elementwise chain is about a third of an HR inference step.
+    """
+    import os
+
+    if os.environ.get("FME_TF32", "0") == "1":
+        try:
+            torch.backends.cuda.matmul.fp32_precision = "tf32"
+            torch.backends.cudnn.conv.fp32_precision = "tf32"
+        except AttributeError:
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+    if os.environ.get("FME_COMPILE_NORMS", "0") == "1":
+        ConditionalLayerNorm.forward = torch.compile(  # type: ignore[method-assign]
+            ConditionalLayerNorm.forward, dynamic=True
+        )
+
+
+_maybe_enable_speed_options()

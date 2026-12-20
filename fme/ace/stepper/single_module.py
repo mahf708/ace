@@ -137,11 +137,18 @@ def load_weights_and_history(path: str | None) -> StepperWeightsAndHistory:
         return null_weights_and_history()
     stepper = load_stepper(path)
     return_weights: Weights = []
-    # full tensors on every rank, if the loaded stepper is spatially sharded
+    # full tensors on every rank, if the loaded stepper is spatially sharded;
+    # kept on the CPU so the base weights (held for the whole run when a
+    # parameter_init is configured) do not occupy GPU memory next to the
+    # model being trained.
     with gathered_parameter_shards(dst=None):
         for module in stepper.modules:
-            return_weights.append(module.state_dict())
-    return return_weights, stepper.training_history
+            return_weights.append(
+                {k: v.detach().to("cpu", copy=True) for k, v in module.state_dict().items()}
+            )
+    training_history = stepper.training_history
+    del stepper
+    return return_weights, training_history
 
 
 @dataclasses.dataclass
