@@ -161,7 +161,12 @@ def run_inference(
         writer.write(data.initial_condition, "initial_condition.nc")
     n_windows = len(looper)
     dist = Distributed.get_instance()
-    for i, batch in enumerate(looper):
+    # a manual counter, not enumerate(): enumerate keeps its last (i, batch)
+    # tuple alive until the next item, which pins a whole window of data
+    # through the next window's prediction
+    i = -1
+    for batch in looper:
+        i += 1
         dist.park_if_terminating()
         logging.info(
             f"Inference: processing output from window {i + 1} of {n_windows}."
