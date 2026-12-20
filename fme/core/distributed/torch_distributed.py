@@ -232,6 +232,11 @@ class TorchDistributed(DistributedBackend):
             return None
 
     def wrap_module(self, module: torch.nn.Module) -> torch.nn.Module:
+        if torch.distributed.get_world_size() == 1:
+            # nothing to synchronize; DDP would still allocate gradient
+            # buckets as large as the trainable parameters (~5 GiB for the
+            # HR atmosphere), also when the model is only used for inference
+            return DummyWrapper(module)
         if any(p.requires_grad for p in module.parameters()):
             if using_gpu():
                 output_device = [self._device_id]

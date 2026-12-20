@@ -176,6 +176,8 @@ def run_inference(
             )
         with timer.context("wandb_logging"):
             record_logs(logs)
+        # release this window's data before the next window is predicted
+        del batch, logs
     with timer.context("data_writer"):
         prognostic_state = looper.get_prognostic_state()
         writer.write(prognostic_state, "restart.nc")
