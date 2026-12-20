@@ -432,3 +432,38 @@ def test_low_memory_inference_uses_tiled_blocks(monkeypatch):
         assert tiled.call_count == 2
         model(torch.randn(1, 3, 16, 32))  # with grad: untiled path
         assert tiled.call_count == 2
+
+
+@pytest.mark.parametrize("checkpointing", [0, 3])
+@pytest.mark.parametrize("tiles, sht_chunk", [("3", "0"), ("0", "3"), ("4", "3")])
+def test_low_memory_training_matches_default_gradients(
+    monkeypatch, checkpointing: int, tiles: str, sht_chunk: str
+):
+    img_shape = (16, 32)
+    builder = NoiseConditionedSFNOBuilder(
+        embed_dim=8,
+        noise_embed_dim=4,
+        num_layers=2,
+        pos_embed=True,
+        filter_output=True,
+        hard_thresholding_fraction=0.5,
+        checkpointing=checkpointing,
+    )
+    model = builder.build(3, 2, DatasetInfo(img_shape=img_shape)).to(get_device())
+    x = torch.randn(2, 3, *img_shape, device=get_device())
+    results = []
+    for env in (("0", "0"), (tiles, sht_chunk)):
+        monkeypatch.setenv("FME_TRAIN_LAT_TILES", env[0])
+        monkeypatch.setenv("FME_TRAIN_SHT_CHUNK", env[1])
+        model.zero_grad()
+        torch.manual_seed(0)  # same noise draw
+        out = model(x)
+        (out**2).mean().backward()
+        grads = {
+            n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None
+        }
+        results.append((out.detach(), grads))
+    torch.testing.assert_close(results[1][0], results[0][0])
+    assert results[1][1].keys() == results[0][1].keys()
+    for n in results[0][1]:
+        torch.testing.assert_close(results[1][1][n], results[0][1][n], msg=n)

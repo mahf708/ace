@@ -17,6 +17,7 @@
 import contextlib
 import math
 import torch
+from torch.utils.checkpoint import checkpoint
 import torch.nn as nn
 
 from fme.core.benchmark.timer import NullTimer, Timer
@@ -130,13 +131,39 @@ def _inference_sht_channel_chunk() -> int:
     return int(os.environ.get("FME_INFERENCE_SHT_CHUNK", "0"))
 
 
+def _train_sht_channel_chunk() -> int:
+    """Channels per activation-checkpointed SHT call in training; 0 = all.
+
+    Set with FME_TRAIN_SHT_CHUNK (no spatial parallelism). Each chunk's
+    transform is checkpointed, so its FFT intermediates are not kept for
+    backward; gradients are unchanged up to rounding.
+    """
+    import os
+
+    return int(os.environ.get("FME_TRAIN_SHT_CHUNK", "0"))
+
+
 def _chunked_transform(transform, x: torch.Tensor) -> torch.Tensor:
-    chunk = _inference_sht_channel_chunk()
     C = x.shape[-3]
+    if torch.is_grad_enabled():
+        chunk = _train_sht_channel_chunk()
+        if (
+            chunk <= 0
+            or chunk >= C
+            or Distributed.get_instance().has_spatial_parallelism
+        ):
+            return transform(x)
+        return torch.cat(
+            [
+                checkpoint(transform, x[..., c : c + chunk, :, :], use_reentrant=False)
+                for c in range(0, C, chunk)
+            ],
+            dim=-3,
+        )
+    chunk = _inference_sht_channel_chunk()
     if (
         chunk <= 0
         or chunk >= C
-        or torch.is_grad_enabled()
         or Distributed.get_instance().has_spatial_parallelism
     ):
         return transform(x)

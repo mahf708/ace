@@ -43,6 +43,26 @@ def _inference_lat_tiles() -> int:
     return int(os.environ.get("FME_INFERENCE_LAT_TILES", "0"))
 
 
+def _train_lat_tiles() -> int:
+    """Latitude strips for activation-checkpointed pointwise parts in training; 0 = off.
+
+    Set with FME_TRAIN_LAT_TILES. With gradients and without spatial
+    parallelism, norm0 and the post-filter part of each block run per strip
+    under activation checkpointing, so their large temporaries (MLP hidden,
+    conditional-norm scale/bias) exist for one strip at a time, also when the
+    block is recomputed in backward. Gradients are unchanged up to rounding.
+    """
+    import os
+
+    return int(os.environ.get("FME_TRAIN_LAT_TILES", "0"))
+
+
+def _strips(n: int, tiles: int) -> list:
+    tiles = min(tiles, n)
+    bounds = [round(i * n / tiles) for i in range(tiles + 1)]
+    return [slice(a, b) for a, b in zip(bounds[:-1], bounds[1:])]
+
+
 def _slice_context(context: "Context", rows: slice) -> "Context":
     """The context restricted to latitude rows (dim -2) of its 2D fields."""
     return Context(
@@ -477,6 +497,35 @@ class FourierNeuralOperatorBlock(nn.Module):
             and not Distributed.get_instance().has_spatial_parallelism
         )
 
+    def _forward_train_tiled(self, x, context_embedding):
+        strips = _strips(x.shape[-2], _train_lat_tiles())
+        x_norm = torch.cat(
+            [
+                checkpoint(
+                    self.norm0,
+                    x[..., rows, :],
+                    _slice_context(context_embedding, rows),
+                    use_reentrant=False,
+                )
+                for rows in strips
+            ],
+            dim=-2,
+        )
+        y, residual = self.filter(x_norm)
+        return torch.cat(
+            [
+                checkpoint(
+                    self._forward_after_filter,
+                    y[..., rows, :],
+                    residual[..., rows, :],
+                    _slice_context(context_embedding, rows),
+                    use_reentrant=False,
+                )
+                for rows in strips
+            ],
+            dim=-2,
+        )
+
     def forward_inference_tiled(self, x, context_embedding):
         """Inference-only block forward with low peak memory.
 
@@ -508,6 +557,13 @@ class FourierNeuralOperatorBlock(nn.Module):
     def forward(self, x, context_embedding, timer: Timer = NullTimer()):
         if self._checkpoint_around_filter:
             return self._forward_keeping_filter_activations(x, context_embedding)
+        if (
+            _train_lat_tiles() > 1
+            and torch.is_grad_enabled()
+            and self._pointwise_norms
+            and not Distributed.get_instance().has_spatial_parallelism
+        ):
+            return self._forward_train_tiled(x, context_embedding)
         with timer.child("norm0") as norm0_timer:
             x_norm = self.norm0(x, context_embedding, timer=norm0_timer)
         with timer.child("filter") as filter_timer:
