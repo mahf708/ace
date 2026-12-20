@@ -1,0 +1,7 @@
+{"title": "Data and figure sources for: SamudrACE, a stochastic coupled emulator of E3SMv3 (Part 4)",
+ "upload_type": "dataset",
+ "description": "Monthly series, hindcast results, evaluation statistics and plotting code behind the paper. TODO: match the final title.",
+ "creators": "TODO: author names, affiliations and ORCIDs",
+ "license": "TODO: for example CC-BY-4.0 for the data; the analysis code follows the Apache 2.0 license of its repository",
+ "related_identifiers": ["https://huggingface.co/mahf708/e3smv3-lr-hist-samudrace", "https://github.com/E3SM-Project/ace/commit/190f4ab3f"],
+ "keywords": ["E3SM", "climate emulator", "machine learning", "ENSO", "seasonal prediction"]}

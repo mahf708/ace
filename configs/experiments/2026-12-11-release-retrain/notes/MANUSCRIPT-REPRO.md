@@ -309,3 +309,13 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
 - Hindcast ocean states: forcing is JRA55-do v1.5, 1958-2023 repeated (case 20251024_s2d_spinup, CaseDocs/datm_in, streams from inputdata ocn/jra55/v1.5_noleap;
   model year 353 = 1980). Now stated in Section 3.3 with Tsujino et al. 2018.
 - Still open for the authors: the E3SM Diagnostics version, marked as a TODO in the main text.
+
+## Data archive for the paper (12-19, prepared, not published)
+
+- Manuscript committed on its local main as a048537 (user request), not pushed.
+- Package: /pscratch/sd/m/mahf708/samudrace-archive/package (264 files, 514 MB); files ready to upload in .../upload (10 NetCDF, one zip, README, MANIFEST).
+- Built by tools/make_archive.py, README and metadata draft in tools/archive/; run on a CPU node.
+- tools/check_archive.py recomputes 11 published numbers from the NetCDF files: all match. The 11 scripted figures redraw pixel for pixel from the package.
+- The extremes figure (SI) is an image only: its corrected scores were not found on scratch or CFS.
+- Fixed while packing: skill scores carried the units of the first index (correlations in K or km2); the empty hindcast psl_em is left out.
+- Open for the authors: host, license, creators, then the DOI for the Open Research section.
