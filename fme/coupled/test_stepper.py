@@ -3612,7 +3612,7 @@ def test_predict_paired_low_memory_matches(monkeypatch, derived: bool):
 
 
 def test_time_chunked_derived_variables_equal_unchunked():
-    from fme.coupled.stepper import _time_chunked
+    from fme.core.derived_variables import time_chunked as _time_chunked
 
     def derive(data, forcing):
         x = data["x"]

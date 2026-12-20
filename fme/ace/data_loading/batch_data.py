@@ -954,6 +954,11 @@ class BatchData:
             raise ValueError(
                 "Forcing data must have the same time coordinate as the batch data."
             )
+        from fme.core.derived_variables import derived_time_chunk, time_chunked
+
+        chunk = derived_time_chunk()
+        if chunk > 0:
+            derive_func = time_chunked(derive_func, chunk)
         derived_data = derive_func(self.data, forcing_data.data)
         return self.__class__(
             data={**self.data, **derived_data},

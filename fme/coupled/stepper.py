@@ -14,29 +14,7 @@ import torch
 from torch import nn
 
 import fme
-
-
-def _time_chunked(derive_func, chunk: int):
-    """Apply a derived-variable function to time chunks of [batch, time, ...]
-    data. Derived variables depend on their own time and the previous one
-    (first-order tendencies), so each chunk also gets its previous time step,
-    whose result is dropped; the result equals the unchunked one."""
-
-    def wrapped(data, forcing):
-        n_times = next(iter(data.values())).shape[1]
-        if n_times <= chunk + 1:
-            return derive_func(data, forcing)
-        pieces = []
-        for start in range(0, n_times, chunk):
-            lo, stop = max(start - 1, 0), min(start + chunk, n_times)
-            out = derive_func(
-                {k: v[:, lo:stop] for k, v in data.items()},
-                {k: v[:, lo:stop] for k, v in forcing.items()},
-            )
-            pieces.append({k: v[:, start - lo :] for k, v in out.items()})
-        return {k: torch.cat([p[k] for p in pieces], dim=1) for k in pieces[0]}
-
-    return wrapped
+from fme.core.derived_variables import time_chunked as _time_chunked
 
 
 def _coupled_low_memory() -> bool:
