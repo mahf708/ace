@@ -289,3 +289,9 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
 - Observed MJO ratios (2.58, 2.71) are NOAA interpolated OLR (Liebmann and Smith 1996) and ERA5; now cited.
 - Reviewed by codex and agy; audit 754 of 754, latexdiff rebuilt, all pages scanned for unresolved references. Uncommitted.
 - For the authors to confirm: JRA55-do as the source of the ocean forcing, a source for exact restarts of E3SM, the E3SM Diagnostics version.
+
+## 12-19 16:36: rainfall trend in the coupled and the atmosphere-only runs (user approved the sentence)
+- Global precipitation trend 2015-2063: rc3 0.0163 (25 runs), E3SMv3 0.0204 mm/day per decade (0101 and the four out-of-sample runs): ratio 0.80 [0.75, 0.86], 95% bootstrap over runs
+  (eval/diag/pr_trend.py, eval/results/pr-trend.json). With 0101 SST, ice and CO2 the atmosphere alone gives 0.63 (suite-fxlong).
+- Wording after review by codex and agy: the atmosphere can fall short without any ocean error; missing forcings (aerosols) are named as a possible cause besides the response to CO2 and SST.
+  The run does not separate the two. Main text Section 4.3, Text S10 (last paragraph), Table 1, claim C37. Audit 763 of 763, latexdiff rebuilt. Uncommitted.
