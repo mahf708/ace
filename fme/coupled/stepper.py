@@ -16,6 +16,29 @@ from torch import nn
 import fme
 
 
+def _time_chunked(derive_func, chunk: int):
+    """Apply a derived-variable function to time chunks of [batch, time, ...]
+    data. Derived variables depend on their own time and the previous one
+    (first-order tendencies), so each chunk also gets its previous time step,
+    whose result is dropped; the result equals the unchunked one."""
+
+    def wrapped(data, forcing):
+        n_times = next(iter(data.values())).shape[1]
+        if n_times <= chunk + 1:
+            return derive_func(data, forcing)
+        pieces = []
+        for start in range(0, n_times, chunk):
+            lo, stop = max(start - 1, 0), min(start + chunk, n_times)
+            out = derive_func(
+                {k: v[:, lo:stop] for k, v in data.items()},
+                {k: v[:, lo:stop] for k, v in forcing.items()},
+            )
+            pieces.append({k: v[:, start - lo :] for k, v in out.items()})
+        return {k: torch.cat([p[k] for p in pieces], dim=1) for k in pieces[0]}
+
+    return wrapped
+
+
 def _coupled_low_memory() -> bool:
     """FME_COUPLED_LOW_MEMORY=1: at inference (no grad), keep only the atmosphere
     fields the ocean forcing means need over a coupled step, and move the
@@ -1545,6 +1568,12 @@ class CoupledStepper:
         n_outer_steps = forcing_data.ocean_data.n_timesteps - self.n_ic_timesteps
 
         for i_outer in range(n_outer_steps):
+            # atmosphere modules parked on the CPU after the previous ocean
+            # step (low-memory mode) come back for this step's atmosphere
+            parked = getattr(self, "_atmos_parked_device", None)
+            if parked is not None:
+                self.atmosphere.modules.to(parked)
+                self._atmos_parked_device = None
             # get the atmosphere window for the initial coupled step
             atmos_window = forcing_data.atmosphere_data.select_time_slice(
                 slice(
@@ -1648,7 +1677,9 @@ class CoupledStepper:
                 )
             ocean_step = ocean_result.output
             if offload is not None:
-                atmos_modules.to(offload)
+                # stay on the CPU through the caller's derived-variable and
+                # aggregation work; moved back at the next coupled step
+                self._atmos_parked_device = offload
             yield ComponentStepPrediction(
                 realm="ocean",
                 data=ocean_step,
@@ -1733,7 +1764,11 @@ class CoupledStepper:
                     gen_data = gen_data.prepend(initial_condition)  # frees the stack
                     gen_data = gen_data.compute_derived_variables(
                         ocean_derive_func=self._ocean_derive_func(),
-                        atmosphere_derive_func=self.atmosphere.derive_func,
+                        # in time chunks: the derived fields' level-by-level
+                        # temporaries over a whole coupled window are GBs at HR
+                        atmosphere_derive_func=_time_chunked(
+                            self.atmosphere.derive_func, chunk=4
+                        ),
                         forcing_data=forcing,
                     )
                     gen_data = gen_data.remove_initial_condition(

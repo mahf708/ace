@@ -3609,3 +3609,22 @@ def test_predict_paired_low_memory_matches(monkeypatch, derived: bool):
         assert a.keys() == b.keys()
         for k in a:
             torch.testing.assert_close(b[k], a[k])
+
+
+def test_time_chunked_derived_variables_equal_unchunked():
+    from fme.coupled.stepper import _time_chunked
+
+    def derive(data, forcing):
+        x = data["x"]
+        tend = torch.full_like(x, float("nan"))
+        tend[:, 1:] = torch.diff(x, dim=1) + forcing["f"][:, 1:]
+        return {"x2": x**2 + forcing["f"], "tend": tend}
+
+    torch.manual_seed(0)
+    data = {"x": torch.randn(2, 11, 3, 4)}
+    forcing = {"f": torch.randn(2, 11, 3, 4)}
+    full = derive(data, forcing)
+    for chunk in (1, 3, 4, 10, 20):
+        chunked = _time_chunked(derive, chunk)(data, forcing)
+        for k in full:
+            torch.testing.assert_close(chunked[k], full[k], equal_nan=True)
