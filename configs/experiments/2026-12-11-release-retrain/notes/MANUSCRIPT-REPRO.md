@@ -295,3 +295,15 @@ Six members per set, 1950-2063, paired seeds; ± = standard error. No jump at ei
   (eval/diag/pr_trend.py, eval/results/pr-trend.json). With 0101 SST, ice and CO2 the atmosphere alone gives 0.63 (suite-fxlong).
 - Wording after review by codex and agy: the atmosphere can fall short without any ocean error; missing forcings (aerosols) are named as a possible cause besides the response to CO2 and SST.
   The run does not separate the two. Main text Section 4.3, Text S10 (last paragraph), Table 1, claim C37. Audit 763 of 763, latexdiff rebuilt. Uncommitted.
+
+## 12-19: E3SMv3 overview papers read in full (PDFs supplied by the user)
+- Xie et al. 2025 and Golaz et al. 2026; reading notes in /pscratch/sd/m/mahf708/tmp-six-runs/citations/notes/xie_golaz.md.
+- Error corrected: we wrote that E3SMv3 does not have a weak MJO. Xie et al. list a weak MJO among the remaining biases, though it is much better than in version 2.
+  The deficit relative to E3SMv3 still belongs to the emulator (RMM variance ratio 0.69).
+- Uncited claim on exact restarts of E3SM replaced by the maintenance branch that keeps the simulations bit for bit (Golaz et al., Availability Statement).
+- Confirmed against the paper: ECS 3.90 K, TCR 2.33 K, all-forcing ERF 1.66 W m-2, 28 simulated years per day on 105 nodes.
+- Added with citations: volcanic SO2 emissions, QBO amplitude, aerosol ERF of about -0.8 W m-2, upper-ocean warming, Arctic minimum extent trend, the available single-forcing ensembles.
+- Hurrell et al. 2008 is not needed: the SST climatology of Figure 2 (HadISST_CL) is HadISST 1.1 according to its metadata, already cited as Rayner et al. 2003.
+- Reviewed by codex and agy, wording narrowed in five places; audit 763 of 763, latexdiff rebuilt. Uncommitted.
+- Control years 500-569: the published control ends in year 500. Ours is the rerun v3.LR.piControl.aigo.pm-trintbilin, started from year 401 and run to 571; now stated in Text S6.
+- Still open for the authors: source of the JRA forcing of the hindcast ocean states, the E3SM Diagnostics version.
