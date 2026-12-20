@@ -87,6 +87,8 @@ class GriddedData(GriddedDataABC[BatchData]):
                 batch = _broadcast_batch_from_ensemble_leader(batch)
             return batch
 
+        if _prefetch_thread():
+            base_loader = _ThreadPrefetch(base_loader)
         return SizedMap(modify_and_on_device, base_loader)
 
     @property
@@ -303,3 +305,46 @@ def _broadcast_batch_from_ensemble_leader(batch: BatchData) -> BatchData:
         (batch.time, batch.labels, batch.epoch)
     )
     return dataclasses.replace(batch, time=time, labels=labels, epoch=epoch)
+
+
+def _prefetch_thread() -> bool:
+    """FME_PREFETCH_THREAD=1: read the next CPU batch in a background thread
+    while the current one is used, without DataLoader worker processes (whose
+    shared-memory transfer does not fit full-domain HR samples in /dev/shm)."""
+    import os
+
+    return os.environ.get("FME_PREFETCH_THREAD", "0") == "1"
+
+
+class _ThreadPrefetch:
+    """Iterate a loader one batch ahead in a daemon thread (queue of one)."""
+
+    def __init__(self, loader):
+        self._loader = loader
+
+    def __len__(self) -> int:
+        return len(self._loader)
+
+    def __iter__(self):
+        import queue
+        import threading
+
+        q: queue.Queue = queue.Queue(maxsize=1)
+        done = object()
+
+        def produce():
+            try:
+                for item in self._loader:
+                    q.put(item)
+            except BaseException as e:  # re-raised in the consumer
+                q.put(e)
+            q.put(done)
+
+        threading.Thread(target=produce, daemon=True).start()
+        while True:
+            item = q.get()
+            if item is done:
+                return
+            if isinstance(item, BaseException):
+                raise item
+            yield item
