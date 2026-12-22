@@ -55,9 +55,10 @@ class ForcingNoiseConfig:
             raise ValueError(f"smooth_sigma must be >= 0, got {self.smooth_sigma}")
 
 
-def validate_forcing_noise(
-    configs: list[ForcingNoiseConfig], input_only_names: set[str]
-) -> None:
+def validate_forcing_noise(configs: list[ForcingNoiseConfig], input_only_names) -> None:
+    if not configs:
+        return
+    input_only_names = set(input_only_names)
     names = [c.name for c in configs]
     if len(set(names)) != len(names):
         raise ValueError(f"forcing_noise names must be unique, got {names}")

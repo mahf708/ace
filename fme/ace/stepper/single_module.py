@@ -2054,7 +2054,7 @@ class TrainStepper(
                     "data, which the blended target would differ from."
                 )
         validate_forcing_jitter(config.forcing_jitter, stepper._input_only_names)
-        validate_forcing_noise(config.forcing_noise, set(stepper._input_only_names))
+        validate_forcing_noise(config.forcing_noise, stepper._input_only_names)
         self._stepper = stepper
         self._config = config
         # jitter only while training; the trainer calls set_train before each
