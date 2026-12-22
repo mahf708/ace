@@ -3628,3 +3628,78 @@ def test_time_chunked_derived_variables_equal_unchunked():
         chunked = _time_chunked(derive, chunk)(data, forcing)
         for k in full:
             torch.testing.assert_close(chunked[k], full[k], equal_nan=True)
+
+
+def test_sst_referenced_flux_apply_and_windows(tmp_path):
+    import cftime
+    import numpy as np
+    import xarray as xr
+
+    from fme.coupled.stepper import SstReferencedFluxConfig
+
+    n_lat, n_lon = 3, 4
+    sens = np.random.default_rng(0).uniform(0, 40, (73, n_lat, n_lon)).astype("float32")
+    clim = np.random.default_rng(1).uniform(10, 30, (73, n_lat, n_lon)).astype("float32")
+    xr.Dataset({"s": (("window", "lat", "lon"), sens)}).to_netcdf(tmp_path / "s.nc")
+    xr.Dataset({"sst_clim": (("window", "lat", "lon"), clim)}).to_netcdf(tmp_path / "c.nc")
+    ref = SstReferencedFluxConfig(
+        name="LHFLX", sensitivity_path=str(tmp_path / "s.nc"),
+        sst_climatology_path=str(tmp_path / "c.nc"), sst_climatology_offset=273.15,
+    )
+    s_t, c_t = ref.load(torch.device("cpu"))
+    times = [cftime.DatetimeNoLeap(1960, 1, 1), cftime.DatetimeNoLeap(1960, 7, 5)]
+    windows = ref.windows(times)
+    assert windows == [0, 37]
+    sst = torch.from_numpy(clim[windows] + 273.15 + 1.5).unsqueeze(1)
+    sst[0, 0, 0, 0] = float("nan")  # land: unchanged
+    flux = torch.full((2, 1, n_lat, n_lon), 100.0)
+    out = ref.apply(flux, sst, s_t, c_t, windows)
+    expected = 100.0 - torch.from_numpy(sens[windows]).unsqueeze(1) * 1.5
+    expected[0, 0, 0, 0] = 100.0
+    torch.testing.assert_close(out, expected)
+
+
+def test_sst_referenced_flux_in_coupler(tmp_path):
+    """The coupler applies the re-referencing to the atmosphere-to-ocean flux it
+    hands the ocean, using the start-of-step ocean SST and start time."""
+    import cftime
+    import numpy as np
+    import xarray as xr
+
+    from fme.coupled.stepper import SstReferencedFluxConfig
+
+    coupler, coupled_data, config, dataset_info = get_stepper_and_batch(
+        ocean_in_names=["sst", "TAUX"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature", "TAUX"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=2,
+        ocean_next_step_forcing_names=["TAUX"],
+    )
+    taux = coupled_data.data.atmosphere_data.data["TAUX"]
+    n_lat, n_lon = taux.shape[-2:]
+    sens = np.full((73, n_lat, n_lon), 2.0, dtype="float32")
+    clim = np.full((73, n_lat, n_lon), 1.0, dtype="float32")
+    xr.Dataset({"s": (("window", "lat", "lon"), sens)}).to_netcdf(tmp_path / "s.nc")
+    xr.Dataset({"sst_clim": (("window", "lat", "lon"), clim)}).to_netcdf(tmp_path / "c.nc")
+    ref = SstReferencedFluxConfig(
+        name="TAUX", sensitivity_path=str(tmp_path / "s.nc"), sst_climatology_path=str(tmp_path / "c.nc")
+    )
+    plain = config.get_stepper(dataset_info)
+    referenced = dataclasses.replace(config, ocean_flux_sst_references=[ref]).get_stepper(dataset_info)
+    b = taux.shape[0]
+    atmos_gen = {"TAUX": torch.randn(b, 2, n_lat, n_lon)}
+    atmos_forcings = {k: torch.randn(b, 2, n_lat, n_lon) for k in plain._shared_forcing_exogenous_names}
+    # an ocean-data field gives the window its time length (the test ocean has no
+    # ocean-only forcings)
+    ocean_data = {k: torch.randn(b, 2, n_lat, n_lon) for k in [*plain._ocean_forcing_window_names, "sst"]}
+    sst_ic = torch.full((b, 1, n_lat, n_lon), 4.0)
+    times = [cftime.DatetimeNoLeap(1960, 3, 1)] * b
+    with pytest.raises(ValueError, match="initial condition"):
+        referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings)
+    a = plain._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings)
+    r = referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings, ocean_ic={"sst": sst_ic}, start_times=times)
+    # next-step forcing: time index 1 holds the window mean; 2 * (4 - 1) = 6 removed
+    torch.testing.assert_close(r["TAUX"][:, 1], a["TAUX"][:, 1] - 6.0)

@@ -109,6 +109,73 @@ class ComponentConfig:
 
 
 @dataclasses.dataclass
+class SstReferencedFluxConfig:
+    """
+    Re-reference an atmosphere-to-ocean flux to the SST climatology, removing its
+    dependence on the ocean's own SST anomaly (opt-in).
+
+    The coupler replaces the window-mean flux ``F`` passed to the ocean by
+    ``F - s[w] * (sst_ic - sst_clim[w])``, where ``sst_ic`` is the ocean's SST at
+    the start of the coupled step (the SST the atmosphere saw over the step),
+    ``w = (dayofyr - 1) // 5`` is the 5-day window (73 per year) of the step's
+    start time, ``s`` is a sensitivity dF/dSST and ``sst_clim`` an SST
+    climatology, both on the ocean grid with dims (window, lat, lon). An ocean
+    trained on E3SM's flux with the same formula (with E3SM's SST at the end of
+    the step, i.e. also removing the within-step change) then sees the same
+    quantity in training and coupled runs: the part of the flux not explained
+    by the ocean's SST anomaly. Where the SST is NaN (land) the flux is
+    unchanged.
+
+    Parameters:
+        name: Atmosphere output passed to the ocean, e.g. "LHFLX".
+        sensitivity_path: netCDF file with the sensitivity (flux units per K).
+        sst_climatology_path: netCDF file with the SST climatology.
+        sensitivity_name: Variable name of the sensitivity.
+        sst_climatology_name: Variable name of the SST climatology.
+        sst_climatology_offset: Added to the climatology to match the coupled
+            SST units (e.g. 273.15 for a climatology in degC and SST in K).
+    """
+
+    name: str
+    sensitivity_path: str
+    sst_climatology_path: str
+    sensitivity_name: str = "s"
+    sst_climatology_name: str = "sst_clim"
+    sst_climatology_offset: float = 0.0
+
+    def load(self, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+        import xarray as xr
+
+        with xr.open_dataset(self.sensitivity_path) as ds:
+            sens = torch.as_tensor(ds[self.sensitivity_name].values, dtype=torch.float32)
+        with xr.open_dataset(self.sst_climatology_path) as ds:
+            clim = torch.as_tensor(ds[self.sst_climatology_name].values, dtype=torch.float32)
+        if sens.shape != clim.shape or sens.shape[0] != 73:
+            raise ValueError(
+                f"SstReferencedFluxConfig({self.name!r}): sensitivity {tuple(sens.shape)} "
+                f"and climatology {tuple(clim.shape)} must both be (73, lat, lon)."
+            )
+        return sens.to(device), (clim + self.sst_climatology_offset).to(device)
+
+    @staticmethod
+    def windows(start_times) -> list[int]:
+        return [(t.dayofyr - 1) // 5 for t in start_times]
+
+    @staticmethod
+    def apply(
+        flux: torch.Tensor,
+        sst_ic: torch.Tensor,
+        sens: torch.Tensor,
+        clim: torch.Tensor,
+        windows: list[int],
+    ) -> torch.Tensor:
+        """flux, sst_ic: (batch, 1, lat, lon); sens, clim: (73, lat, lon)."""
+        w = torch.as_tensor(windows, device=flux.device, dtype=torch.long)
+        anomaly = torch.nan_to_num(sst_ic - clim[w].unsqueeze(1), nan=0.0)
+        return flux - sens[w].unsqueeze(1) * anomaly
+
+
+@dataclasses.dataclass
 class CoupledOceanFractionConfig:
     """
     Configuration for computing ocean fraction from the ocean-predicted sea ice
@@ -349,6 +416,10 @@ class CoupledStepperConfig:
             model's own output, divided by the mean sea surface fraction when
             the ocean's corrector weights the flux by it.
 
+        ocean_flux_sst_references: (Optional) Atmosphere-to-ocean fluxes the
+            coupler re-references to an SST climatology before the ocean sees
+            them (see SstReferencedFluxConfig). Default none.
+
     The ocean's corrector forcings (``corrector_forcing_names``, e.g. the flux
     an ocean heat content corrector closes its budget with) must come from the
     atmosphere, as an atmosphere output or one of
@@ -366,6 +437,9 @@ class CoupledStepperConfig:
     )
     ocean_forcings_from_atmosphere_offsets: dict[str, float] = dataclasses.field(
         default_factory=dict
+    )
+    ocean_flux_sst_references: list[SstReferencedFluxConfig] = dataclasses.field(
+        default_factory=list
     )
 
     def __post_init__(self):
@@ -1450,6 +1524,8 @@ class CoupledStepper:
         ocean_data: TensorMapping,
         atmos_gen: TensorMapping,
         atmos_forcings: TensorMapping,
+        ocean_ic: TensorMapping | None = None,
+        start_times=None,
     ) -> TensorDict:
         """
         Get the forcings for the ocean component.
@@ -1499,6 +1575,27 @@ class CoupledStepper:
                 k: dist.gather_spatial_tensor(forcings_from_atmosphere[k], img_shape)
                 for k in sorted(forcings_from_atmosphere)
             }
+        if self._config.ocean_flux_sst_references:
+            if ocean_ic is None or start_times is None:
+                raise ValueError(
+                    "ocean_flux_sst_references needs the ocean initial condition "
+                    "and the step start times."
+                )
+            windows = SstReferencedFluxConfig.windows(start_times)
+            sst_ic = ocean_ic[self._config.sst_name]
+            for ref in self._config.ocean_flux_sst_references:
+                if ref.name not in forcings_from_atmosphere:
+                    raise ValueError(
+                        f"ocean_flux_sst_references name {ref.name!r} is not an "
+                        "atmosphere-to-ocean forcing."
+                    )
+                cache = self.__dict__.setdefault("_sst_reference_tensors", {})
+                if ref.name not in cache:
+                    cache[ref.name] = ref.load(sst_ic.device)
+                sens, clim = cache[ref.name]
+                forcings_from_atmosphere[ref.name] = SstReferencedFluxConfig.apply(
+                    forcings_from_atmosphere[ref.name], sst_ic, sens, clim, windows
+                )
         # append or prepend nans depending on whether or not the forcing is a
         # "next step" forcing
         forcings_from_atmosphere = {
@@ -1628,6 +1725,16 @@ class CoupledStepper:
                     ocean_window.data,
                     atmos_gen,
                     atmos_data_forcings.data,
+                    ocean_ic=(
+                        ocean_ic_state.as_batch_data().data
+                        if self._config.ocean_flux_sst_references
+                        else None
+                    ),
+                    start_times=(
+                        ocean_window.time.isel(time=0).values
+                        if self._config.ocean_flux_sst_references
+                        else None
+                    ),
                 ),
                 time=ocean_window.time,
                 labels=ocean_window.labels,
