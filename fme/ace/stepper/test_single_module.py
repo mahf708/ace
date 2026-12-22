@@ -4713,3 +4713,33 @@ def test_raise_if_any_target_all_nan():
     # a variable absent from every sample is expected to be NaN
     mask = {"b": torch.tensor([False, False])}
     raise_if_any_target_all_nan(bad, step=3, data_mask=mask)
+
+
+def test_train_output_derived_variables_time_chunked_matches(monkeypatch):
+    """FME_DERIVED_TIME_CHUNK bounds the derived-variable temporaries of
+    validation outputs without changing the result (tendencies included)."""
+    from fme.ace.stepper.single_module import TrainOutput
+    from fme.core.typing_ import EnsembleTensorDict
+
+    def derive(data, forcing):
+        x = data["a"]
+        tend = torch.cat([torch.zeros_like(x[:, :1]), x[:, 1:] - x[:, :-1]], dim=1)
+        return {**data, "a_tendency": tend, "ab": x * forcing["b"]}
+
+    torch.manual_seed(0)
+    gen = EnsembleTensorDict({"a": torch.randn(2, 3, 11, 4, 5)})
+    tgt = EnsembleTensorDict({"a": torch.randn(2, 1, 11, 4, 5), "b": torch.randn(2, 1, 11, 4, 5)})
+    time = xr.DataArray(np.zeros((2, 11)), dims=["sample", "time"])
+
+    def run():
+        out = TrainOutput(metrics={}, gen_data=gen, target_data=tgt, time=time,
+                          normalize=lambda x: x, derive_func=derive)
+        return out.compute_derived_variables()
+
+    monkeypatch.setenv("FME_DERIVED_TIME_CHUNK", "0")
+    ref = run()
+    monkeypatch.setenv("FME_DERIVED_TIME_CHUNK", "3")
+    got = run()
+    for k in ("a_tendency", "ab"):
+        torch.testing.assert_close(got.gen_data[k], ref.gen_data[k], rtol=0, atol=0)
+        torch.testing.assert_close(got.target_data[k], ref.target_data[k], rtol=0, atol=0)

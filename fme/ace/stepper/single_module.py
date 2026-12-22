@@ -489,7 +489,15 @@ class TrainOutput(TrainOutputABC):
         flattened_forcing_data = _clip_time_dim(
             flattened_forcing_data, _get_time_dim_size(flattened_data)
         )
-        derived_data = self.derive_func(flattened_data, flattened_forcing_data)
+        from fme.core.derived_variables import derived_time_chunk, time_chunked
+
+        derive_func = self.derive_func
+        chunk = derived_time_chunk()
+        if chunk > 0:
+            # bounds the temporaries of e.g. vertical integrals over long
+            # validation windows (FME_DERIVED_TIME_CHUNK, exact)
+            derive_func = time_chunked(derive_func, chunk)
+        derived_data = derive_func(flattened_data, flattened_forcing_data)
         return unfold_ensemble_dim(derived_data, n_ensemble)
 
     def remove_initial_condition(self, n_ic_timesteps: int) -> "TrainOutput":
