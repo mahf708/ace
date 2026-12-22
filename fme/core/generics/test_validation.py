@@ -92,3 +92,37 @@ def test_run_validation_loop_evaluate_all_steps_passthrough(evaluate_all_steps):
 
     expected = True if evaluate_all_steps is None else evaluate_all_steps
     assert stepper.validation_evaluate_all_steps_seen == [expected, expected]
+
+
+def test_run_validation_loop_fixed_seed(monkeypatch):
+    """FME_VALIDATION_SEED gives the same random draws in every validation,
+    whatever the RNG history, and leaves the outer RNG state unchanged."""
+    draws = []
+
+    class DrawingStepper(TrainStepper):
+        def train_on_batch(self, *args, **kwargs):
+            draws.append(torch.rand(1).item())
+            return super().train_on_batch(*args, **kwargs)
+
+    def run():
+        run_validation_loop(
+            stepper=DrawingStepper(),
+            valid_data=TrainData(n_batches=2, shuffle=False),
+            aggregator=ValidationAggregator(validation_loss=0.5),
+        )
+        return draws[-2:]
+
+    monkeypatch.setenv("FME_VALIDATION_SEED", "17")
+    torch.manual_seed(1)
+    first = run()
+    after_first = torch.rand(1).item()
+    torch.manual_seed(2)
+    torch.rand(5)
+    second = run()
+    assert first == second
+    torch.manual_seed(1)
+    run()
+    assert torch.rand(1).item() == after_first  # outer RNG restored
+    monkeypatch.delenv("FME_VALIDATION_SEED")
+    torch.manual_seed(2)
+    assert run() != first

@@ -52,6 +52,20 @@ def run_validation_loop(
     timer = GlobalTimer.get_instance()
     stepper.set_eval()
     stepper.seed_eval(seed=0)
+    import os
+
+    validation_seed = os.environ.get("FME_VALIDATION_SEED")
+    rng_context: contextlib.AbstractContextManager = contextlib.nullcontext()
+    if validation_seed is not None:
+        # common random numbers: the same noise draws for every validation of
+        # every run with this seed (restored afterwards, so training is
+        # unchanged); without it the draws depend on the RNG history, which
+        # alone moved a fixed checkpoint's validation loss by ~0.013 (SD)
+        rng_context = torch.random.fork_rng(
+            devices=list(range(torch.cuda.device_count()))
+            if torch.cuda.is_available()
+            else []
+        )
     ema_context: contextlib.AbstractContextManager = (
         ema.applied_params(stepper.modules)
         if validate_using_ema and ema is not None
@@ -60,7 +74,11 @@ def run_validation_loop(
     no_opt = NullOptimization()
     n_batches = len(valid_data.loader)
     dist = Distributed.get_instance()
-    with torch.no_grad(), ema_context:
+    with torch.no_grad(), ema_context, rng_context:
+        if validation_seed is not None:
+            torch.manual_seed(int(validation_seed))
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(int(validation_seed))
         for i, batch in enumerate(valid_data.loader):
             dist.park_if_terminating()
             if log_progress:
