@@ -38,6 +38,7 @@ from fme.coupled.stepper import (
     CoupledOceanFractionConfig,
     CoupledStepper,
     CoupledStepperConfig,
+    SstReferencedFluxConfig,
     load_coupled_stepper,
 )
 
@@ -134,6 +135,9 @@ class StandaloneComponentCheckpointsConfig:
             atmosphere's outputs (see CoupledStepperConfig).
         ocean_forcings_from_atmosphere_offsets: Constants added to those
             forcings (see CoupledStepperConfig).
+        ocean_flux_sst_references: Atmosphere-to-ocean fluxes re-referenced to
+            an SST climatology before the ocean sees them (see
+            CoupledStepperConfig and SstReferencedFluxConfig).
 
     """
 
@@ -148,6 +152,9 @@ class StandaloneComponentCheckpointsConfig:
     )
     ocean_forcings_from_atmosphere_offsets: dict[str, float] = dataclasses.field(
         default_factory=dict
+    )
+    ocean_flux_sst_references: list[SstReferencedFluxConfig] = dataclasses.field(
+        default_factory=list
     )
 
     def load_stepper_config(self) -> CoupledStepperConfig:
@@ -170,6 +177,7 @@ class StandaloneComponentCheckpointsConfig:
             ocean_forcings_from_atmosphere_offsets=dict(
                 self.ocean_forcings_from_atmosphere_offsets
             ),
+            ocean_flux_sst_references=list(self.ocean_flux_sst_references),
         )
 
     def load_stepper(self, use_ema_if_available: bool = False) -> CoupledStepper:
