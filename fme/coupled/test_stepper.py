@@ -3703,3 +3703,34 @@ def test_sst_referenced_flux_in_coupler(tmp_path):
     r = referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings, ocean_ic={"sst": sst_ic}, start_times=times)
     # next-step forcing: time index 1 holds the window mean; 2 * (4 - 1) = 6 removed
     torch.testing.assert_close(r["TAUX"][:, 1], a["TAUX"][:, 1] - 6.0)
+
+
+def test_ocean_previous_window_forcings():
+    """With ocean_previous_window_names, <name>_prev at a coupled step is the
+    window mean the coupler passed at the previous step; the first step keeps
+    the data value."""
+    coupler, coupled_data, config, dataset_info = get_stepper_and_batch(
+        ocean_in_names=["sst", "TAUX", "TAUX_prev"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature", "TAUX"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=2,
+        ocean_next_step_forcing_names=["TAUX", "TAUX_prev"],
+    )
+    stepper = dataclasses.replace(config, ocean_previous_window_names=["TAUX"]).get_stepper(dataset_info)
+    taux = coupled_data.data.atmosphere_data.data["TAUX"]
+    b, (n_lat, n_lon) = taux.shape[0], taux.shape[-2:]
+    ocean_data = {k: torch.randn(b, 2, n_lat, n_lon) for k in [*stepper._ocean_forcing_window_names, "sst"]}
+    assert "TAUX_prev" in ocean_data
+    stepper.__dict__["_previous_window_means"] = {}
+    g1 = {"TAUX": torch.randn(b, 2, n_lat, n_lon)}
+    f1 = stepper._get_ocean_forcings(ocean_data, g1, {})
+    torch.testing.assert_close(f1["TAUX_prev"], ocean_data["TAUX_prev"])  # first step: data
+    g2 = {"TAUX": torch.randn(b, 2, n_lat, n_lon)}
+    f2 = stepper._get_ocean_forcings(ocean_data, g2, {})
+    torch.testing.assert_close(f2["TAUX_prev"][:, -1], f1["TAUX"][:, -1])  # previous window mean
+    torch.testing.assert_close(f2["TAUX"][:, -1], g2["TAUX"].mean(1))
+    plain = config.get_stepper(dataset_info)
+    torch.testing.assert_close(plain._get_ocean_forcings(ocean_data, g2, {})["TAUX_prev"], ocean_data["TAUX_prev"])

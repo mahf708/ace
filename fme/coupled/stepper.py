@@ -419,6 +419,13 @@ class CoupledStepperConfig:
         ocean_flux_sst_references: (Optional) Atmosphere-to-ocean fluxes the
             coupler re-references to an SST climatology before the ocean sees
             them (see SstReferencedFluxConfig). Default none.
+        ocean_previous_window_names: (Optional) Atmosphere-to-ocean forcings
+            whose PREVIOUS ocean-step window mean the ocean also receives, as
+            the ocean input ``<name>_prev`` (an ocean forcing read from the
+            ocean data, e.g. a copy of the flux files shifted by one step).
+            The coupler overwrites ``<name>_prev`` with the window mean it
+            passed the ocean at the previous coupled step; at the first step
+            of a rollout the data value is kept. Default none.
 
     The ocean's corrector forcings (``corrector_forcing_names``, e.g. the flux
     an ocean heat content corrector closes its budget with) must come from the
@@ -441,6 +448,7 @@ class CoupledStepperConfig:
     ocean_flux_sst_references: list[SstReferencedFluxConfig] = dataclasses.field(
         default_factory=list
     )
+    ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
 
     def __post_init__(self):
         self._validate_component_configs()
@@ -1607,6 +1615,22 @@ class CoupledStepper:
             for k, v in forcings_from_atmosphere.items()
         }
         forcing_data.update(forcings_from_atmosphere)
+        if self._config.ocean_previous_window_names:
+            prev = self.__dict__.setdefault("_previous_window_means", {})
+            for name in self._config.ocean_previous_window_names:
+                key = f"{name}_prev"
+                if key not in forcing_data:
+                    raise ValueError(
+                        f"ocean_previous_window_names: the ocean has no input {key!r}."
+                    )
+                current = forcing_data[name]
+                if name in prev:
+                    # next-step forcing: the value for this step sits at the last
+                    # time index (the first holds the NaN padding or the IC value)
+                    v = forcing_data[key].clone()
+                    v[:, -1:] = prev[name]
+                    forcing_data[key] = v
+                prev[name] = current[:, -1:].detach().clone()
         return forcing_data
 
     def get_prediction_generator(
@@ -1641,6 +1665,8 @@ class CoupledStepper:
             self._validate_spatial_parallelism()
 
         n_outer_steps = forcing_data.ocean_data.n_timesteps - self.n_ic_timesteps
+        # a new rollout: the first step's previous-window forcings come from the data
+        self.__dict__["_previous_window_means"] = {}
 
         for i_outer in range(n_outer_steps):
             # atmosphere modules parked on the CPU after the previous ocean

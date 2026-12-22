@@ -138,6 +138,9 @@ class StandaloneComponentCheckpointsConfig:
         ocean_flux_sst_references: Atmosphere-to-ocean fluxes re-referenced to
             an SST climatology before the ocean sees them (see
             CoupledStepperConfig and SstReferencedFluxConfig).
+        ocean_previous_window_names: Atmosphere-to-ocean forcings whose
+            previous-window mean the ocean also receives (see
+            CoupledStepperConfig).
 
     """
 
@@ -156,6 +159,7 @@ class StandaloneComponentCheckpointsConfig:
     ocean_flux_sst_references: list[SstReferencedFluxConfig] = dataclasses.field(
         default_factory=list
     )
+    ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
 
     def load_stepper_config(self) -> CoupledStepperConfig:
         return CoupledStepperConfig(
@@ -178,6 +182,7 @@ class StandaloneComponentCheckpointsConfig:
                 self.ocean_forcings_from_atmosphere_offsets
             ),
             ocean_flux_sst_references=list(self.ocean_flux_sst_references),
+            ocean_previous_window_names=list(self.ocean_previous_window_names),
         )
 
     def load_stepper(self, use_ema_if_available: bool = False) -> CoupledStepper:
