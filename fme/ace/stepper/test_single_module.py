@@ -4743,3 +4743,84 @@ def test_train_output_derived_variables_time_chunked_matches(monkeypatch):
     for k in ("a_tendency", "ab"):
         torch.testing.assert_close(got.gen_data[k], ref.gen_data[k], rtol=0, atol=0)
         torch.testing.assert_close(got.target_data[k], ref.target_data[k], rtol=0, atol=0)
+
+
+def _noise_train_stepper(**noise_kwargs) -> TrainStepper:
+    from fme.ace.stepper.forcing_noise import ForcingNoiseConfig
+
+    config = _get_stepper_config(["a", "c"], ["a"], module_name="ChannelSum")
+    return _get_train_stepper(
+        config,
+        loss=StepLossConfig(type="EnsembleLoss"),
+        n_ensemble=2,
+        forcing_noise=[ForcingNoiseConfig(name="c", **{"std": 0.3, **noise_kwargs})],
+    )
+
+
+def test_forcing_noise_added_to_network_input_in_training():
+    torch.manual_seed(0)
+    n_steps = 3
+    data = get_data(["a", "c"], n_samples=4, n_time=n_steps + 1).data
+    stepper = _noise_train_stepper(zero_global_mean=False)
+    calls = _record_step_args(stepper)
+    stepper.set_train()
+    stepper.train_on_batch(data, NullOptimization())
+    true_c = repeat_interleave_batch_dim(data.data, 2)["c"]
+    deltas = []
+    for step, args in enumerate(calls):
+        delta = args.input["c"] - true_c[:, step]
+        assert 0.15 < float(delta.std()) < 0.6
+        # members of a sample share the noise; the corrector gets the true value
+        torch.testing.assert_close(delta[0::2], delta[1::2])
+        torch.testing.assert_close(args.next_step_input_data["c"], true_c[:, step + 1])
+        deltas.append(delta)
+    assert not torch.allclose(deltas[0], deltas[1])  # white in time (ar1_rho=0)
+
+
+def test_forcing_noise_not_applied_in_eval():
+    torch.manual_seed(0)
+    data = get_data(["a", "c"], n_samples=4, n_time=3).data
+    stepper = _noise_train_stepper()
+    calls = _record_step_args(stepper)
+    stepper.set_train()
+    stepper.set_eval()
+    stepper.train_on_batch(data, NullOptimization())
+    true_c = repeat_interleave_batch_dim(data.data, 2)["c"]
+    for step, args in enumerate(calls):
+        torch.testing.assert_close(args.input["c"], true_c[:, step])
+
+
+def test_forcing_noise_options():
+    from fme.ace.stepper.forcing_noise import ForcingNoise, ForcingNoiseConfig
+
+    torch.manual_seed(0)
+    x = {"c": torch.zeros(6, 1, 32, 64)}
+    smooth = ForcingNoise([ForcingNoiseConfig(name="c", std=2.0, smooth_sigma=3.0)], 3, 2).add(x)["c"]
+    lat = torch.linspace(-90 + 90 / 32, 90 - 90 / 32, 32)
+    wt = torch.cos(torch.deg2rad(lat)).view(1, 1, 32, 1)
+    mean = (smooth * wt).sum((-2, -1)) / (wt * torch.ones_like(smooth)).sum((-2, -1))
+    assert float(mean.abs().max()) < 1e-5  # zero global mean
+    # blurred noise is spatially correlated
+    lag = (smooth[..., :, 1:] * smooth[..., :, :-1]).mean() / (smooth**2).mean()
+    assert float(lag) > 0.8
+    ar = ForcingNoise([ForcingNoiseConfig(name="c", std=1.0, ar1_rho=0.9, zero_global_mean=False)], 200, 1)
+    x = {"c": torch.zeros(200, 1, 4, 8)}
+    a, b = ar.add(x)["c"], ar.add(x)["c"]
+    r = float(torch.corrcoef(torch.stack([a.flatten(), b.flatten()]))[0, 1])
+    assert 0.85 < r < 0.95
+
+
+@pytest.mark.parametrize("kwargs", [dict(std=-1.0), dict(std=1.0, ar1_rho=1.0), dict(std=1.0, smooth_sigma=-1.0)])
+def test_forcing_noise_config_validates(kwargs):
+    from fme.ace.stepper.forcing_noise import ForcingNoiseConfig
+
+    with pytest.raises(ValueError):
+        ForcingNoiseConfig(name="c", **kwargs)
+
+
+def test_forcing_noise_requires_input_only_name():
+    from fme.ace.stepper.forcing_noise import ForcingNoiseConfig
+
+    config = _get_stepper_config(["a", "c"], ["a"], module_name="ChannelSum")
+    with pytest.raises(ValueError, match="not an input-only variable"):
+        _get_train_stepper(config, loss=StepLossConfig(type="MSE"), forcing_noise=[ForcingNoiseConfig(name="a", std=0.1)])

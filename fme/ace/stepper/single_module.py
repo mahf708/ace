@@ -25,6 +25,11 @@ from fme.ace.stepper.channel_weights import (
     DynamicChannelWeightsConfig,
 )
 from fme.ace.stepper.derived_forcings import DerivedForcingsConfig
+from fme.ace.stepper.forcing_noise import (
+    ForcingNoise,
+    ForcingNoiseConfig,
+    validate_forcing_noise,
+)
 from fme.ace.stepper.forcing_jitter import (
     ForcingJitterConfig,
     draw_forcing_scale,
@@ -1458,6 +1463,7 @@ class Stepper:
         data_mask: TensorMapping | None = None,
         stepper_state: StepperState | None = None,
         input_forcing_scale: TensorMapping | None = None,
+        input_forcing_noise=None,
     ) -> Generator[StepOutput, None, None]:
         """Yield the output of each step.
 
@@ -1486,6 +1492,8 @@ class Stepper:
             }
             if input_forcing_scale is not None:
                 input_forcing = _scale_input_forcing(input_forcing, input_forcing_scale)
+            if input_forcing_noise is not None:
+                input_forcing = input_forcing_noise.add(dict(input_forcing))
             next_step_input_dict = {
                 k: forcing_dict[k][:, step + 1]
                 for k in self._step_obj.next_step_input_names
@@ -1826,6 +1834,9 @@ class TrainStepperConfig:
         forcing_jitter: Multiplicative jitters of forcings' network inputs,
             drawn per training sample and held over its rollout window (see
             ``ForcingJitterConfig``). Not applied in validation or inference.
+        forcing_noise: Additive noise on forcings' network inputs in training
+            (see ``ForcingNoiseConfig``). Not applied in validation or
+            inference.
         dynamic_channel_weights: If given, weight each channel of the training
             loss by the inverse of its recent error (see
             ``DynamicChannelWeightsConfig``). The training loss is then not
@@ -1875,6 +1886,7 @@ class TrainStepperConfig:
     corrector_loss: CorrectorLossConfig | None = None
     prescribe_sst_in_loss_target: bool = False
     forcing_jitter: list[ForcingJitterConfig] = dataclasses.field(default_factory=list)
+    forcing_noise: list[ForcingNoiseConfig] = dataclasses.field(default_factory=list)
     dynamic_channel_weights: DynamicChannelWeightsConfig | None = None
     offload_step_outputs: bool = False
 
@@ -2042,6 +2054,7 @@ class TrainStepper(
                     "data, which the blended target would differ from."
                 )
         validate_forcing_jitter(config.forcing_jitter, stepper._input_only_names)
+        validate_forcing_noise(config.forcing_noise, set(stepper._input_only_names))
         self._stepper = stepper
         self._config = config
         # jitter only while training; the trainer calls set_train before each
@@ -2224,6 +2237,13 @@ class TrainStepper(
                         data.time.sizes["sample"],
                         n_ensemble,
                     )
+                input_forcing_noise = None
+                if self._training and len(self._config.forcing_noise) > 0:
+                    input_forcing_noise = ForcingNoise(
+                        self._config.forcing_noise,
+                        data.time.sizes["sample"],
+                        n_ensemble,
+                    )
                 output_generators.append(
                     self._stepper.predict_generator(
                         input_ensemble_data.data,
@@ -2234,6 +2254,7 @@ class TrainStepper(
                         data_mask=forcing_ensemble_data.data_mask,
                         stepper_state=input_ensemble_data.stepper_state,
                         input_forcing_scale=input_forcing_scale,
+                        input_forcing_noise=input_forcing_noise,
                     )
                 )
             return self._step_loop(
