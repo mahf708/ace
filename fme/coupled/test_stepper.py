@@ -1329,6 +1329,8 @@ def get_stepper_config(
     atmosphere_multi_call: MultiCallConfig | None = None,
     ocean_corrector_forcing_names: list[str] | None = None,
     ocean_forcings_from_atmosphere: dict[str, dict[str, float]] | None = None,
+    ocean_corrector_data_forcing_names: list[str] | None = None,
+    ocean_previous_window_names: list[str] | None = None,
 ):
     # CoupledStepper requires that both component datasets include prognostic
     # surface temperature variables and that the atmosphere data includes an
@@ -1422,6 +1424,8 @@ def get_stepper_config(
         sst_name=sst_name_in_ocean_data,
         ocean_fraction_prediction=ocean_fraction_prediction,
         ocean_forcings_from_atmosphere=dict(ocean_forcings_from_atmosphere or {}),
+        ocean_corrector_data_forcing_names=list(ocean_corrector_data_forcing_names or []),
+        ocean_previous_window_names=list(ocean_previous_window_names or []),
     )
     return config
 
@@ -3064,6 +3068,28 @@ def test_corrector_forcing_read_from_ocean_data_raises(next_step_forcing_names):
         _net_flux_config(
             ocean_forcings_from_atmosphere=None,
             ocean_next_step_forcing_names=next_step_forcing_names,
+        )
+
+
+def test_corrector_forcing_from_data_allowed_when_listed():
+    """Time-only climatologies (e.g. the slab's) may be read from the ocean data
+    when listed in ocean_corrector_data_forcing_names; <name>_prev of an
+    ocean_previous_window_names entry is allowed too. Anything else still raises."""
+    _net_flux_config(
+        ocean_forcings_from_atmosphere=None,
+        ocean_in_names=["sst", "TAUX"],
+        ocean_next_step_forcing_names=["TAUX", "hfds", "clim", "LHFLX", "LHFLX_prev"],
+        ocean_corrector_forcing_names=["hfds", "clim", "LHFLX", "LHFLX_prev"],
+        atmosphere_out_names=["surface_temperature", "TAUX", "hfds", "LHFLX"],
+        ocean_corrector_data_forcing_names=["clim"],
+        ocean_previous_window_names=["LHFLX"],
+    )
+    with pytest.raises(ValueError, match="corrector forcings"):
+        _net_flux_config(
+            ocean_forcings_from_atmosphere=None,
+            ocean_next_step_forcing_names=["TAUX", "hfds", "clim"],
+            ocean_corrector_forcing_names=["hfds", "clim"],
+            atmosphere_out_names=["surface_temperature", "TAUX", "hfds"],
         )
 
 

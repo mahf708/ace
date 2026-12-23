@@ -141,6 +141,9 @@ class StandaloneComponentCheckpointsConfig:
         ocean_previous_window_names: Atmosphere-to-ocean forcings whose
             previous-window mean the ocean also receives (see
             CoupledStepperConfig).
+        ocean_corrector_data_forcing_names: Ocean corrector forcings allowed to
+            come from the ocean data (time-only climatologies; see
+            CoupledStepperConfig).
 
     """
 
@@ -160,6 +163,9 @@ class StandaloneComponentCheckpointsConfig:
         default_factory=list
     )
     ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
+    ocean_corrector_data_forcing_names: list[str] = dataclasses.field(
+        default_factory=list
+    )
 
     def load_stepper_config(self) -> CoupledStepperConfig:
         return CoupledStepperConfig(
@@ -183,6 +189,9 @@ class StandaloneComponentCheckpointsConfig:
             ),
             ocean_flux_sst_references=list(self.ocean_flux_sst_references),
             ocean_previous_window_names=list(self.ocean_previous_window_names),
+            ocean_corrector_data_forcing_names=list(
+                self.ocean_corrector_data_forcing_names
+            ),
         )
 
     def load_stepper(self, use_ema_if_available: bool = False) -> CoupledStepper:

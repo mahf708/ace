@@ -1130,6 +1130,7 @@ def test_ocean_corrector_config_fields_are_known():
         "ocean_salt_content_correction",
         "keep_gradient_through_clamps",
         "zos_global_mean_correction",
+        "slab_heating",  # covered by test_slab.py (incl. through OceanCorrector)
         "corrector_disabled_epochs",  # inherited epoch-scheduling field
     }
     actual = {f.name for f in dataclasses.fields(OceanCorrectorConfig)}

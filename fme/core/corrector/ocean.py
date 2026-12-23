@@ -21,6 +21,7 @@ from fme.core.corrector.registry import (
     CorrectionSequence,
     CorrectorConfigABC,
 )
+from fme.core.corrector.slab import SlabHeatingConfig, SlabHeatingCorrection
 from fme.core.corrector.state import CorrectorState
 from fme.core.corrector.utils import ForcePositive, replace_value_keep_gradient
 from fme.core.dataset_info import DatasetInfo, MissingDatasetInfo
@@ -668,6 +669,10 @@ class OceanCorrectorConfig(CorrectorConfigABC):
         zos_global_mean_correction: Optional configuration for setting the
             sea-surface-fraction-weighted global mean of the generated ``zos``
             to a reference value.
+        slab_heating: Optional physical slab heating (fme.core.corrector.slab),
+            applied FIRST, to the network's (residual) output: the hybrid
+            ocean's flux response. Its forcings must be listed in the step's
+            ``corrector_forcing_names`` and ``next_step_forcing_names``.
     """
 
     force_positive_names: list[str] = dataclasses.field(default_factory=list)
@@ -677,6 +682,7 @@ class OceanCorrectorConfig(CorrectorConfigABC):
     ocean_salt_content_correction: OceanSaltContentBudgetConfig | None = None
     keep_gradient_through_clamps: bool = False
     zos_global_mean_correction: ZosGlobalMeanCorrectionConfig | None = None
+    slab_heating: SlabHeatingConfig | None = None
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -730,6 +736,8 @@ class OceanCorrectorConfig(CorrectorConfigABC):
         area_weighted_mean = gridded_operations.area_weighted_mean
         timestep_seconds = timestep.total_seconds()
         corrections: list[Correction] = []
+        if self.slab_heating is not None:
+            corrections.append(SlabHeatingCorrection(self.slab_heating, timestep_seconds))
         if len(self.force_positive_names) > 0:
             corrections.append(
                 ForcePositive(

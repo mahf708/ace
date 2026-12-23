@@ -426,6 +426,12 @@ class CoupledStepperConfig:
             The coupler overwrites ``<name>_prev`` with the window mean it
             passed the ocean at the previous coupled step; at the first step
             of a rollout the data value is kept. Default none.
+        ocean_corrector_data_forcing_names: (Optional) Ocean corrector forcings
+            that may legitimately be read from the ocean data: time-only fields
+            such as the slab's flux and SST climatologies (they carry no
+            information about the target model's state). ``<name>_prev`` for
+            names in ``ocean_previous_window_names`` are allowed as well (the
+            coupler overwrites them after the first step). Default none.
 
     The ocean's corrector forcings (``corrector_forcing_names``, e.g. the flux
     an ocean heat content corrector closes its budget with) must come from the
@@ -449,6 +455,9 @@ class CoupledStepperConfig:
         default_factory=list
     )
     ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
+    ocean_corrector_data_forcing_names: list[str] = dataclasses.field(
+        default_factory=list
+    )
 
     def __post_init__(self):
         self._validate_component_configs()
@@ -607,10 +616,13 @@ class CoupledStepperConfig:
         """Raise if an ocean corrector forcing would be read from the ocean
         forcing data instead of coming from the atmosphere.
         """
+        allowed = set(self.ocean_corrector_data_forcing_names) | {
+            f"{name}_prev" for name in self.ocean_previous_window_names
+        }
         from_data = sorted(
-            set(self.ocean.stepper.corrector_forcing_names).intersection(
-                self._ocean_forcing_exogenous_names
-            )
+            set(self.ocean.stepper.corrector_forcing_names)
+            .intersection(self._ocean_forcing_exogenous_names)
+            .difference(allowed)
         )
         if from_data:
             raise ValueError(
