@@ -39,6 +39,8 @@ class SamudraBuilder(ModuleConfig):
             network.
         lat_pad: Latitude padding mode: "constant" (default, zeros) or
             "pole" (continues across the pole). See ``Samudra``.
+        drop_path: Stochastic-depth probability for every ConvNeXt block's
+            convolutional branch in training (0 = off, the default).
     """
 
     ch_width: list[int] = dataclasses.field(
@@ -55,6 +57,7 @@ class SamudraBuilder(ModuleConfig):
     lat_pad: LatPad = "constant"
     noise_embed_dim: int = 0
     conditioned_blocks: ConditionedBlocks | None = None
+    drop_path: float = 0.0
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -110,6 +113,7 @@ class SamudraBuilder(ModuleConfig):
             lat_pad=self.lat_pad,
             context_config=context_config,
             conditioned_blocks=self.conditioned_blocks,
+            drop_path=self.drop_path,
         )
         if context_config is None:
             return samudra

@@ -756,3 +756,33 @@ def test_samudra_pole_lat_pad_with_noise_conditioning():
 def test_samudra_rejects_unknown_lat_pad():
     with pytest.raises(ValueError, match="unknown lat_pad"):
         _samudra(lat_pad="circular")
+
+
+def test_convnext_drop_path_train_and_eval():
+    import pytest as _pytest
+
+    from fme.ace.models.ocean.m2lines.layers import ConvNeXtBlock
+
+    torch.manual_seed(0)
+    block = ConvNeXtBlock(in_channels=4, out_channels=4, drop_path=0.5, norm=None)
+    ref = ConvNeXtBlock(in_channels=4, out_channels=4, drop_path=0.0, norm=None)
+    ref.load_state_dict(block.state_dict())
+    x = torch.randn(64, 4, 8, 16)
+    block.eval(); ref.eval()
+    torch.testing.assert_close(block(x), ref(x))  # identity in eval mode
+    block.train(); ref.train()
+    skip = block.skip_module(x)
+    full = ref(x)
+    out = block(x)
+    dropped = torch.tensor([torch.allclose(out[i], skip[i]) for i in range(64)])
+    kept = torch.tensor([torch.allclose(out[i] - skip[i], 2.0 * (full[i] - skip[i]), atol=1e-5) for i in range(64)])
+    assert bool((dropped | kept).all()) and 10 < int(dropped.sum()) < 54
+    with _pytest.raises(ValueError):
+        ConvNeXtBlock(in_channels=4, out_channels=4, drop_path=1.0)
+
+
+def test_samudra_builder_drop_path_passes_through():
+    from fme.ace.registry.m2lines import SamudraBuilder
+
+    b = SamudraBuilder(ch_width=[8, 16], n_layers=[1, 1], dilation=[1, 2], drop_path=0.1)
+    assert b.drop_path == 0.1

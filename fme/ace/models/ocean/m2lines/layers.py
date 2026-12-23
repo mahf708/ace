@@ -210,6 +210,11 @@ class ConvNeXtBlock(torch.nn.Module):
     ``pad`` is the longitude padding mode and ``lat_pad`` the latitude one
     (see ``pad_latitude``). Latitude is padded before longitude, which "pole"
     relies on for the corners.
+
+    ``drop_path`` > 0 applies stochastic depth in training: the convolutional
+    branch is dropped per sample with that probability (and the kept branches
+    are scaled by 1 / (1 - p)), so the block returns only its skip path for the
+    dropped samples. Identity in eval mode.
     """
 
     def __init__(
@@ -227,9 +232,13 @@ class ConvNeXtBlock(torch.nn.Module):
         checkpoint_strategy: Literal["all", "simple"] | None = None,
         context_config: ContextConfig | None = None,
         lat_pad: LatPad = "constant",
+        drop_path: float = 0.0,
     ):
         super().__init__()
         assert kernel_size % 2 != 0, "Cannot use even kernel sizes!"
+        if not 0.0 <= drop_path < 1.0:
+            raise ValueError(f"drop_path must be in [0, 1), got {drop_path}")
+        self.drop_path = drop_path
 
         self.N_in = in_channels
         self.N_pad = int((kernel_size + (kernel_size - 1) * (dilation - 1) - 1) / 2)
@@ -357,4 +366,10 @@ class ConvNeXtBlock(torch.nn.Module):
             if str(i) in self.noise_conditioning:
                 assert context is not None and context.noise is not None
                 x = self.noise_conditioning[str(i)](x, context.noise)
+        if self.training and self.drop_path > 0.0:
+            keep = 1.0 - self.drop_path
+            mask = torch.empty(
+                (x.shape[0],) + (1,) * (x.dim() - 1), device=x.device, dtype=x.dtype
+            ).bernoulli_(keep)
+            x = x * mask / keep
         return skip + x

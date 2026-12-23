@@ -98,8 +98,10 @@ class Samudra(torch.nn.Module):
         context_config: ContextConfig | None = None,
         conditioned_blocks: ConditionedBlocks | None = None,
         lat_pad: LatPad = "constant",
+        drop_path: float = 0.0,
     ):
         super().__init__()
+        self.drop_path = drop_path
 
         self.input_channels = input_channels
         self.output_channels = output_channels
@@ -178,6 +180,7 @@ class Samudra(torch.nn.Module):
                     checkpoint_strategy=self.checkpoint_strategy,
                     context_config=block_context(),
                     lat_pad=self.lat_pad,
+                    drop_path=self.drop_path,
                 )
             )
             layers.append(AvgPool())
@@ -194,6 +197,7 @@ class Samudra(torch.nn.Module):
                 checkpoint_strategy=self.checkpoint_strategy,
                 context_config=block_context(),
                 lat_pad=self.lat_pad,
+                drop_path=self.drop_path,
             )
         )
         layers.append(upsample_cls(in_channels=b, out_channels=b))
@@ -214,6 +218,7 @@ class Samudra(torch.nn.Module):
                     checkpoint_strategy=self.checkpoint_strategy,
                     context_config=block_context(),
                     lat_pad=self.lat_pad,
+                    drop_path=self.drop_path,
                 )
             )
             layers.append(upsample_cls(in_channels=b, out_channels=b))
@@ -230,6 +235,7 @@ class Samudra(torch.nn.Module):
                 checkpoint_strategy=self.checkpoint_strategy,
                 context_config=block_context(),
                 lat_pad=self.lat_pad,
+                drop_path=self.drop_path,
             )
         )
         layers.append(torch.nn.Conv2d(b, self.output_channels, self.last_kernel_size))
