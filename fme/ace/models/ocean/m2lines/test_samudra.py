@@ -786,3 +786,26 @@ def test_samudra_builder_drop_path_passes_through():
 
     b = SamudraBuilder(ch_width=[8, 16], n_layers=[1, 1], dilation=[1, 2], drop_path=0.1)
     assert b.drop_path == 0.1
+
+
+def test_samudra_zero_init_output():
+    torch.manual_seed(0)
+    kw = dict(input_channels=3, output_channels=2, ch_width=[8, 16], n_layers=[1, 1], dilation=[1, 2], norm="instance")
+    x = torch.randn(2, 3, 16, 32)
+    net = Samudra(zero_init_output=True, **kw)
+    out = net(x)
+    assert out.shape == (2, 2, 16, 32)
+    assert torch.all(out == 0)
+    # still trainable: the final layer receives a gradient at the first step
+    out_target = torch.randn_like(out)
+    ((net(x) - out_target) ** 2).mean().backward()
+    last = net.layers[-1]
+    assert last.weight.grad is not None and last.weight.grad.abs().sum() > 0
+    assert not torch.all(Samudra(**kw)(x) == 0)
+
+
+def test_samudra_builder_zero_init_output_passes_through():
+    from fme.ace.registry.m2lines import SamudraBuilder
+
+    b = SamudraBuilder(ch_width=[8, 16], n_layers=[1, 1], dilation=[1, 2], zero_init_output=True)
+    assert b.zero_init_output

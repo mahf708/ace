@@ -99,6 +99,7 @@ class Samudra(torch.nn.Module):
         conditioned_blocks: ConditionedBlocks | None = None,
         lat_pad: LatPad = "constant",
         drop_path: float = 0.0,
+        zero_init_output: bool = False,
     ):
         super().__init__()
         self.drop_path = drop_path
@@ -238,7 +239,13 @@ class Samudra(torch.nn.Module):
                 drop_path=self.drop_path,
             )
         )
-        layers.append(torch.nn.Conv2d(b, self.output_channels, self.last_kernel_size))
+        last = torch.nn.Conv2d(b, self.output_channels, self.last_kernel_size)
+        if zero_init_output:
+            # the untrained network outputs exactly zero (with residual prediction:
+            # the step starts as persistence, plus any corrector)
+            nn.init.zeros_(last.weight)
+            nn.init.zeros_(last.bias)
+        layers.append(last)
 
         if n_built != 2 * num_steps + 1:
             raise AssertionError(

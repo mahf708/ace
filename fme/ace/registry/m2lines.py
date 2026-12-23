@@ -41,6 +41,8 @@ class SamudraBuilder(ModuleConfig):
             "pole" (continues across the pole). See ``Samudra``.
         drop_path: Stochastic-depth probability for every ConvNeXt block's
             convolutional branch in training (0 = off, the default).
+        zero_init_output: Initialize the final convolution's weights and bias
+            to zero, so the untrained network outputs exactly zero.
     """
 
     ch_width: list[int] = dataclasses.field(
@@ -58,6 +60,7 @@ class SamudraBuilder(ModuleConfig):
     noise_embed_dim: int = 0
     conditioned_blocks: ConditionedBlocks | None = None
     drop_path: float = 0.0
+    zero_init_output: bool = False
 
     @classmethod
     def remove_deprecated_keys(cls, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -114,6 +117,7 @@ class SamudraBuilder(ModuleConfig):
             context_config=context_config,
             conditioned_blocks=self.conditioned_blocks,
             drop_path=self.drop_path,
+            zero_init_output=self.zero_init_output,
         )
         if context_config is None:
             return samudra
