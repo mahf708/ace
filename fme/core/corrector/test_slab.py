@@ -56,7 +56,7 @@ def _reference(state, forcing, cfg):
             if wet[i] and wet[i - 1] and col[0] - col[i] >= cfg.mld_threshold:
                 a, b = col[0] - col[i - 1], col[0] - col[i]
                 fr = np.clip((cfg.mld_threshold - a) / max(b - a, 1e-6), 0, 1); h = zc[i - 1] + fr * (zc[i] - zc[i - 1]); break
-        out_h[idx] = min(max(h, cfg.h_min), max(bottom, cfg.h_min))
+        out_h[idx] = min(min(max(h, cfg.h_min), cfg.h_max), max(bottom, cfg.h_min))
     f = {k: v.numpy().astype(np.float64) for k, v in forcing.items()}
     sw = 0.5 * ((f["FSNS"] - f["slab_fsns_clim"]) + (f["FSNS_prev"] - f["slab_fsns_clim_prev"]))
     ns = 0.5 * ((f["FLDS"] - f["FLUS"] - f["LHFLX"] - f["SHFLX"] - f["slab_qnonsw_clim"]) +
@@ -140,3 +140,16 @@ def test_through_ocean_corrector_sequence():
     inc = slab_increments(st, fo, cfg, DT)
     for k, v in inc.items():
         torch.testing.assert_close(result.corrected[k], gen[k] + v)
+
+
+def test_mixed_layer_depth_bounds():
+    cfg = _config(h_min=20.0, h_max=100.0)
+    # crossing deep in the column (would be ~320 m) must be capped at h_max
+    prof = [20.0] * 9 + [10.0]
+    st = _state(profile=prof)
+    h = mixed_layer_depth(torch.stack([st[f"temperatureCoarsened_{i}"] for i in range(N)]), torch.tensor(INTERFACES, dtype=torch.float32), cfg)
+    assert torch.all(h <= 100.0) and torch.all(h >= 20.0)
+    # crossing right below the top layer is floored at h_min
+    st = _state(profile=[20.0, 15.0] + [14.0] * 8)
+    h = mixed_layer_depth(torch.stack([st[f"temperatureCoarsened_{i}"] for i in range(N)]), torch.tensor(INTERFACES, dtype=torch.float32), cfg)
+    torch.testing.assert_close(h, torch.full_like(h, 20.0))

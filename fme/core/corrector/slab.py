@@ -138,7 +138,7 @@ def mixed_layer_depth(
         h_cross = centres[i - 1] + frac * (centres[i] - centres[i - 1])
         h = torch.where(cross, h_cross.to(t.dtype), h)
         found = found | cross
-    h = torch.clamp(h, min=config.h_min)
+    h = torch.clamp(h, min=config.h_min, max=config.h_max)
     h = torch.minimum(h, torch.clamp(bottom, min=config.h_min))
     return h
 
