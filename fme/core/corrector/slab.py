@@ -148,12 +148,20 @@ def slab_increments(
     forcing_data: TensorMapping,
     config: SlabHeatingConfig,
     timestep_seconds: float,
+    wet: list[torch.Tensor | None] | None = None,
 ) -> TensorDict:
     """Increments the slab adds (keys: the layer temperatures and the SST).
-    Depends only on the start state (input_data) and the forcings."""
-    temps = torch.stack(
-        [input_data[f"{config.temperature_prefix}{i}"] for i in range(config.n_levels)]
-    )
+    Depends only on the start state (input_data) and the forcings. ``wet`` (one
+    mask per level, nonzero = ocean) marks dry cells explicitly: the stepper's
+    input masking fills dry cells with a finite value before the corrector sees
+    them, so finiteness alone cannot tell a filled dry cell from water."""
+    levels = []
+    for i in range(config.n_levels):
+        t = input_data[f"{config.temperature_prefix}{i}"]
+        if wet is not None and wet[i] is not None:
+            t = torch.where(wet[i].to(t.device) > 0, t, torch.full_like(t, float("nan")))
+        levels.append(t)
+    temps = torch.stack(levels)
     dtype = temps.dtype
     interfaces = torch.tensor(config.interfaces, dtype=dtype, device=temps.device)
     h = mixed_layer_depth(temps, interfaces, config)
@@ -193,7 +201,7 @@ def slab_increments(
         ) * (h < b)
         inc = overlap * dT_ml + sw * below * dt / (config.rho_cp * (b - a))
         name = f"{config.temperature_prefix}{i}"
-        out[name] = torch.where(torch.isfinite(input_data[name]), inc, torch.zeros_like(inc))
+        out[name] = torch.where(torch.isfinite(levels[i]), inc, torch.zeros_like(inc))
     sst_inc = dT_ml
     if config.apply_climatological_sst_tendency:
         sst_inc = sst_inc + torch.nan_to_num(f[config.sst_tendency_clim_name], nan=0.0)
@@ -207,6 +215,7 @@ class SlabHeatingCorrection:
 
     config: SlabHeatingConfig
     timestep_seconds: float
+    wet: list[torch.Tensor | None] | None = None
 
     def __call__(
         self,
@@ -215,5 +224,5 @@ class SlabHeatingCorrection:
         forcing_data: TensorMapping,
         corrector_state: CorrectorState | None,
     ) -> tuple[TensorDict, CorrectorState | None]:
-        inc = slab_increments(input_data, forcing_data, self.config, self.timestep_seconds)
+        inc = slab_increments(input_data, forcing_data, self.config, self.timestep_seconds, self.wet)
         return {k: gen_data[k] + v for k, v in inc.items() if k in gen_data}, corrector_state

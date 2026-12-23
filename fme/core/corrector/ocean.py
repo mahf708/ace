@@ -737,7 +737,19 @@ class OceanCorrectorConfig(CorrectorConfigABC):
         timestep_seconds = timestep.total_seconds()
         corrections: list[Correction] = []
         if self.slab_heating is not None:
-            corrections.append(SlabHeatingCorrection(self.slab_heating, timestep_seconds))
+            wet = [
+                spatial_mask_provider.get_mask_tensor_for(
+                    f"{self.slab_heating.temperature_prefix}{i}"
+                )
+                for i in range(self.slab_heating.n_levels)
+            ]
+            corrections.append(
+                SlabHeatingCorrection(
+                    self.slab_heating,
+                    timestep_seconds,
+                    None if all(w is None for w in wet) else wet,
+                )
+            )
         if len(self.force_positive_names) > 0:
             corrections.append(
                 ForcePositive(

@@ -153,3 +153,22 @@ def test_mixed_layer_depth_bounds():
     st = _state(profile=[20.0, 15.0] + [14.0] * 8)
     h = mixed_layer_depth(torch.stack([st[f"temperatureCoarsened_{i}"] for i in range(N)]), torch.tensor(INTERFACES, dtype=torch.float32), cfg)
     torch.testing.assert_close(h, torch.full_like(h, 20.0))
+
+
+def test_filled_dry_cells_with_wet_masks():
+    """The stepper fills dry cells with a finite value before the corrector; with the
+    per-level wet masks the slab must equal the NaN-marked case."""
+    cfg = _config(); st = _state(seed=5); fo = _forcing(sw=60.0, ns=-25.0, sw_prev=10.0, ns_prev=5.0)
+    dry_from = 4  # levels >= 4 dry in the first column
+    st_nan = {k: v.clone() for k, v in st.items()}; st_fill = {k: v.clone() for k, v in st.items()}
+    wet = []
+    for i in range(N):
+        m = torch.ones_like(st["temperatureCoarsened_0"])
+        if i >= dry_from:
+            m[0, 0, 0] = 0.0
+            st_nan[f"temperatureCoarsened_{i}"][0, 0, 0] = float("nan"); st_fill[f"temperatureCoarsened_{i}"][0, 0, 0] = 0.0
+        wet.append(m)
+    a = slab_increments(st_nan, fo, cfg, DT); b = slab_increments(st_fill, fo, cfg, DT, wet); c = slab_increments(st_fill, fo, cfg, DT)
+    for k in a:
+        torch.testing.assert_close(a[k], b[k])
+    assert any(not torch.allclose(a[k], c[k]) for k in a)  # without masks the filled cells change the answer
