@@ -39,6 +39,11 @@ class DataLoaderConfig:
         sample_without_repeats: With sample_with_replacement, draw each period's
             samples from shuffled passes over the dataset that continue from
             period to period, so no sample repeats before all have been used.
+        sample_epoch_offset: With sample_with_replacement, start the draws as
+            if this many periods had already been drawn. For a warm start on the
+            same dataset with the same seed, set it to the parent's number of
+            periods, so the run continues the parent's draws (and, with
+            sample_without_repeats, its passes) instead of replaying them.
         time_buffer: How many more continuous timesteps to load in memory than the
             required number of timesteps for a single batch. Setting this to greater
             than 0 should improve data loading performance, however, it also decreases
@@ -82,6 +87,7 @@ class DataLoaderConfig:
     )
     sample_with_replacement: int | None = None
     sample_without_repeats: bool = False
+    sample_epoch_offset: int = 0
     time_buffer: int = 0
     time_buffer_pool_size: int = 1
 
@@ -107,6 +113,11 @@ class DataLoaderConfig:
         return self.dataset.available_labels
 
     def __post_init__(self):
+        if self.sample_epoch_offset and self.sample_with_replacement is None:
+            raise ValueError(
+                "sample_epoch_offset needs sample_with_replacement (the number "
+                "of samples per period)."
+            )
         if self.sample_without_repeats and self.sample_with_replacement is None:
             raise ValueError(
                 "sample_without_repeats needs sample_with_replacement (the number "

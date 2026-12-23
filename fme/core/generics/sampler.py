@@ -21,6 +21,10 @@ class DataParallelReplacementSampler(torch.utils.data.Sampler[int]):
         without_repeats: Instead of independent draws, walk through shuffled
             passes over the dataset, epoch after epoch, so that no sample
             repeats before every sample has been used (a new shuffle each pass).
+        epoch_offset: Added to the epoch before drawing. A warm-started run
+            that sets it to the parent's number of epochs (same seed and
+            dataset) continues the parent's sequence of draws instead of
+            replaying it from the start.
     """
 
     def __init__(
@@ -31,7 +35,10 @@ class DataParallelReplacementSampler(torch.utils.data.Sampler[int]):
         rank: int,
         seed: int = 0,
         without_repeats: bool = False,
+        epoch_offset: int = 0,
     ):
+        if epoch_offset < 0:
+            raise ValueError(f"epoch_offset must be >= 0, got {epoch_offset}")
         if not 0 <= rank < num_replicas:
             raise ValueError(f"rank {rank} must be in [0, {num_replicas})")
         if dataset_size <= 0:
@@ -43,6 +50,7 @@ class DataParallelReplacementSampler(torch.utils.data.Sampler[int]):
         self.epoch = 0
         self.num_samples = total_num_samples // num_replicas
         self.without_repeats = without_repeats
+        self.epoch_offset = epoch_offset
 
     def set_epoch(self, epoch: int):
         self.epoch = epoch
@@ -54,7 +62,7 @@ class DataParallelReplacementSampler(torch.utils.data.Sampler[int]):
 
     def _without_repeats(self) -> torch.Tensor:
         n = self.num_samples * self.num_replicas
-        first = self.epoch * n  # position in the endless sequence of passes
+        first = (self.epoch + self.epoch_offset) * n  # position in the endless sequence of passes
         out, cached = [], {}
         for p in range(
             first // self.dataset_size, (first + n - 1) // self.dataset_size + 1
@@ -70,7 +78,7 @@ class DataParallelReplacementSampler(torch.utils.data.Sampler[int]):
             indices = self._without_repeats()
             return iter(indices[self.rank :: self.num_replicas].tolist())
         generator = torch.Generator()
-        generator.manual_seed(self.seed + self.epoch)
+        generator.manual_seed(self.seed + self.epoch + self.epoch_offset)
         indices = torch.randint(
             0,
             self.dataset_size,

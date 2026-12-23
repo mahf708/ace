@@ -58,6 +58,7 @@ def _get_sampler(
     sample_with_replacement_dataset_size: int | None,
     train: bool,
     without_repeats: bool = False,
+    epoch_offset: int = 0,
 ) -> torch.utils.data.Sampler:
     dist = Distributed.get_instance()
     # under ensemble parallelism the ranks of a group train on the same samples
@@ -70,6 +71,7 @@ def _get_sampler(
             sample_with_replacement_dataset_size,
             without_repeats=without_repeats,
             ensemble_paired=paired,
+            epoch_offset=epoch_offset,
         )
     else:
         sampler = dist.get_sampler(dataset, shuffle=train, ensemble_paired=paired)
@@ -121,6 +123,7 @@ def get_gridded_data(
         config.sample_with_replacement,
         train,
         without_repeats=config.sample_without_repeats,
+        epoch_offset=config.sample_epoch_offset if train else 0,
     )
 
     if _force_forkserver or (config.zarr_engine_used and config.num_data_workers > 0):

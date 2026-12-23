@@ -94,3 +94,37 @@ def test_without_repeats_is_reproducible_and_resumable():
     )
     sampler.set_epoch(4)
     assert list(sampler) == a[4][1::2]
+
+
+@pytest.mark.parametrize("without_repeats", [True, False])
+def test_epoch_offset_continues_the_parent_draws(without_repeats):
+    """A warm start with epoch_offset = parent's epochs draws what the parent would
+    have drawn next, instead of replaying the parent's first epochs."""
+
+    def draw(epoch, offset):
+        s = DataParallelReplacementSampler(
+            dataset_size=100,
+            total_num_samples=30,
+            num_replicas=1,
+            rank=0,
+            seed=1,
+            without_repeats=without_repeats,
+            epoch_offset=offset,
+        )
+        s.set_epoch(epoch)
+        return list(s)
+
+    parent = [draw(e, 0) for e in range(1, 6)]  # trainer epochs 1..5
+    child = [draw(e, 4) for e in range(1, 3)]  # warm start after 4 parent epochs
+    assert child[0] == parent[4]
+    assert child[0] != parent[0]  # no replay of the parent's first epoch
+    # parent (4 epochs) then child (2 epochs) == one uninterrupted 6-epoch run
+    single = [draw(e, 0) for e in range(1, 7)]
+    assert parent[:4] + child == single
+
+
+def test_epoch_offset_must_be_non_negative():
+    with pytest.raises(ValueError):
+        DataParallelReplacementSampler(
+            dataset_size=10, total_num_samples=5, num_replicas=1, rank=0, epoch_offset=-1
+        )

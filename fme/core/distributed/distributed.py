@@ -428,6 +428,7 @@ class Distributed:
         total_num_samples: int,
         without_repeats: bool = False,
         ensemble_paired: bool = False,
+        epoch_offset: int = 0,
     ) -> DataParallelReplacementSampler:
         """
         Sampler that draws ``total_num_samples`` with replacement per epoch,
@@ -444,6 +445,7 @@ class Distributed:
             rank=rank,
             seed=self._seed,
             without_repeats=without_repeats,
+            epoch_offset=epoch_offset,
         )
 
     def local_batch_size(self, batch_size: int) -> int:
