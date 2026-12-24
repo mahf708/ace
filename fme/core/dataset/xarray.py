@@ -1,3 +1,4 @@
+import concurrent.futures
 import dataclasses
 import datetime
 import glob as globlib
@@ -177,21 +178,40 @@ def _get_vertical_coordinate(
 
 
 def _get_raw_times_single_file(path: str, engine: str | None = None) -> np.array:
+    if engine == "cdf5":
+        # through the per-process cache, so that the samples read later find
+        # the file already opened and its time coordinate already decoded
+        return _open_cdf5_cached(path, mask_and_scale=False).time.values
     with _open_xr_dataset(path, engine=engine) as ds:
         return ds.time.values
+
+
+# Opening a file is dominated by reading its time coordinate, which in a
+# netCDF classic file is one small read per record scattered over the whole
+# file (124 reads 290 MB apart in a 36 GB monthly file), so the files are
+# opened concurrently. Only for the cdf5 engine: netCDF4/HDF5 is not
+# thread-safe.
+_RAW_TIMES_THREADS = 16
 
 
 @lru_cache(maxsize=32)
 def _get_raw_times_cached(
     paths: tuple[str, ...], engine: str
 ) -> tuple[np.ndarray, ...]:
-    """Read each file's time coordinate, serially, memoized on the file list.
+    """Read each file's time coordinate, memoized on the file list.
 
-    Serial because netCDF4/HDF5 is not thread-safe and forking a rank that has
-    initialized CUDA/NCCL can deadlock. Memoized because a config opens the
-    same file list for several datasets (training, validation, inference), and
-    a file's time coordinate cannot change during a run.
+    Serial (except for the thread-safe cdf5 engine) because netCDF4/HDF5 is
+    not thread-safe and forking a rank that has initialized CUDA/NCCL can
+    deadlock. Memoized because a config opens the same file list for several
+    datasets (training, validation, inference), and a file's time coordinate
+    cannot change during a run.
     """
+    if engine == "cdf5" and len(paths) > 1:
+        n_threads = min(_RAW_TIMES_THREADS, len(paths))
+        with concurrent.futures.ThreadPoolExecutor(n_threads) as pool:
+            return tuple(
+                pool.map(lambda p: _get_raw_times_single_file(p, engine=engine), paths)
+            )
     return tuple(_get_raw_times_single_file(path, engine=engine) for path in paths)
 
 
@@ -384,9 +404,44 @@ def _open_xr_dataset(path: str, *args, mask_and_scale: bool = False, **kwargs):
 
 _open_xr_dataset_lru = lru_cache()(_open_xr_dataset)
 
+# Number of opened cdf5 datasets kept per process; more than the monthly files
+# of a multi-decade 6-hourly dataset, and each costs only its parsed header,
+# decoded time coordinate and a file descriptor.
+_CDF5_OPEN_CACHE_SIZE = 2048
+
+
+@lru_cache(maxsize=_CDF5_OPEN_CACHE_SIZE)
+def _open_cdf5_cached_by_stat(
+    path: str, mask_and_scale: bool, mtime_ns: int, size: int
+) -> xr.Dataset:
+    del mtime_ns, size  # part of the cache key only
+    return _open_xr_dataset(path, engine="cdf5", mask_and_scale=mask_and_scale)
+
+
+def _open_cdf5_cached(path: str, mask_and_scale: bool) -> xr.Dataset:
+    """Open a local netCDF classic file with the cdf5 engine, once per process.
+
+    Opening parses the header and decodes the time coordinate, which takes one
+    small read per record spread over the whole file: about a second per
+    36 GB file on a parallel filesystem, more than reading a sample's slab of
+    a variable. The returned dataset is shared, so callers must not close it.
+    Its reads are positional (pread), so it is safe to share between threads,
+    and after a fork the child opens its own file descriptor. The file's
+    modification time and size are part of the key, so a rewritten file is
+    opened afresh.
+    """
+    stat = os.stat(path)
+    return _open_cdf5_cached_by_stat(
+        path, mask_and_scale, stat.st_mtime_ns, stat.st_size
+    )
+
 
 def _open_file_fh_cached(path, **kwargs):
     protocol = _get_protocol(path)
+    if kwargs.get("engine") == "cdf5" and not protocol:
+        return _open_cdf5_cached(
+            path, mask_and_scale=kwargs.get("mask_and_scale", False)
+        )
     if protocol:
         # add an LRU cache for remote zarrs
         return _open_xr_dataset_lru(
@@ -1394,7 +1449,9 @@ class XarrayDataset(DatasetABC):
                     fill_nans=self.fill_nans,
                     n_threads=self._read_threads,
                 )
-                ds.close()
+                if self.engine != "cdf5":
+                    # a cdf5 dataset is shared through the per-process cache
+                    ds.close()
                 del ds
             for n in names:
                 arrays.setdefault(n, []).append(tensor_dict[n])

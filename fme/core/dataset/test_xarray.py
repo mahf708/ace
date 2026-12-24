@@ -21,6 +21,7 @@ from fme.core.coordinates import (
     LatLonCoordinates,
     NullVerticalCoordinate,
 )
+from fme.core.dataset import xarray as xarray_module
 from fme.core.dataset.cdf5 import CDF5BackendEntrypoint
 from fme.core.dataset.concat import XarrayConcat, get_dataset
 from fme.core.dataset.merged import MergedXarrayDataset
@@ -2014,3 +2015,96 @@ def test_sparse_window_reads_listed_positions(mock_monthly_netcdfs, indices):
     for n in sparse:
         torch.testing.assert_close(data[n][kept], dense[n][kept])
         assert torch.isnan(data[n][dropped]).all()
+
+
+def _uncached_open_file(path, **kwargs):
+    """The open used before cdf5 datasets were cached: a fresh open per read."""
+    return xarray_module._open_xr_dataset(path, **kwargs)
+
+
+@pytest.mark.parametrize("sparse", [False, True])
+def test_cdf5_open_cache_samples_bit_identical(tmp_path_factory, monkeypatch, sparse):
+    """Sharing the opened cdf5 datasets in a per-process cache returns the
+    same tensors as opening every file on every read, while opening each file
+    only once across samples (also those that span two files)."""
+    mock_data = get_mock_monthly_netcdfs(
+        tmp_path_factory,
+        f"cdf5_cache_{sparse}",
+        with_nans=True,
+        var_names=["foo", "bar", "var_matches_sample_index"],
+        nc_format="NETCDF3_64BIT_DATA",
+    )
+    names = mock_data.var_names.all_names
+    time_dependent = [n for n in names if n in mock_data.var_names.time_dependent_names]
+    kwargs = {}
+    if sparse:
+        kwargs = dict(
+            sparse_window_full_names=time_dependent[:1],
+            sparse_window_indices=[0, 1, 3],
+        )
+    config = XarrayDataConfig(data_path=str(mock_data.tmpdir), engine="cdf5", **kwargs)
+    spans_two_files = int(mock_data.start_indices[1]) - 2
+    indices = [0, 5, spans_two_files, spans_two_files, 30]
+
+    with monkeypatch.context() as m:
+        m.setattr(xarray_module, "_open_file_fh_cached", _uncached_open_file)
+        old = xarray_dataset_constructor(config, names, 5)
+        expected = [old[i] for i in indices]
+
+    xarray_module._open_cdf5_cached_by_stat.cache_clear()
+    opened = []
+    real_open = xarray_module._open_xr_dataset
+
+    def counting_open(path, *args, **kw):
+        opened.append(path)
+        return real_open(path, *args, **kw)
+
+    monkeypatch.setattr(xarray_module, "_open_xr_dataset", counting_open)
+    new = xarray_dataset_constructor(config, names, 5)
+    n_opened_at_construction = len(opened)
+    actual = [new[i] for i in indices]
+    for (a_data, a_time, *_), (e_data, e_time, *_) in zip(actual, expected):
+        assert a_data.keys() == e_data.keys()
+        for name in e_data:
+            torch.testing.assert_close(
+                a_data[name], e_data[name], rtol=0, atol=0, equal_nan=True
+            )
+        xr.testing.assert_identical(a_time, e_time)
+    # every file was opened (for its time coordinate) while the dataset was
+    # built; the sample reads find them all in the cache
+    reads_opened = opened[n_opened_at_construction:]
+    assert len(set(reads_opened)) == len(reads_opened)
+    xarray_module._open_cdf5_cached_by_stat.cache_clear()
+
+
+def test_cdf5_open_cache_reopens_a_rewritten_file(tmp_path):
+    path = tmp_path / "data.nc"
+    for value in (1.0, 2.0):
+        ds = xr.Dataset(
+            {"x": (("time",), np.full(3, value, dtype="f4"))},
+            coords={"time": np.arange(3.0)},
+        )
+        ds.time.attrs["units"] = "days since 2000-01-01"
+        if value == 2.0:
+            # a different size as well, should mtime be coarse
+            ds = ds.assign(y=ds.x)
+        ds.to_netcdf(path, format="NETCDF3_64BIT_DATA", engine="netcdf4")
+        opened = xarray_module._open_cdf5_cached(str(path), mask_and_scale=False)
+        np.testing.assert_array_equal(opened.x.values, value)
+    xarray_module._open_cdf5_cached_by_stat.cache_clear()
+
+
+def test_cdf5_raw_times_threaded_match_serial(tmp_path_factory, monkeypatch):
+    mock_data = get_mock_monthly_netcdfs(
+        tmp_path_factory, "cdf5_raw_times", nc_format="NETCDF3_64BIT_DATA"
+    )
+    paths = tuple(sorted(str(p) for p in mock_data.tmpdir.glob("*.nc")))
+    assert len(paths) > 1
+    xarray_module._get_raw_times_cached.cache_clear()
+    threaded = xarray_module._get_raw_times_cached(paths, "cdf5")
+    xarray_module._get_raw_times_cached.cache_clear()
+    serial = xarray_module._get_raw_times_cached(paths, "netcdf4")
+    xarray_module._get_raw_times_cached.cache_clear()
+    assert len(threaded) == len(serial)
+    for t, s in zip(threaded, serial):
+        np.testing.assert_array_equal(t, s)
