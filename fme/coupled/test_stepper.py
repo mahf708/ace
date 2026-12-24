@@ -3760,3 +3760,85 @@ def test_ocean_previous_window_forcings():
     torch.testing.assert_close(f2["TAUX"][:, -1], g2["TAUX"].mean(1))
     plain = config.get_stepper(dataset_info)
     torch.testing.assert_close(plain._get_ocean_forcings(ocean_data, g2, {})["TAUX_prev"], ocean_data["TAUX_prev"])
+
+
+def _write_forcing_noise(tmp_path, n_lat, n_lon, lag1):
+    import numpy as np
+    import xarray as xr
+
+    patterns = np.zeros((2, n_lat, n_lon), dtype="float32")
+    patterns[0] = 1.0
+    patterns[1, 0, :] = 3.0
+    patterns[1, 1, 0] = np.nan  # NaN adds nothing
+    path = tmp_path / "noise.nc"
+    xr.Dataset(
+        {
+            "patterns": (("mode", "lat", "lon"), patterns),
+            "lag1": (("mode",), np.asarray(lag1, dtype="float32")),
+        }
+    ).to_netcdf(path)
+    return str(path), patterns
+
+
+def test_ocean_forcing_noise_ar1_statistics():
+    from fme.coupled.stepper import OceanForcingNoiseConfig
+
+    lag1 = torch.tensor([0.0, 0.5, 0.9])
+    g = torch.Generator().manual_seed(0)
+    a, path = None, []
+    for _ in range(4000):
+        a = OceanForcingNoiseConfig.step(a, lag1, 8, g)
+        path.append(a)
+    z = torch.stack(path).double()  # (time, batch, mode)
+    torch.testing.assert_close(z.std(dim=(0, 1)), torch.ones(3).double(), atol=0.03, rtol=0)
+    for k, r in enumerate(lag1.tolist()):
+        x, y = z[:-1, :, k].flatten(), z[1:, :, k].flatten()
+        assert float(torch.corrcoef(torch.stack([x, y]))[0, 1]) == pytest.approx(r, abs=0.03)
+
+
+def test_ocean_forcing_noise_in_coupler(tmp_path):
+    """The coupler adds sum_k a_k P_k to the ocean's forcing only, reproducibly
+    by seed, with AR(1) amplitudes carried across coupled steps."""
+    from fme.coupled.stepper import OceanForcingNoiseConfig
+
+    coupler, coupled_data, config, dataset_info = get_stepper_and_batch(
+        ocean_in_names=["sst", "TAUX"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature", "TAUX"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=2,
+        ocean_next_step_forcing_names=["TAUX"],
+    )
+    taux = coupled_data.data.atmosphere_data.data["TAUX"]
+    b, (n_lat, n_lon) = taux.shape[0], taux.shape[-2:]
+    path, patterns = _write_forcing_noise(tmp_path, n_lat, n_lon, [0.5, 0.0])
+    cfg = OceanForcingNoiseConfig(name="TAUX", path=path, seed=3, scale=2.0)
+    plain = config.get_stepper(dataset_info)
+    ocean_data = {k: torch.randn(b, 2, n_lat, n_lon) for k in [*plain._ocean_forcing_window_names, "sst"]}
+    gens = [{"TAUX": torch.randn(b, 2, n_lat, n_lon)} for _ in range(3)]
+
+    def run():
+        noisy = dataclasses.replace(config, ocean_forcing_noise=[cfg]).get_stepper(dataset_info)
+        return [noisy._get_ocean_forcings(ocean_data, g, {})["TAUX"][:, 1] for g in gens]
+
+    out, again = run(), run()
+    for x, y in zip(out, again):
+        torch.testing.assert_close(x, y)  # seeded
+    P = torch.nan_to_num(torch.from_numpy(patterns), nan=0.0) * 2.0
+    lag1 = torch.tensor([0.5, 0.0])
+    g = torch.Generator().manual_seed(3)
+    a = None
+    for step, gen in enumerate(gens):
+        a = OceanForcingNoiseConfig.step(a, lag1, b, g)
+        expected = gen["TAUX"].mean(1) + torch.einsum("bk,khw->bhw", a, P)
+        torch.testing.assert_close(out[step], expected)
+    torch.testing.assert_close(
+        plain._get_ocean_forcings(ocean_data, gens[0], {})["TAUX"][:, 1], gens[0]["TAUX"].mean(1)
+    )
+    bad = dataclasses.replace(cfg, name="LHFLX")
+    with pytest.raises(ValueError, match="not an atmosphere-to-ocean forcing"):
+        dataclasses.replace(config, ocean_forcing_noise=[bad]).get_stepper(dataset_info)._get_ocean_forcings(
+            ocean_data, gens[0], {}
+        )

@@ -38,6 +38,7 @@ from fme.coupled.stepper import (
     CoupledOceanFractionConfig,
     CoupledStepper,
     CoupledStepperConfig,
+    OceanForcingNoiseConfig,
     SstReferencedFluxConfig,
     load_coupled_stepper,
 )
@@ -144,6 +145,8 @@ class StandaloneComponentCheckpointsConfig:
         ocean_corrector_data_forcing_names: Ocean corrector forcings allowed to
             come from the ocean data (time-only climatologies; see
             CoupledStepperConfig).
+        ocean_forcing_noise: Red-noise terms added to atmosphere-to-ocean
+            forcings, seen by the ocean only (see OceanForcingNoiseConfig).
 
     """
 
@@ -164,6 +167,9 @@ class StandaloneComponentCheckpointsConfig:
     )
     ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
     ocean_corrector_data_forcing_names: list[str] = dataclasses.field(
+        default_factory=list
+    )
+    ocean_forcing_noise: list[OceanForcingNoiseConfig] = dataclasses.field(
         default_factory=list
     )
 
@@ -192,6 +198,7 @@ class StandaloneComponentCheckpointsConfig:
             ocean_corrector_data_forcing_names=list(
                 self.ocean_corrector_data_forcing_names
             ),
+            ocean_forcing_noise=list(self.ocean_forcing_noise),
         )
 
     def load_stepper(self, use_ema_if_available: bool = False) -> CoupledStepper:

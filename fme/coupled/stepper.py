@@ -176,6 +176,68 @@ class SstReferencedFluxConfig:
 
 
 @dataclasses.dataclass
+class OceanForcingNoiseConfig:
+    """
+    Add a red-noise term to one atmosphere-to-ocean forcing, seen by the ocean
+    only (opt-in; inference experiment).
+
+    At every coupled step the coupler adds ``sum_k a_k * P_k`` to the window-mean
+    forcing ``name`` it passes the ocean, where ``P_k`` are fixed patterns in the
+    forcing's units and each amplitude follows an AR(1) process from one ocean
+    step to the next: ``a_k <- r_k a_k + sqrt(1 - r_k**2) e``, ``e ~ N(0, 1)``,
+    starting from a stationary draw. The atmosphere does not see the term. Each
+    batch member (ensemble member) has its own amplitudes. The amplitude state
+    lives on the stepper, so one stepper runs one set of initial conditions
+    (a change of batch size restarts it). Where the pattern is NaN it adds 0.
+
+    Parameters:
+        name: Atmosphere-to-ocean forcing name, e.g. "TAUX".
+        path: netCDF file with ``patterns`` (mode, lat, lon) on the ocean grid
+            and ``lag1`` (mode,), the lag-one correlation per ocean step.
+        seed: Seed of the amplitude random numbers (independent of the
+            atmosphere's noise).
+        scale: Multiplies the patterns.
+    """
+
+    name: str
+    path: str
+    seed: int = 0
+    scale: float = 1.0
+
+    def load(self, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+        import xarray as xr
+
+        with xr.open_dataset(self.path) as ds:
+            patterns = torch.as_tensor(ds["patterns"].values, dtype=torch.float32)
+            lag1 = torch.as_tensor(ds["lag1"].values, dtype=torch.float32)
+        if patterns.dim() != 3 or lag1.shape != (patterns.shape[0],):
+            raise ValueError(
+                f"OceanForcingNoiseConfig({self.name!r}): need patterns "
+                f"(mode, lat, lon) and lag1 (mode,), got {tuple(patterns.shape)} "
+                f"and {tuple(lag1.shape)}."
+            )
+        if not bool(((lag1 >= 0) & (lag1 < 1)).all()):
+            raise ValueError("OceanForcingNoiseConfig: lag1 must be in [0, 1).")
+        patterns = torch.nan_to_num(patterns, nan=0.0) * self.scale
+        return patterns.to(device), lag1.to(device)
+
+    @staticmethod
+    def step(
+        amplitudes: torch.Tensor | None,
+        lag1: torch.Tensor,
+        batch_size: int,
+        generator: torch.Generator,
+    ) -> torch.Tensor:
+        """Next AR(1) amplitudes (batch, mode); a fresh stationary draw if None."""
+        e = torch.randn(
+            (batch_size, lag1.shape[0]), generator=generator, device="cpu"
+        ).to(lag1.device)
+        if amplitudes is None or amplitudes.shape[0] != batch_size:
+            return e
+        return lag1 * amplitudes + torch.sqrt(1.0 - lag1 * lag1) * e
+
+
+@dataclasses.dataclass
 class CoupledOceanFractionConfig:
     """
     Configuration for computing ocean fraction from the ocean-predicted sea ice
@@ -419,6 +481,9 @@ class CoupledStepperConfig:
         ocean_flux_sst_references: (Optional) Atmosphere-to-ocean fluxes the
             coupler re-references to an SST climatology before the ocean sees
             them (see SstReferencedFluxConfig). Default none.
+        ocean_forcing_noise: (Optional) Red-noise terms added to
+            atmosphere-to-ocean forcings, seen by the ocean only (see
+            OceanForcingNoiseConfig). Default none.
         ocean_previous_window_names: (Optional) Atmosphere-to-ocean forcings
             whose PREVIOUS ocean-step window mean the ocean also receives, as
             the ocean input ``<name>_prev`` (an ocean forcing read from the
@@ -456,6 +521,9 @@ class CoupledStepperConfig:
     )
     ocean_previous_window_names: list[str] = dataclasses.field(default_factory=list)
     ocean_corrector_data_forcing_names: list[str] = dataclasses.field(
+        default_factory=list
+    )
+    ocean_forcing_noise: list[OceanForcingNoiseConfig] = dataclasses.field(
         default_factory=list
     )
 
@@ -1616,6 +1684,33 @@ class CoupledStepper:
                 forcings_from_atmosphere[ref.name] = SstReferencedFluxConfig.apply(
                     forcings_from_atmosphere[ref.name], sst_ic, sens, clim, windows
                 )
+        for noise_cfg in self._config.ocean_forcing_noise:
+            if noise_cfg.name not in forcings_from_atmosphere:
+                raise ValueError(
+                    f"ocean_forcing_noise name {noise_cfg.name!r} is not an "
+                    "atmosphere-to-ocean forcing."
+                )
+            state = self.__dict__.setdefault("_ocean_forcing_noise_state", {})
+            key = noise_cfg.name
+            if key not in state:
+                patterns, lag1 = noise_cfg.load(
+                    forcings_from_atmosphere[key].device
+                )
+                generator = torch.Generator(device="cpu")
+                generator.manual_seed(noise_cfg.seed)
+                state[key] = {
+                    "patterns": patterns,
+                    "lag1": lag1,
+                    "generator": generator,
+                    "a": None,
+                }
+            st = state[key]
+            value = forcings_from_atmosphere[key]
+            st["a"] = OceanForcingNoiseConfig.step(
+                st["a"], st["lag1"], value.shape[0], st["generator"]
+            )
+            added = torch.einsum("bk,khw->bhw", st["a"], st["patterns"])
+            forcings_from_atmosphere[key] = value + added.unsqueeze(1).to(value.dtype)
         # append or prepend nans depending on whether or not the forcing is a
         # "next step" forcing
         forcings_from_atmosphere = {
