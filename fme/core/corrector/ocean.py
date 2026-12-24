@@ -643,6 +643,23 @@ class ZosGlobalMeanCorrection:
         return {"zos": zos - global_mean + self.reference_global_mean}, corrector_state
 
 
+def _slab_physics_latitudes(dataset_info: DatasetInfo) -> torch.Tensor:
+    """Latitudes (deg) of a global, uniformly spaced, periodic lat-lon grid, as the
+    slab's optional transport/damping need them."""
+    from fme.core.coordinates import LatLonCoordinates
+
+    coords = dataset_info.horizontal_coordinates
+    if not isinstance(coords, LatLonCoordinates):
+        raise ValueError("slab transport/damping need LatLonCoordinates")
+    lon = coords.lon.double().cpu()
+    d = torch.diff(lon)
+    if lon.numel() < 2 or not torch.allclose(d, d[0].expand_as(d), atol=1e-6) or not math.isclose(
+        float(d[0]) * lon.numel(), 360.0, abs_tol=1e-3
+    ):
+        raise ValueError("slab transport/damping need a uniform, periodic 360-degree longitude grid")
+    return coords.lat.double().cpu()
+
+
 @CorrectorSelector.register("ocean_corrector")
 @dataclasses.dataclass
 class OceanCorrectorConfig(CorrectorConfigABC):
@@ -719,11 +736,15 @@ class OceanCorrectorConfig(CorrectorConfigABC):
             spatial_mask_provider = dataset_info.spatial_mask_provider
         except MissingDatasetInfo:
             spatial_mask_provider = NullSpatialMaskProvider
+        lat_deg: torch.Tensor | None = None
+        if self.slab_heating is not None and self.slab_heating.has_physics:
+            lat_deg = _slab_physics_latitudes(dataset_info)
         return self._build(
             dataset_info.gridded_operations,
             dataset_info.ocean_vertical_coordinate,
             dataset_info.timestep,
             spatial_mask_provider=spatial_mask_provider,
+            lat_deg=lat_deg,
         )
 
     def _build(
@@ -732,6 +753,7 @@ class OceanCorrectorConfig(CorrectorConfigABC):
         vertical_coordinate: HasOceanDepthIntegral | None,
         timestep: datetime.timedelta,
         spatial_mask_provider: SpatialMaskProviderABC = NullSpatialMaskProvider,
+        lat_deg: torch.Tensor | None = None,
     ) -> "OceanCorrector":
         area_weighted_mean = gridded_operations.area_weighted_mean
         timestep_seconds = timestep.total_seconds()
@@ -748,6 +770,7 @@ class OceanCorrectorConfig(CorrectorConfigABC):
                     self.slab_heating,
                     timestep_seconds,
                     None if all(w is None for w in wet) else wet,
+                    lat_deg,
                 )
             )
         if len(self.force_positive_names) > 0:
