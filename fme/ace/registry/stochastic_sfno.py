@@ -27,6 +27,7 @@ def isotropic_noise(
     mmax: int,  # length of the m axis expected by isht (global)
     isht: Callable[[torch.Tensor], torch.Tensor],
     device: torch.device,
+    return_alm: bool = False,
 ) -> torch.Tensor:
     # --- draw independent N(0,1) parts --------------------------------------
     coeff_shape = (*leading_shape, lmax, mmax)
@@ -47,7 +48,21 @@ def isotropic_noise(
     l_slice, m_slice = Distributed.get_instance().get_local_slices((lmax, mmax))
     alm = alm[..., l_slice, m_slice]
 
+    if return_alm:
+        return alm
     return isht(alm)
+
+
+def _noise_correlation_lmax() -> int:
+    """Scale-selective noise memory (inference experiment, off by default).
+
+    If the environment variable FME_NOISE_CORR_LMAX is set to L > 0 and the
+    noise is isotropic, the AR(1) noise_temporal_correlation is applied only to
+    the spherical-harmonic coefficients with degree l < L; coefficients with
+    l >= L are drawn independently every step. Each coefficient keeps unit
+    stationary variance, so the one-step noise distribution is unchanged.
+    """
+    return int(os.environ.get("FME_NOISE_CORR_LMAX", "0"))
 
 
 def _inference_batch_chunk() -> int:
@@ -194,7 +209,26 @@ class NoiseConditionedModel(torch.nn.Module):
                 f"Batch size {x.shape[0]} is not divisible by "
                 f"noise_group_size {group_size}."
             )
-        if self._inverse_sht is not None:
+        corr_lmax = _noise_correlation_lmax()
+        if (
+            self._inverse_sht is not None
+            and corr_lmax > 0
+            and self._noise_temporal_correlation > 0.0
+        ):
+            alm = isotropic_noise(
+                (x.shape[0], self.embed_dim),
+                self._lmax,
+                self._mmax,
+                self._inverse_sht,
+                device=x.device,
+                return_alm=True,
+            )
+            if group_size != 1:
+                alm = alm[::group_size].repeat_interleave(group_size, dim=0)
+            alm = self._correlate_low_modes(alm, corr_lmax)
+            noise = self._inverse_sht(alm)
+            group_size = 1  # already applied
+        elif self._inverse_sht is not None:
             noise = isotropic_noise(
                 (x.shape[0], self.embed_dim),
                 self._lmax,
@@ -213,7 +247,9 @@ class NoiseConditionedModel(torch.nn.Module):
             # does not depend on group_size; each group of consecutive samples
             # (interleaved ensemble layout) then reuses its first member's draw.
             noise = noise[::group_size].repeat_interleave(group_size, dim=0)
-        noise = self._correlate_in_time(noise)
+        if not (self._inverse_sht is not None and corr_lmax > 0
+                and self._noise_temporal_correlation > 0.0):
+            noise = self._correlate_in_time(noise)
         if self.noise_scale != 1.0:
             noise = noise * self.noise_scale
 
@@ -289,6 +325,27 @@ class NoiseConditionedModel(torch.nn.Module):
     def reset_noise_state(self) -> None:
         """Forget the previous noise: the next call starts a new AR(1) path."""
         self._previous_noise = None
+
+    def _correlate_low_modes(self, alm: torch.Tensor, corr_lmax: int) -> torch.Tensor:
+        """AR(1) in time on the coefficients with degree l < corr_lmax only."""
+        rho = self._noise_temporal_correlation
+        previous = self._previous_noise
+        l_slice, _ = Distributed.get_instance().get_local_slices(
+            (self._lmax, self._mmax)
+        )
+        l_index = torch.arange(self._lmax, device=alm.device)[l_slice]
+        low = (l_index < corr_lmax).view(-1, 1)  # (l, 1), broadcasts over m
+        if (
+            previous is None
+            or previous.shape != alm.shape
+            or previous.device != alm.device
+        ):
+            out = alm
+        else:
+            ar = rho * previous + math.sqrt(1.0 - rho * rho) * alm
+            out = torch.where(low, ar, alm)
+        self._previous_noise = out.detach()
+        return out
 
     def _correlate_in_time(self, eps: torch.Tensor) -> torch.Tensor:
         rho = self._noise_temporal_correlation

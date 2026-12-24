@@ -2,7 +2,7 @@ import unittest.mock
 
 import pytest
 import torch
-from torch_harmonics import InverseRealSHT
+from torch_harmonics import InverseRealSHT, RealSHT
 
 from fme.ace.registry.stochastic_sfno import (
     NoiseConditionedModel,
@@ -490,3 +490,42 @@ def test_inference_filter_lmax_equals_zeroed_high_degree_weights(monkeypatch):
         torch.manual_seed(0)
         zeroed = model(x)
     torch.testing.assert_close(truncated, zeroed)
+
+
+def test_noise_correlation_lmax_covering_all_modes_equals_full_ar1(monkeypatch):
+    """With every degree below the cut-off, spectral AR(1) equals grid AR(1)."""
+    full = _noise_sequence(5, 0.9, noise_type="isotropic")
+    monkeypatch.setenv("FME_NOISE_CORR_LMAX", "1000")
+    spectral = _noise_sequence(5, 0.9, noise_type="isotropic")
+    torch.testing.assert_close(spectral, full, rtol=1e-5, atol=1e-5)
+
+
+def test_noise_correlation_lmax_ignored_without_correlation(monkeypatch):
+    default = _noise_sequence(3, 0.0, noise_type="isotropic")
+    monkeypatch.setenv("FME_NOISE_CORR_LMAX", "2")
+    torch.testing.assert_close(
+        _noise_sequence(3, 0.0, noise_type="isotropic"), default, rtol=0, atol=0
+    )
+
+
+def test_noise_correlation_lmax_correlates_only_large_scales(monkeypatch):
+    """Low degrees keep memory rho, high degrees are independent; std stays ~1."""
+    monkeypatch.setenv("FME_NOISE_CORR_LMAX", "3")
+    rho, img_shape = 0.95, (16, 32)
+    z = _noise_sequence(
+        30, rho, noise_type="isotropic", n_batch=64, img_shape=img_shape
+    ).double()
+    std = z.flatten(1).std(dim=1)
+    torch.testing.assert_close(std, torch.ones_like(std), atol=0.05, rtol=0)
+    sht = RealSHT(*img_shape, grid="legendre-gauss").double()
+    alm = sht(z)  # [time, batch, channel, l, m]
+    low, high = alm[..., :3, :], alm[..., 3:, :]
+
+    def lag1(a):
+        a = torch.view_as_real(a)
+        x, y = a[:-1].flatten(), a[1:].flatten()
+        keep = (x != 0) | (y != 0)
+        return float(torch.corrcoef(torch.stack([x[keep], y[keep]]))[0, 1])
+
+    assert lag1(low) == pytest.approx(rho, abs=0.03)
+    assert abs(lag1(high)) < 0.03
