@@ -30,6 +30,7 @@ from fme.core.step.global_mean_removal import (
     extra_channel_source_field,
 )
 from fme.core.step.output import StepOutput
+from fme.core.step.residual_scale import current_residual_scale
 from fme.core.step.secondary_decoder import (
     NoSecondaryDecoder,
     SecondaryDecoder,
@@ -863,7 +864,15 @@ def step_with_adjustments(
                 # invariant violation better surfaced than silently stepped
                 # full-field under the tendency convention.
                 output_norm[name] = output_norm[name] * residual_transform[name]
+        scale = current_residual_scale()
+        if scale is not None:
+            # inference-only diagnostic (fme.core.step.residual_scale)
+            output_norm = dict(output_norm)
+            for name in residual_names:
+                output_norm[name] = output_norm[name] * scale
         output_norm = add_names(input_norm, output_norm, residual_names)
+    elif current_residual_scale() is not None:
+        raise ValueError("residual_scale needs a residual-prediction step")
     output = normalizer.denormalize(output_norm)
     if global_mean_removal is not None:
         assert gmr_state is not None

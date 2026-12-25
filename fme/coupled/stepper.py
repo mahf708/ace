@@ -15,6 +15,10 @@ from torch import nn
 
 import fme
 from fme.core.derived_variables import time_chunked as _time_chunked
+from fme.core.step.residual_scale import (
+    ocean_residual_scale_for_step,
+    residual_scale,
+)
 
 
 def _coupled_low_memory() -> bool:
@@ -1967,8 +1971,13 @@ class CoupledStepper:
                     offload = params[0].device
                     atmos_modules.to("cpu")  # free the GPU for the ocean step
                     torch.cuda.empty_cache()
-            # predict and yield a single ocean step, on the global grid
-            with dist.spatially_replicated():
+            # predict and yield a single ocean step, on the global grid; an
+            # optional inference-only residual scale (FME_OCEAN_RESIDUAL_SCALE,
+            # fme.core.step.residual_scale) is off unless set
+            ocean_scale = ocean_residual_scale_for_step(
+                ocean_window.time.isel(time=0).values
+            )
+            with dist.spatially_replicated(), residual_scale(ocean_scale):
                 ocean_result = next(
                     iter(
                         self.ocean.get_prediction_generator(
