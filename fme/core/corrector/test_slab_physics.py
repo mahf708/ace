@@ -321,3 +321,31 @@ def test_latitudes_from_dataset_info():
     bad = DatasetInfo(horizontal_coordinates=LatLonCoordinates(lat=lat, lon=lon[:20]), timestep=datetime.timedelta(days=5))
     with pytest.raises(ValueError):
         _slab_physics_latitudes(bad)
+
+
+def test_smoothed_stress_entrainment():
+    """With previous-window stress names set, entrainment sees (1-w) tau_k + w tau_{k-1};
+    equal windows give the unsmoothed result, and the prev names become forcings."""
+    data, forcing, lat = _case()
+    plain = _cfg(entrainment=SlabEntrainmentConfig(coefficient=0.2))
+    smooth_e = SlabEntrainmentConfig(
+        coefficient=0.2, zonal_stress_prev_name="TAUX_prev", meridional_stress_prev_name="TAUY_prev"
+    )
+    smooth = _cfg(entrainment=smooth_e)
+    assert "TAUX_prev" in smooth.forcing_names and "TAUY_prev" in smooth.forcing_names
+    assert "TAUX_prev" not in plain.forcing_names
+    same = dict(forcing, TAUX_prev=forcing["TAUX"], TAUY_prev=forcing["TAUY"])
+    a = slab_increments(data, forcing, plain, DT, lat_deg=lat)
+    b = slab_increments(data, same, smooth, DT, lat_deg=lat)
+    for k in a:
+        torch.testing.assert_close(a[k], b[k], equal_nan=True)
+    # a 10-day mean equals the plain result driven by the averaged stress
+    prev = dict(forcing, TAUX_prev=-forcing["TAUX"] + 0.03, TAUY_prev=0.5 * forcing["TAUY"])
+    avg = dict(forcing, TAUX=0.5 * (forcing["TAUX"] + prev["TAUX_prev"]), TAUY=0.5 * (forcing["TAUY"] + prev["TAUY_prev"]))
+    c = slab_increments(data, prev, smooth, DT, lat_deg=lat)
+    d = slab_increments(data, avg, plain, DT, lat_deg=lat)
+    for k in c:
+        torch.testing.assert_close(c[k], d[k], equal_nan=True)
+    assert any(not torch.allclose(torch.nan_to_num(a[k]), torch.nan_to_num(c[k])) for k in a)
+    with pytest.raises(ValueError, match="both"):
+        SlabEntrainmentConfig(coefficient=0.2, zonal_stress_prev_name="TAUX_prev")

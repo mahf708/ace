@@ -98,6 +98,12 @@ class SlabEntrainmentConfig:
         climatology_name: time-only forcing holding E_clim (K per step).
         g_alpha: g times the thermal expansion coefficient (m/s2/K).
         rho: sea-water density (kg/m3).
+        zonal_stress_prev_name, meridional_stress_prev_name: optional
+            previous-window (k-1) stress forcings. When both are set, the
+            entrainment is driven by the smoothed stress
+            ``(1 - prev_weight) * tau_k + prev_weight * tau_{k-1}`` (a 10-day
+            mean for prev_weight 0.5), which damps the response to stress noise.
+        prev_weight: weight of the previous window in the smoothed stress.
     """
 
     coefficient: float
@@ -107,6 +113,24 @@ class SlabEntrainmentConfig:
     climatology_name: str = "slab_entr_clim"
     g_alpha: float = 9.81 * 2e-4
     rho: float = 1025.0
+    zonal_stress_prev_name: str | None = None
+    meridional_stress_prev_name: str | None = None
+    prev_weight: float = 0.5
+
+    def __post_init__(self):
+        if (self.zonal_stress_prev_name is None) != (
+            self.meridional_stress_prev_name is None
+        ):
+            raise ValueError(
+                "Set both zonal_stress_prev_name and meridional_stress_prev_name, "
+                "or neither."
+            )
+        if not 0.0 <= self.prev_weight <= 1.0:
+            raise ValueError("prev_weight must be in [0, 1].")
+
+    @property
+    def smoothed(self) -> bool:
+        return self.zonal_stress_prev_name is not None
 
 
 @dataclasses.dataclass
@@ -224,6 +248,8 @@ class SlabHeatingConfig:
         if self.entrainment is not None:
             e = self.entrainment
             names += [e.zonal_stress_name, e.meridional_stress_name, e.climatology_name]
+            if e.smoothed:
+                names += [e.zonal_stress_prev_name, e.meridional_stress_prev_name]
         if self.damping is not None:
             names.append(self.damping.sst_climatology_name)
         return names
@@ -423,8 +449,13 @@ def physics_sst_increment(
         c = c + A - torch.nan_to_num(f[t.climatology_name], nan=0.0)
     if config.entrainment is not None:
         e = config.entrainment
-        tx = e.stress_sign * f[e.zonal_stress_name]
-        ty = e.stress_sign * f[e.meridional_stress_name]
+        tx, ty = f[e.zonal_stress_name], f[e.meridional_stress_name]
+        if e.smoothed:
+            w = e.prev_weight
+            tx = (1.0 - w) * tx + w * f[e.zonal_stress_prev_name]
+            ty = (1.0 - w) * ty + w * f[e.meridional_stress_prev_name]
+        tx = e.stress_sign * tx
+        ty = e.stress_sign * ty
         E = entrainment_term(temperatures, h, tx, ty, interfaces, e, timestep_seconds)
         c = c + e.coefficient * (E - torch.nan_to_num(f[e.climatology_name], nan=0.0))
     if config.damping is not None:
