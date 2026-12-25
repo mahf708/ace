@@ -138,6 +138,7 @@ def save_coupled_stepper(
     atmosphere_timedelta: str = "1D",
     ocean_builder: ModuleSelector | None = None,
     atmosphere_builder: ModuleSelector | None = None,
+    ocean_next_step_forcing_names: list[str] | None = None,
 ) -> str | StandaloneComponentCheckpointsConfig:
     config = get_stepper_config(
         ocean_in_names=ocean_in_names,
@@ -151,6 +152,7 @@ def save_coupled_stepper(
         atmosphere_timedelta=atmosphere_timedelta,
         ocean_builder=ocean_builder,
         atmosphere_builder=atmosphere_builder,
+        ocean_next_step_forcing_names=ocean_next_step_forcing_names,
     )
     if save_standalone_component_checkpoints:
         ocean_stepper = config.ocean.stepper.get_stepper(dataset_info.ocean)

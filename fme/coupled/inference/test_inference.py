@@ -50,6 +50,8 @@ def _setup(
     empty_ocean_forcing: bool = False,
     atmosphere_times_offset: int = 0,
     atmosphere_builder: ModuleSelector | None = None,
+    ocean_builder: ModuleSelector | None = None,
+    ocean_next_step_forcing_names: list[str] | None = None,
 ):
     all_ocean_names = set(ocean_in_names + ocean_out_names)
     all_atmos_names = set(atmos_in_names + atmos_out_names)
@@ -95,6 +97,8 @@ def _setup(
         ocean_timedelta=mock_data.ocean.timedelta,
         atmosphere_timedelta=mock_data.atmosphere.timedelta,
         atmosphere_builder=atmosphere_builder,
+        ocean_builder=ocean_builder,
+        ocean_next_step_forcing_names=ocean_next_step_forcing_names,
     )
     if empty_ocean_forcing:
         atmos_forcing_config = mock_data.dataset_config.atmosphere

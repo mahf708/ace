@@ -509,3 +509,91 @@ def test_segmented_inference_wandb_run_per_segment(monkeypatch):
                 "myrun-segment_19700105T00",
             ]
             assert len({run["id"] for run in wandb.runs}) == 2  # distinct runs
+
+
+class _OceanSumsInputs(torch.nn.Module):
+    """Three output channels, each depending on every input (so on a_diag_prev)."""
+
+    def forward(self, x):
+        return x[:, :3] + 0.5 * x.sum(dim=1, keepdim=True)
+
+
+@pytest.mark.medium_duration
+def test_previous_window_forcings_do_not_depend_on_windows_or_segments():
+    """With ocean_previous_window_names, a coupled run gives the same answer
+    whether its coupled steps are all in memory, one per window
+    (coupled_steps_in_memory=1), or split into two segments resumed from
+    restart files: the previous window means travel with the prognostic
+    state, and are written to and read from the restart files. Two initial
+    conditions run in the batch."""
+    from fme.coupled.inference.test_inference import _setup
+    from fme.core.registry.module import ModuleSelector
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = pathlib.Path(tmp_dir)
+        n_total = 4
+        config, _, atmos_steps_per_ocean_step = _setup(
+            ocean_in_names=["o_prog", "sst", "mask_0", "a_diag", "a_diag_prev"],
+            ocean_out_names=["o_prog", "sst", "o_diag"],
+            atmos_in_names=[
+                "a_prog",
+                "surface_temperature",
+                "forcing_var",
+                "ocean_fraction",
+            ],
+            atmos_out_names=["a_prog", "surface_temperature", "a_diag"],
+            tmp_path=tmp_path,
+            n_coupled_steps=n_total,
+            coupled_steps_in_memory=n_total,
+            n_initial_conditions=2,
+            ocean_builder=ModuleSelector(
+                type="prebuilt", config={"module": _OceanSumsInputs()}
+            ),
+            ocean_next_step_forcing_names=["a_diag", "a_diag_prev"],
+        )
+        config.checkpoint_path = dataclasses.replace(
+            config.checkpoint_path, ocean_previous_window_names=["a_diag"]
+        )
+        config.logging = LoggingConfig(
+            log_to_screen=True, log_to_file=False, log_to_wandb=False
+        )
+        config.data_writer.ocean.save_monthly_files = False
+        config.data_writer.atmosphere.save_monthly_files = False
+
+        def run(name: str, n_coupled_steps: int, in_memory: int, segments=None):
+            experiment_dir = tmp_path / name
+            c = dataclasses.replace(
+                config,
+                experiment_dir=str(experiment_dir),
+                n_coupled_steps=n_coupled_steps,
+                coupled_steps_in_memory=in_memory,
+            )
+            filename = str(tmp_path / f"config-{name}.yaml")
+            with open(filename, "w") as f:
+                yaml.dump(dataclasses.asdict(c), f)
+            main(yaml_config=filename, segments=segments)
+            return experiment_dir
+
+        def predictions(directory: pathlib.Path, component: str) -> xr.Dataset:
+            return xr.open_dataset(
+                directory / component / "autoregressive_predictions.nc",
+                decode_timedelta=False,
+            ).drop_vars(["init_time", "time"])
+
+        in_memory = run("in_memory", n_total, n_total)
+        windowed = run("windowed", n_total, 1)
+        segmented = run("segmented", n_total // 2, 1, segments=2)
+        segment_dirs = sorted(segmented.glob("segment_*"))
+        assert len(segment_dirs) == 2
+        for component, n_steps in [
+            (OCEAN_OUTPUT_DIR_NAME, n_total),
+            (ATMOSPHERE_OUTPUT_DIR_NAME, n_total * atmos_steps_per_ocean_step),
+        ]:
+            reference = predictions(in_memory, component)
+            assert reference.sizes["time"] == n_steps
+            assert reference.sizes["sample"] == 2
+            xr.testing.assert_equal(predictions(windowed, component), reference)
+            joined = xr.concat(
+                [predictions(d, component) for d in segment_dirs], dim="time"
+            )
+            xr.testing.assert_equal(joined, reference)

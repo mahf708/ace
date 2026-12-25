@@ -27,7 +27,10 @@ def _coupled_low_memory() -> bool:
 
     return os.environ.get("FME_COUPLED_LOW_MEMORY", "0") == "1"
 from fme.ace.data_loading.batch_data import BatchData, PrognosticState
-from fme.ace.registry.stochastic_sfno import set_noise_group_size
+from fme.ace.registry.stochastic_sfno import (
+    reset_noise_temporal_state,
+    set_noise_group_size,
+)
 from fme.ace.requirements import DataRequirements
 from fme.ace.stepper import (
     Stepper,
@@ -50,6 +53,7 @@ from fme.ace.stepper.single_module import (
     load_weights_and_history as load_uncoupled_weights_and_history,
 )
 from fme.ace.stepper.time_length_probabilities import TimeLengthProbabilities
+from fme.core.coupler_state import CouplerState
 from fme.core.dataset_info import DatasetInfo
 from fme.core.distributed import Distributed
 from fme.core.distributed.distributed import SpatialParallelismNotImplemented
@@ -90,6 +94,10 @@ from fme.coupled.requirements import (
 from fme.coupled.typing_ import CoupledNames, CoupledOptionalInt
 
 logger = logging.getLogger(__name__)
+
+# Stride between the data-parallel ranks' ocean forcing noise seeds (as for the
+# stepper's random state, see fme.ace.data_loading.batch_data).
+_NOISE_RANK_SEED_STRIDE = 1_000_000
 
 
 @dataclasses.dataclass
@@ -186,9 +194,13 @@ class OceanForcingNoiseConfig:
     forcing's units and each amplitude follows an AR(1) process from one ocean
     step to the next: ``a_k <- r_k a_k + sqrt(1 - r_k**2) e``, ``e ~ N(0, 1)``,
     starting from a stationary draw. The atmosphere does not see the term. Each
-    batch member (ensemble member) has its own amplitudes. The amplitude state
-    lives on the stepper, so one stepper runs one set of initial conditions
-    (a change of batch size restarts it). Where the pattern is NaN it adds 0.
+    batch member (ensemble member) has its own amplitudes. The amplitudes and
+    the state of the generator of ``e`` are part of the rollout state
+    (``CouplerState``, carried on the ocean's prognostic state): they continue
+    from one coupled window to the next and across a restart, and a new
+    initial condition from data starts a new process from ``seed`` (offset per
+    data-parallel rank, so ranks draw independent noise). Where the pattern is
+    NaN it adds 0.
 
     Parameters:
         name: Atmosphere-to-ocean forcing name, e.g. "TAUX".
@@ -221,6 +233,13 @@ class OceanForcingNoiseConfig:
         patterns = torch.nan_to_num(patterns, nan=0.0) * self.scale
         return patterns.to(device), lag1.to(device)
 
+    def initial_generator_state(self) -> torch.Tensor:
+        """State of the innovation generator at the start of a rollout."""
+        rank = Distributed.get_instance().data_parallel_rank
+        generator = torch.Generator(device="cpu")
+        generator.manual_seed(self.seed + rank * _NOISE_RANK_SEED_STRIDE)
+        return generator.get_state()
+
     @staticmethod
     def step(
         amplitudes: torch.Tensor | None,
@@ -232,8 +251,13 @@ class OceanForcingNoiseConfig:
         e = torch.randn(
             (batch_size, lag1.shape[0]), generator=generator, device="cpu"
         ).to(lag1.device)
-        if amplitudes is None or amplitudes.shape[0] != batch_size:
+        if amplitudes is None:
             return e
+        if amplitudes.shape[0] != batch_size:
+            raise ValueError(
+                "OceanForcingNoiseConfig: the carried amplitudes are for "
+                f"{amplitudes.shape[0]} samples, the batch has {batch_size}."
+            )
         return lag1 * amplitudes + torch.sqrt(1.0 - lag1 * lag1) * e
 
 
@@ -490,7 +514,11 @@ class CoupledStepperConfig:
             ocean data, e.g. a copy of the flux files shifted by one step).
             The coupler overwrites ``<name>_prev`` with the window mean it
             passed the ocean at the previous coupled step; at the first step
-            of a rollout the data value is kept. Default none.
+            of a rollout (an initial condition from data) the data value, the
+            known past, is kept. The means are carried in the ocean's
+            prognostic state (``CouplerState``), so they continue across
+            ``coupled_steps_in_memory`` windows and restarts. Both ``<name>``
+            and ``<name>_prev`` must be ocean next-step forcings. Default none.
         ocean_corrector_data_forcing_names: (Optional) Ocean corrector forcings
             that may legitimately be read from the ocean data: time-only fields
             such as the slab's flux and SST climatologies (they carry no
@@ -630,6 +658,7 @@ class CoupledStepperConfig:
             )
 
         self._validate_ocean_corrector_forcings()
+        self._validate_ocean_previous_window_names()
         self._validate_atmosphere_to_ocean_coupling()
         self.validate_prescribed_prognostic_names()
 
@@ -701,6 +730,21 @@ class CoupledStepperConfig:
                 "budget agree by construction; build them from the atmosphere's "
                 "outputs with ocean_forcings_from_atmosphere."
             )
+
+    def _validate_ocean_previous_window_names(self) -> None:
+        """Raise unless each previous-window name and its ``<name>_prev`` are
+        ocean next-step forcings: the coupler reads the window mean, and
+        writes the previous one, at the step's output time.
+        """
+        next_step = set(self.ocean.stepper.next_step_forcing_names)
+        for name in self.ocean_previous_window_names:
+            missing = [n for n in (name, f"{name}_prev") if n not in next_step]
+            if missing:
+                raise ValueError(
+                    f"ocean_previous_window_names: {missing} must be ocean "
+                    "next-step forcings; otherwise the ocean would read the "
+                    "previous window mean at the wrong time (or a NaN pad)."
+                )
 
     def _validate_atmosphere_to_ocean_coupling(self) -> None:
         """Raise if no atmosphere output reaches the ocean.
@@ -1612,9 +1656,10 @@ class CoupledStepper:
         ocean_data: TensorMapping,
         atmos_gen: TensorMapping,
         atmos_forcings: TensorMapping,
+        coupler_state: CouplerState | None = None,
         ocean_ic: TensorMapping | None = None,
         start_times=None,
-    ) -> TensorDict:
+    ) -> tuple[TensorDict, CouplerState]:
         """
         Get the forcings for the ocean component.
 
@@ -1623,6 +1668,15 @@ class CoupledStepper:
                 steps.
             atmos_gen: Generated atmosphere data covering the ocean forward steps.
             atmos_forcings: Atmosphere forcing data covering the ocean forward steps.
+            coupler_state: The coupler's state after the previous coupled step;
+                None or empty at the first step of a rollout.
+            ocean_ic: Ocean initial condition (for ocean_flux_sst_references).
+            start_times: Start time of the step per sample (for
+                ocean_flux_sst_references).
+
+        Returns:
+            The ocean forcings and the coupler's state after this step, to be
+            passed in at the next step.
         """
         time_dim = self.ocean.TIME_DIM
         # NOTE: only n_ic_timesteps = 1 is currently supported
@@ -1684,32 +1738,38 @@ class CoupledStepper:
                 forcings_from_atmosphere[ref.name] = SstReferencedFluxConfig.apply(
                     forcings_from_atmosphere[ref.name], sst_ic, sens, clim, windows
                 )
+        if coupler_state is None:
+            coupler_state = CouplerState()
+        new_state = CouplerState()
         for noise_cfg in self._config.ocean_forcing_noise:
             if noise_cfg.name not in forcings_from_atmosphere:
                 raise ValueError(
                     f"ocean_forcing_noise name {noise_cfg.name!r} is not an "
                     "atmosphere-to-ocean forcing."
                 )
-            state = self.__dict__.setdefault("_ocean_forcing_noise_state", {})
             key = noise_cfg.name
-            if key not in state:
-                patterns, lag1 = noise_cfg.load(
-                    forcings_from_atmosphere[key].device
-                )
-                generator = torch.Generator(device="cpu")
-                generator.manual_seed(noise_cfg.seed)
-                state[key] = {
-                    "patterns": patterns,
-                    "lag1": lag1,
-                    "generator": generator,
-                    "a": None,
-                }
-            st = state[key]
             value = forcings_from_atmosphere[key]
-            st["a"] = OceanForcingNoiseConfig.step(
-                st["a"], st["lag1"], value.shape[0], st["generator"]
+            # the patterns are constant: loaded once per stepper
+            cache = self.__dict__.setdefault("_ocean_forcing_noise_patterns", {})
+            if key not in cache:
+                cache[key] = noise_cfg.load(value.device)
+            patterns, lag1 = cache[key]
+            # the amplitudes and generator are rollout state (CouplerState)
+            generator = torch.Generator(device="cpu")
+            generator.set_state(
+                coupler_state.forcing_noise_generators.get(key)
+                if key in coupler_state.forcing_noise_generators
+                else noise_cfg.initial_generator_state()
             )
-            added = torch.einsum("bk,khw->bhw", st["a"], st["patterns"])
+            amplitudes = OceanForcingNoiseConfig.step(
+                coupler_state.forcing_noise_amplitudes.get(key),
+                lag1,
+                value.shape[0],
+                generator,
+            )
+            new_state.forcing_noise_amplitudes[key] = amplitudes
+            new_state.forcing_noise_generators[key] = generator.get_state()
+            added = torch.einsum("bk,khw->bhw", amplitudes, patterns)
             forcings_from_atmosphere[key] = value + added.unsqueeze(1).to(value.dtype)
         # append or prepend nans depending on whether or not the forcing is a
         # "next step" forcing
@@ -1722,23 +1782,23 @@ class CoupledStepper:
             for k, v in forcings_from_atmosphere.items()
         }
         forcing_data.update(forcings_from_atmosphere)
-        if self._config.ocean_previous_window_names:
-            prev = self.__dict__.setdefault("_previous_window_means", {})
-            for name in self._config.ocean_previous_window_names:
-                key = f"{name}_prev"
-                if key not in forcing_data:
-                    raise ValueError(
-                        f"ocean_previous_window_names: the ocean has no input {key!r}."
-                    )
-                current = forcing_data[name]
-                if name in prev:
-                    # next-step forcing: the value for this step sits at the last
-                    # time index (the first holds the NaN padding or the IC value)
-                    v = forcing_data[key].clone()
-                    v[:, -1:] = prev[name]
-                    forcing_data[key] = v
-                prev[name] = current[:, -1:].detach().clone()
-        return forcing_data
+        prev = coupler_state.previous_window_means
+        for name in self._config.ocean_previous_window_names:
+            key = f"{name}_prev"
+            if key not in forcing_data:
+                raise ValueError(
+                    f"ocean_previous_window_names: the ocean has no input {key!r}."
+                )
+            current = forcing_data[name]
+            if name in prev:
+                # next-step forcing: the value for this step sits at the last
+                # time index (the first holds the NaN padding or the IC value)
+                v = forcing_data[key].clone()
+                v[:, -1] = prev[name].to(v.dtype)
+                forcing_data[key] = v
+            # else: first step of a rollout, the data value (the known past)
+            new_state.previous_window_means[name] = current[:, -1].detach().clone()
+        return forcing_data, new_state
 
     def get_prediction_generator(
         self,
@@ -1746,6 +1806,20 @@ class CoupledStepper:
         forcing_data: CoupledBatchData,
         optimizer: OptimizationABC,
     ) -> Generator[ComponentStepPrediction, None, None]:
+        """Yield the atmosphere steps and the ocean step of each coupled step.
+
+        What the coupler remembers between coupled steps (``CouplerState``:
+        the previous window means of ``ocean_previous_window_names`` and the
+        ``ocean_forcing_noise`` amplitudes) is read from the ocean initial
+        condition's stepper state and attached to the stepper state of each
+        ocean step, so the final state of one call continues in the next,
+        as when coupled inference runs a rollout in windows of
+        ``coupled_steps_in_memory`` steps or resumes it from restart files.
+        An initial condition without it (read from data) starts a new
+        rollout: the first step's ``<name>_prev`` forcings come from the
+        data, and the noise processes, including the in-memory AR(1) noise
+        of noise-conditioned modules, start afresh.
+        """
         if (
             initial_condition.atmosphere_data.as_batch_data().n_timesteps
             != self.atmosphere.n_ic_timesteps
@@ -1772,8 +1846,18 @@ class CoupledStepper:
             self._validate_spatial_parallelism()
 
         n_outer_steps = forcing_data.ocean_data.n_timesteps - self.n_ic_timesteps
-        # a new rollout: the first step's previous-window forcings come from the data
-        self.__dict__["_previous_window_means"] = {}
+        ocean_ic_stepper_state = ocean_ic_state.as_batch_data().stepper_state
+        coupler_state = (
+            None
+            if ocean_ic_stepper_state is None
+            else ocean_ic_stepper_state.coupler_state
+        )
+        if coupler_state is None:
+            # a new rollout: the first step's previous-window forcings come
+            # from the data, and no noise memory carries over from another one
+            coupler_state = CouplerState()
+            reset_noise_temporal_state(self.atmosphere.modules)
+            reset_noise_temporal_state(self.ocean.modules)
 
         for i_outer in range(n_outer_steps):
             # atmosphere modules parked on the CPU after the previous ocean
@@ -1853,22 +1937,24 @@ class CoupledStepper:
             ocean_window = forcing_data.ocean_data.select_time_slice(
                 slice(i_outer, i_outer + self.n_ic_timesteps + 1)
             )
-            ocean_forcings = BatchData(
-                data=self._get_ocean_forcings(
-                    ocean_window.data,
-                    atmos_gen,
-                    atmos_data_forcings.data,
-                    ocean_ic=(
-                        ocean_ic_state.as_batch_data().data
-                        if self._config.ocean_flux_sst_references
-                        else None
-                    ),
-                    start_times=(
-                        ocean_window.time.isel(time=0).values
-                        if self._config.ocean_flux_sst_references
-                        else None
-                    ),
+            ocean_forcing_data, coupler_state = self._get_ocean_forcings(
+                ocean_window.data,
+                atmos_gen,
+                atmos_data_forcings.data,
+                coupler_state,
+                ocean_ic=(
+                    ocean_ic_state.as_batch_data().data
+                    if self._config.ocean_flux_sst_references
+                    else None
                 ),
+                start_times=(
+                    ocean_window.time.isel(time=0).values
+                    if self._config.ocean_flux_sst_references
+                    else None
+                ),
+            )
+            ocean_forcings = BatchData(
+                data=ocean_forcing_data,
                 time=ocean_window.time,
                 labels=ocean_window.labels,
             )
@@ -1894,6 +1980,12 @@ class CoupledStepper:
                     )
                 )
             ocean_step = ocean_result.output
+            # the coupler's state rides on the ocean's state to the next step,
+            # and on the final state to the next window or a restart file
+            ocean_stepper_state = dataclasses.replace(
+                ocean_result.stepper_state or StepperState(),
+                coupler_state=coupler_state,
+            )
             if offload is not None:
                 # stay on the CPU through the caller's derived-variable and
                 # aggregation work; moved back at the next coupled step
@@ -1902,7 +1994,7 @@ class CoupledStepper:
                 realm="ocean",
                 data=ocean_step,
                 step=i_outer,
-                stepper_state=ocean_result.stepper_state,
+                stepper_state=ocean_stepper_state,
             )
 
             # prepare ic states for next coupled step
@@ -1928,7 +2020,7 @@ class CoupledStepper:
                     data=optimizer.detach_if_using_gradient_accumulation(ocean_ic_data),
                     time=ocean_window.time.isel(time=slice(-self.n_ic_timesteps, None)),
                     labels=ocean_window.labels,
-                    stepper_state=ocean_result.stepper_state,
+                    stepper_state=ocean_stepper_state,
                 )
             )
 

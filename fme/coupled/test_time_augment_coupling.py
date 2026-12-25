@@ -116,9 +116,9 @@ def test_window_mean_matches_the_coupled_ocean_forcing(tmp_path):
     get_ocean_forcings = coupler._get_ocean_forcings
 
     def _record_ocean_forcings(*args, **kwargs):
-        forcings = get_ocean_forcings(*args, **kwargs)
+        forcings, coupler_state = get_ocean_forcings(*args, **kwargs)
         ocean_forcings.append(forcings)
-        return forcings
+        return forcings, coupler_state
 
     with patch.object(coupler, "_get_ocean_forcings", _record_ocean_forcings):
         for _ in coupler.get_prediction_generator(ic, data, NullOptimization()):

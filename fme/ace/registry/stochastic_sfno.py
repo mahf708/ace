@@ -112,7 +112,10 @@ class NoiseConditionedModel(torch.nn.Module):
             whose batch shape or device differs from the previous one) starts
             from z_0 = eps_0. The previous noise is held in memory only (not
             in the state dict), so a new process, e.g. a restarted run, starts
-            the process afresh. Every call advances the process, so a
+            the process afresh; the coupled stepper also resets it when a
+            rollout starts from a new initial condition (see
+            ``reset_noise_temporal_state``), and keeps it from one coupled
+            window to the next. Every call advances the process, so a
             multi-call step advances it once per call. Out of distribution for
             the trained noise conditioning; for inference-time tests, set via
             ``StepperOverrideConfig.noise_temporal_correlation``.
@@ -411,6 +414,24 @@ def set_noise_group_size(module: torch.nn.Module, group_size: int) -> int:
             submodule.noise_group_size = group_size
             n_updated += 1
     return n_updated
+
+
+def reset_noise_temporal_state(module: torch.nn.Module) -> int:
+    """Forget the previous noise of every NoiseConditionedModel within
+    ``module``, so the next call starts a new AR(1) path (see
+    ``noise_temporal_correlation``). Called when a rollout starts from a new
+    initial condition, so that one rollout's noise does not carry into the
+    next one run by the same model in the same process.
+
+    Returns:
+        The number of NoiseConditionedModel instances reset.
+    """
+    n_reset = 0
+    for submodule in module.modules():
+        if isinstance(submodule, NoiseConditionedModel):
+            submodule.reset_noise_state()
+            n_reset += 1
+    return n_reset
 
 
 def set_noise_temporal_correlation(module: torch.nn.Module, rho: float) -> int:

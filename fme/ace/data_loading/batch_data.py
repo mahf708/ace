@@ -788,7 +788,7 @@ class BatchData:
             # variables are marked explicitly by the stepper's declaration, not
             # inferred from a length matching the sample count.
             state_dict = self.stepper_state.to_cpu().to_state_dict()
-            per_sample_keys = self.stepper_state.per_sample_state_keys()
+            per_sample_keys = self.stepper_state.state_dict_per_sample_keys()
             for key, tensor in state_dict.items():
                 var_name = f"{_STEPPER_PREFIX}{key}"
                 array = tensor.detach().cpu().numpy()

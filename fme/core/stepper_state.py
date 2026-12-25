@@ -11,7 +11,9 @@ payloads owned by their respective components. Two fields concern the sea
 surface temperature prescription: ``sst_prescribed`` marks a state whose surface
 temperature already carries the prescribed sea surface temperature, and
 ``unprescribed_surface_temperature`` keeps the surface temperature the
-atmosphere predicted for that state before the prescription.
+atmosphere predicted for that state before the prescription. ``coupler_state``
+is what the coupled stepper remembers from one coupled step to the next; it
+rides on the ocean's state.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from collections.abc import Sequence
 import torch
 
 from fme.core.corrector.state import CorrectorState
+from fme.core.coupler_state import CouplerState
 from fme.core.device import get_device
 from fme.core.random_state import RandomState
 
@@ -52,12 +55,17 @@ class StepperState:
             next window's initial condition is blended with the new SST from
             the prediction rather than from an output already blended with the
             old SST, also across a restart. ``None`` when not recorded.
+        coupler_state: State of the coupled stepper carried on the ocean's
+            prognostic state from one coupled window to the next and across a
+            restart (see ``fme.core.coupler_state``). ``None`` for an initial
+            condition read from data, which starts a new rollout.
     """
 
     corrector_state: CorrectorState | None = None
     random_state: RandomState | None = None
     sst_prescribed: bool = False
     unprescribed_surface_temperature: torch.Tensor | None = None
+    coupler_state: CouplerState | None = None
 
     def to_device(self) -> StepperState:
         return StepperState(
@@ -75,6 +83,9 @@ class StepperState:
                 if self.unprescribed_surface_temperature is None
                 else self.unprescribed_surface_temperature.to(get_device())
             ),
+            coupler_state=(
+                None if self.coupler_state is None else self.coupler_state.to_device()
+            ),
         )
 
     def to_cpu(self) -> StepperState:
@@ -91,6 +102,9 @@ class StepperState:
                 if self.unprescribed_surface_temperature is None
                 else self.unprescribed_surface_temperature.cpu()
             ),
+            coupler_state=(
+                None if self.coupler_state is None else self.coupler_state.to_cpu()
+            ),
         )
 
     def pin_memory(self) -> StepperState:
@@ -102,6 +116,8 @@ class StepperState:
             self.unprescribed_surface_temperature = (
                 self.unprescribed_surface_temperature.pin_memory()
             )
+        if self.coupler_state is not None:
+            self.coupler_state = self.coupler_state.pin_memory()
         return self
 
     def select_sample_slice(self, sample_slice: slice) -> StepperState:
@@ -118,6 +134,11 @@ class StepperState:
                 None
                 if self.unprescribed_surface_temperature is None
                 else self.unprescribed_surface_temperature[sample_slice]
+            ),
+            coupler_state=(
+                None
+                if self.coupler_state is None
+                else self.coupler_state.select_sample_slice(sample_slice)
             ),
         )
 
@@ -141,31 +162,57 @@ class StepperState:
                     self.unprescribed_surface_temperature, n_ensemble, dim=0
                 )
             ),
+            coupler_state=(
+                None
+                if self.coupler_state is None
+                else self.coupler_state.broadcast_ensemble(n_ensemble)
+            ),
         )
 
     @classmethod
     def merge_samples(cls, states: Sequence[StepperState]) -> StepperState | None:
         """Concatenate per-rank states along the sample dimension, in rank
-        order, when they carry only ``unprescribed_surface_temperature``.
+        order, when they carry only per-sample state: the
+        ``unprescribed_surface_temperature`` and/or a coupler state without
+        generators.
 
         Such a state is per-sample like the prognostic data, so it can be
         gathered like the data into one state that any number of ranks can
         later shard, as a restart without stepper state could be. Returns
         None when any state carries something else (whose per-rank layout a
-        ``GatheredStepperState`` must keep) or no surface temperature.
+        ``GatheredStepperState`` must keep) or nothing.
         """
         temperatures = []
+        couplers = []
         for state in states:
-            temperature = state.unprescribed_surface_temperature
-            only_temperature = (
+            only_per_sample = (
                 state.corrector_state is None
                 and state.random_state is None
                 and not state.sst_prescribed
+                and (
+                    state.coupler_state is None
+                    or not state.coupler_state.has_shared_state()
+                )
             )
-            if temperature is None or not only_temperature:
+            if not only_per_sample:
                 return None
-            temperatures.append(temperature.cpu())
-        return cls(unprescribed_surface_temperature=torch.cat(temperatures, dim=0))
+            if state.unprescribed_surface_temperature is not None:
+                temperatures.append(state.unprescribed_surface_temperature.cpu())
+            if state.coupler_state is not None:
+                couplers.append(state.coupler_state)
+        if len(temperatures) not in (0, len(states)) or len(couplers) not in (
+            0,
+            len(states),
+        ):
+            return None
+        if not temperatures and not couplers:
+            return None
+        return cls(
+            unprescribed_surface_temperature=(
+                torch.cat(temperatures, dim=0) if temperatures else None
+            ),
+            coupler_state=CouplerState.concat_samples(couplers) if couplers else None,
+        )
 
     def sample_dim_size(self) -> int | None:
         """Return the leading (sample) dim of any sub-state that has one, or None.
@@ -180,6 +227,8 @@ class StepperState:
                 return size
         if self.unprescribed_surface_temperature is not None:
             return self.unprescribed_surface_temperature.shape[0]
+        if self.coupler_state is not None:
+            return self.coupler_state.sample_dim_size()
         return None
 
     def to_state_dict(self) -> dict[str, torch.Tensor]:
@@ -192,7 +241,9 @@ class StepperState:
         ``None`` sub-state as ``None`` and a present-but-empty one as empty. The
         stepper only knows the sub-state names; each sub-state owns its fields.
         ``sst_prescribed`` and ``unprescribed_surface_temperature`` are written
-        only when set, so a state without them serializes as before.
+        only when set, and the coupler state only when it holds something (an
+        empty one restores as ``None``, which behaves the same), so a state
+        without them serializes as before.
         """
         result: dict[str, torch.Tensor] = {}
         for name in ("corrector_state", "random_state"):
@@ -208,6 +259,9 @@ class StepperState:
             result["unprescribed_surface_temperature"] = (
                 self.unprescribed_surface_temperature
             )
+        if self.coupler_state is not None:
+            for key, value in self.coupler_state.to_state_dict().items():
+                result[f"coupler_state.{key}"] = value
         return result
 
     @classmethod
@@ -232,6 +286,11 @@ class StepperState:
             unprescribed_surface_temperature=state.get(
                 "unprescribed_surface_temperature"
             ),
+            coupler_state=(
+                CouplerState.from_state_dict(coupler)
+                if (coupler := _sub_state_dict(state, "coupler_state"))
+                else None
+            ),
         )
 
     @staticmethod
@@ -252,6 +311,18 @@ class StepperState:
         ):
             keys.update(
                 f"{name}.{key}" for key in sub_state_class.per_sample_state_keys()
+            )
+        return keys
+
+    def state_dict_per_sample_keys(self) -> set[str]:
+        """``per_sample_state_keys`` plus the per-sample keys of this state's
+        coupler state, whose names depend on the configuration.
+        """
+        keys = self.per_sample_state_keys()
+        if self.coupler_state is not None:
+            keys.update(
+                f"coupler_state.{key}"
+                for key in self.coupler_state.per_sample_state_keys()
             )
         return keys
 

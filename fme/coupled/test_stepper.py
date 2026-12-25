@@ -1789,7 +1789,7 @@ def test__get_ocean_forcings():
         "exog": atmos_forcings["exog"].mean(dim=1),
         "a_diag": atmos_gen["a_diag"].mean(dim=1),
     }
-    new_ocean_forcings = coupler._get_ocean_forcings(
+    new_ocean_forcings, _ = coupler._get_ocean_forcings(
         ocean_data, atmos_gen, atmos_forcings
     )
     assert new_ocean_forcings.keys() == expected_ocean_forcings.keys()
@@ -1966,7 +1966,7 @@ def test__get_ocean_forcings_includes_prescribed_prognostic_tensors():
         "sfc_temp": torch.rand(*atmos_shape, device=fme.get_device()),
     }
     atmos_forcings = {"exog": torch.rand(*atmos_shape, device=fme.get_device())}
-    new_ocean_forcings = coupler._get_ocean_forcings(
+    new_ocean_forcings, _ = coupler._get_ocean_forcings(
         ocean_data, atmos_gen, atmos_forcings
     )
     torch.testing.assert_close(new_ocean_forcings["thetao_18"], ocean_data["thetao_18"])
@@ -3156,7 +3156,7 @@ def test__get_ocean_forcings_combines_atmosphere_outputs():
         name: torch.rand(1, 3, N_LAT, N_LON, device=device)
         for name in ("TAUX", "FSNS", "LHFLX", "surface_temperature")
     }
-    forcings = coupler._get_ocean_forcings(ocean_data, atmos_gen, {})
+    forcings, _ = coupler._get_ocean_forcings(ocean_data, atmos_gen, {})
     # a next-step forcing: the window mean over the atmosphere's steps
     torch.testing.assert_close(
         forcings["hfds"][:, 1], (atmos_gen["FSNS"] - atmos_gen["LHFLX"]).mean(dim=1)
@@ -3223,7 +3223,7 @@ def _get_ocean_forcings_with(config: CoupledStepperConfig):
         name: torch.rand(1, 3, N_LAT, N_LON, device=device)
         for name in ("TAUX", "FSNS", "LHFLX", "surface_temperature")
     }
-    return coupler._get_ocean_forcings(ocean_data, atmos_gen, {}), atmos_gen
+    return coupler._get_ocean_forcings(ocean_data, atmos_gen, {})[0], atmos_gen
 
 
 def test_ocean_forcings_from_atmosphere_offsets_default_to_none():
@@ -3725,16 +3725,16 @@ def test_sst_referenced_flux_in_coupler(tmp_path):
     times = [cftime.DatetimeNoLeap(1960, 3, 1)] * b
     with pytest.raises(ValueError, match="initial condition"):
         referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings)
-    a = plain._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings)
-    r = referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings, ocean_ic={"sst": sst_ic}, start_times=times)
+    a, _ = plain._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings)
+    r, _ = referenced._get_ocean_forcings(ocean_data, atmos_gen, atmos_forcings, ocean_ic={"sst": sst_ic}, start_times=times)
     # next-step forcing: time index 1 holds the window mean; 2 * (4 - 1) = 6 removed
     torch.testing.assert_close(r["TAUX"][:, 1], a["TAUX"][:, 1] - 6.0)
 
 
 def test_ocean_previous_window_forcings():
     """With ocean_previous_window_names, <name>_prev at a coupled step is the
-    window mean the coupler passed at the previous step; the first step keeps
-    the data value."""
+    window mean the coupler passed at the previous step, carried in the
+    coupler state it returns; the first step (no state) keeps the data value."""
     coupler, coupled_data, config, dataset_info = get_stepper_and_batch(
         ocean_in_names=["sst", "TAUX", "TAUX_prev"],
         ocean_out_names=["sst"],
@@ -3750,16 +3750,36 @@ def test_ocean_previous_window_forcings():
     b, (n_lat, n_lon) = taux.shape[0], taux.shape[-2:]
     ocean_data = {k: torch.randn(b, 2, n_lat, n_lon) for k in [*stepper._ocean_forcing_window_names, "sst"]}
     assert "TAUX_prev" in ocean_data
-    stepper.__dict__["_previous_window_means"] = {}
     g1 = {"TAUX": torch.randn(b, 2, n_lat, n_lon)}
-    f1 = stepper._get_ocean_forcings(ocean_data, g1, {})
+    f1, state1 = stepper._get_ocean_forcings(ocean_data, g1, {})
     torch.testing.assert_close(f1["TAUX_prev"], ocean_data["TAUX_prev"])  # first step: data
+    torch.testing.assert_close(state1.previous_window_means["TAUX"], f1["TAUX"][:, -1])
     g2 = {"TAUX": torch.randn(b, 2, n_lat, n_lon)}
-    f2 = stepper._get_ocean_forcings(ocean_data, g2, {})
+    f2, _ = stepper._get_ocean_forcings(ocean_data, g2, {}, state1)
     torch.testing.assert_close(f2["TAUX_prev"][:, -1], f1["TAUX"][:, -1])  # previous window mean
     torch.testing.assert_close(f2["TAUX"][:, -1], g2["TAUX"].mean(1))
+    # the stepper itself keeps nothing: without the state, the data value again
+    f3, _ = stepper._get_ocean_forcings(ocean_data, g2, {})
+    torch.testing.assert_close(f3["TAUX_prev"], ocean_data["TAUX_prev"])
     plain = config.get_stepper(dataset_info)
-    torch.testing.assert_close(plain._get_ocean_forcings(ocean_data, g2, {})["TAUX_prev"], ocean_data["TAUX_prev"])
+    f_plain, plain_state = plain._get_ocean_forcings(ocean_data, g2, {}, state1)
+    torch.testing.assert_close(f_plain["TAUX_prev"], ocean_data["TAUX_prev"])
+    assert plain_state.is_empty()
+
+
+def test_ocean_previous_window_names_must_be_next_step_forcings():
+    _, _, config, dataset_info = get_stepper_and_batch(
+        ocean_in_names=["sst", "TAUX", "TAUX_prev"],
+        ocean_out_names=["sst"],
+        atmosphere_in_names=["surface_temperature", "ocean_fraction"],
+        atmosphere_out_names=["surface_temperature", "TAUX"],
+        n_forward_times_ocean=1,
+        n_forward_times_atmosphere=2,
+        n_samples=2,
+        ocean_next_step_forcing_names=["TAUX"],
+    )
+    with pytest.raises(ValueError, match="TAUX_prev.*next-step"):
+        dataclasses.replace(config, ocean_previous_window_names=["TAUX"])
 
 
 def _write_forcing_noise(tmp_path, n_lat, n_lon, lag1):
@@ -3821,7 +3841,11 @@ def test_ocean_forcing_noise_in_coupler(tmp_path):
 
     def run():
         noisy = dataclasses.replace(config, ocean_forcing_noise=[cfg]).get_stepper(dataset_info)
-        return [noisy._get_ocean_forcings(ocean_data, g, {})["TAUX"][:, 1] for g in gens]
+        out, state = [], None
+        for g in gens:
+            forcings, state = noisy._get_ocean_forcings(ocean_data, g, {}, state)
+            out.append(forcings["TAUX"][:, 1])
+        return out
 
     out, again = run(), run()
     for x, y in zip(out, again):
@@ -3835,7 +3859,7 @@ def test_ocean_forcing_noise_in_coupler(tmp_path):
         expected = gen["TAUX"].mean(1) + torch.einsum("bk,khw->bhw", a, P)
         torch.testing.assert_close(out[step], expected)
     torch.testing.assert_close(
-        plain._get_ocean_forcings(ocean_data, gens[0], {})["TAUX"][:, 1], gens[0]["TAUX"].mean(1)
+        plain._get_ocean_forcings(ocean_data, gens[0], {})[0]["TAUX"][:, 1], gens[0]["TAUX"].mean(1)
     )
     bad = dataclasses.replace(cfg, name="LHFLX")
     with pytest.raises(ValueError, match="not an atmosphere-to-ocean forcing"):
